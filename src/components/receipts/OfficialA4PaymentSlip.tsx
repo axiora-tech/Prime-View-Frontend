@@ -20,6 +20,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { formatCnic } from '@/lib/utils/cnic';
+import { SOCIETY_CONTACT } from '@/lib/constants/societyContact';
 
 export function stripRoleFromOfficerName(name?: string | null): string {
   if (!name) return '';
@@ -960,16 +961,14 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
                 Prime View Cooperative Housing Society Limited
               </div>
               <div
-                className="text-[8.5px] font-medium flex items-center justify-end gap-2 mt-0.5"
+                className="text-[7.5px] font-medium flex items-center justify-end gap-1.5 mt-0.5 text-right flex-wrap"
                 style={{
                   color: '#2d5a3f',
                   WebkitPrintColorAdjust: 'exact',
                   printColorAdjust: 'exact',
                 }}
               >
-                <div className="h-[1px] w-8 bg-amber-600/70" />
-                <span>Hazara Division, Abbottabad</span>
-                <div className="h-[1px] w-8 bg-amber-600/70" />
+                <span>Head Office: {SOCIETY_CONTACT.headOffice} • Site Office: {SOCIETY_CONTACT.siteOffice} • Contact: {SOCIETY_CONTACT.contactNumbers}</span>
               </div>
             </div>
           </div>

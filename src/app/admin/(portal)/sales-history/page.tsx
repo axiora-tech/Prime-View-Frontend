@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { siteConfig } from '@/data/site';
+import { SOCIETY_CONTACT } from '@/lib/constants/societyContact';
 import {
   ScrollText,
   TrendingUp,
@@ -802,7 +803,7 @@ function SalesHistoryContent() {
                   Executive Society Administration & Plot Allotment Division
                 </div>
                 <div className="text-[10px] text-slate-500">
-                  Main Expressway Sector, Islamabad / Rawalpindi Territory • UAN: (051) 111-PRIME
+                  Head Office: {SOCIETY_CONTACT.headOffice} • Contact: {SOCIETY_CONTACT.contactNumbers}
                 </div>
               </div>
             </div>

@@ -4,6 +4,7 @@ import React from 'react';
 import Image from 'next/image';
 import { FileText, Printer, X } from 'lucide-react';
 import { siteConfig } from '@/data/site';
+import { SOCIETY_CONTACT } from '@/lib/constants/societyContact';
 
 export interface BookingAgreementData {
   customer: {
@@ -111,7 +112,7 @@ export function BookingAgreementModal({ open, onClose, data }: BookingAgreementM
                   Executive Society Administration & Plot Allocation
                 </div>
                 <div className="text-[10px] sm:text-[11px] text-slate-500 mt-1">
-                  Main Expressway Sector, Islamabad / Rawalpindi Territory • UAN: (051) 111-PRIME
+                  Head Office: {SOCIETY_CONTACT.headOffice} • Contact: {SOCIETY_CONTACT.contactNumbers}
                 </div>
                 <div className="mt-2.5 sm:mt-3 inline-block bg-[#10251E] text-white px-3.5 sm:px-4 py-1 rounded text-[11px] sm:text-xs font-bold uppercase tracking-widest">
                   PLOT BOOKING & ALLOTMENT AGREEMENT
