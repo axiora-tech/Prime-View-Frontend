@@ -846,3 +846,41 @@ export async function setPaymentPlanForHeldPlot(
     return { ok: false, error: err.error || 'FAILED_TO_SET_PLAN', message: err.message || 'Failed to set payment plan.' };
   }
 }
+
+export interface CustomerCandidate {
+  id: string;
+  fullName: string;
+  membershipNo: string | null;
+  cnic: string | null;
+  phone: string | null;
+  email: string | null;
+  city: string | null;
+  registrationStatus: string;
+}
+
+export interface CustomerMatchResponse {
+  cnicMatch: CustomerCandidate | null;
+  phoneMatch: CustomerCandidate | null;
+  nameMatches: CustomerCandidate[];
+}
+
+export async function matchCustomer(
+  session: AdminSession,
+  query: { cnic?: string; phone?: string; name?: string },
+  signal?: AbortSignal
+): Promise<{ ok: boolean; data?: CustomerMatchResponse; error?: string }> {
+  const params = new URLSearchParams();
+  if (query.cnic) params.set('cnic', query.cnic);
+  if (query.phone) params.set('phone', query.phone);
+  if (query.name) params.set('name', query.name);
+
+  const res = await apiGet<CustomerMatchResponse>(
+    `/customers/match?${params.toString()}`,
+    session?.token,
+    signal
+  );
+  if (!res.ok || !res.data) {
+    return { ok: false, error: res.error || 'Failed to match member' };
+  }
+  return { ok: true, data: res.data };
+}
