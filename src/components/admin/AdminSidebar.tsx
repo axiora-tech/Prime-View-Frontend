@@ -47,12 +47,16 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
   const isSuper = currentSession?.role === 'super_admin';
   const isSessionLoading = !mounted && !currentSession;
 
-  // Box 1: Reserve, Book, Sort Reservations, and Master Plan (keys: can_reserve, can_book, can_view_master_plan)
-  const canMasterPlanBox = isSessionLoading || isSuper || Boolean(
+  // Box 1a: View Master Plan (keys: can_view_master_plan)
+  // Box 1b: Reserve / Book / Sort Reservations (keys: can_reserve, can_book)
+  const canReserveBookSort = isSuper || Boolean(
     currentSession?.permissions?.can_reserve &&
-    currentSession?.permissions?.can_book &&
-    currentSession?.permissions?.can_view_master_plan
+    currentSession?.permissions?.can_book
   );
+  const canViewMasterPlan = isSessionLoading || isSuper || Boolean(
+    currentSession?.permissions?.can_view_master_plan || canReserveBookSort
+  );
+  const canSortReservations = isSessionLoading || isSuper || canReserveBookSort;
 
   // Box 2: Create Customer Account and View Customer Directory (keys: can_create_customer, can_view_customers)
   const canCustomerBox = isSessionLoading || isSuper || Boolean(
@@ -92,7 +96,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
       iconColor: 'text-indigo-600',
       activeColor: 'bg-indigo-50 text-indigo-950 border-indigo-600',
       active: pathname.startsWith('/admin/master-plan'),
-      visible: canMasterPlanBox,
+      visible: canViewMasterPlan,
     },
     {
       label: 'Inventory Overview',
@@ -110,7 +114,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
       iconColor: 'text-amber-600',
       activeColor: 'bg-amber-50 text-amber-950 border-amber-600',
       active: pathname === '/admin/reservations',
-      visible: canMasterPlanBox,
+      visible: canSortReservations,
     },
     {
       label: 'Customer Directory',

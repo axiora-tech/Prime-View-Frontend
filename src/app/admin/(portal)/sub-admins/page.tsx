@@ -90,10 +90,16 @@ const BLOCK_BADGES: Record<string, string> = {
 
 const COMBINED_PERMISSION_GROUPS = [
   {
-    id: 'plots',
-    label: 'Reserve, Book, Sort Reservations, and Master Plan',
-    description: 'This one checkbox opens Master Plan, plot reserve, plot book, and Sort Reservations.',
-    keys: ['can_reserve', 'can_book', 'can_view_master_plan'],
+    id: 'master_plan_view',
+    label: 'View Master Plan',
+    description: 'Grants read-only access to Master Plan overview and CAD grid plots.',
+    keys: ['can_view_master_plan'],
+  },
+  {
+    id: 'plots_write',
+    label: 'Reserve / Book / Sort Reservations',
+    description: 'Grants ability to reserve plots, book plots, and sort priority reservations.',
+    keys: ['can_reserve', 'can_book'],
   },
   {
     id: 'members',
@@ -129,9 +135,14 @@ const STANDALONE_PERMISSIONS = [
 
 const STAFF_MODULES = [
   {
-    id: 'plots',
-    label: 'Reserve, Book, Sort Reservations, and Master Plan',
-    keys: ['can_reserve', 'can_book', 'can_view_master_plan'],
+    id: 'master_plan_view',
+    label: 'View Master Plan',
+    keys: ['can_view_master_plan'],
+  },
+  {
+    id: 'plots_write',
+    label: 'Reserve / Book / Sort Reservations',
+    keys: ['can_reserve', 'can_book'],
   },
   {
     id: 'members',
@@ -618,6 +629,92 @@ export default function TeamsPage() {
       updated[item.key] = grantAll;
     }
     setEditForm((prev) => ({ ...prev, permissions: updated }));
+  };
+
+  const [confirmUntickViewModal, setConfirmUntickViewModal] = useState<{
+    isOpen: boolean;
+    target: 'create' | 'edit';
+  } | null>(null);
+
+  const handleToggleCombinedGroup = (target: 'create' | 'edit', grpId: string) => {
+    const isEdit = target === 'edit';
+    const currentPerms = isEdit
+      ? ((editForm.permissions as Record<string, boolean | undefined>) || {})
+      : ((createForm.permissions as Record<string, boolean | undefined>) || {});
+
+    if (grpId === 'master_plan_view') {
+      const isCurrentlyGranted = Boolean(currentPerms['can_view_master_plan']);
+      if (isCurrentlyGranted) {
+        // If unticking, check if reserve/book is currently granted
+        const hasWrite = Boolean(currentPerms['can_reserve'] || currentPerms['can_book']);
+        if (hasWrite) {
+          setConfirmUntickViewModal({ isOpen: true, target });
+          return;
+        }
+        // Untick just view
+        const next = { ...currentPerms, can_view_master_plan: false };
+        if (isEdit) setEditForm((prev) => ({ ...prev, permissions: next }));
+        else setCreateForm((prev) => ({ ...prev, permissions: next }));
+      } else {
+        // Ticking view
+        const next = { ...currentPerms, can_view_master_plan: true };
+        if (isEdit) setEditForm((prev) => ({ ...prev, permissions: next }));
+        else setCreateForm((prev) => ({ ...prev, permissions: next }));
+      }
+    } else if (grpId === 'plots_write') {
+      const isCurrentlyGranted = Boolean(currentPerms['can_reserve'] && currentPerms['can_book']);
+      if (!isCurrentlyGranted) {
+        // Auto-tick View Master Plan when Reserve / Book is ticked!
+        const next = {
+          ...currentPerms,
+          can_reserve: true,
+          can_book: true,
+          can_view_master_plan: true,
+        };
+        if (isEdit) setEditForm((prev) => ({ ...prev, permissions: next }));
+        else setCreateForm((prev) => ({ ...prev, permissions: next }));
+      } else {
+        // Unticking reserve / book
+        const next = {
+          ...currentPerms,
+          can_reserve: false,
+          can_book: false,
+        };
+        if (isEdit) setEditForm((prev) => ({ ...prev, permissions: next }));
+        else setCreateForm((prev) => ({ ...prev, permissions: next }));
+      }
+    } else {
+      const grp = COMBINED_PERMISSION_GROUPS.find((g) => g.id === grpId);
+      if (!grp) return;
+      const isGranted = grp.keys.every((k) => Boolean(currentPerms[k]));
+      const nextVal = !isGranted;
+      const next = { ...currentPerms };
+      grp.keys.forEach((k) => {
+        next[k] = nextVal;
+      });
+      if (isEdit) setEditForm((prev) => ({ ...prev, permissions: next }));
+      else setCreateForm((prev) => ({ ...prev, permissions: next }));
+    }
+  };
+
+  const handleConfirmUntickBoth = () => {
+    if (!confirmUntickViewModal) return;
+    const { target } = confirmUntickViewModal;
+    const isEdit = target === 'edit';
+    const currentPerms = isEdit
+      ? ((editForm.permissions as Record<string, boolean | undefined>) || {})
+      : ((createForm.permissions as Record<string, boolean | undefined>) || {});
+
+    const next = {
+      ...currentPerms,
+      can_view_master_plan: false,
+      can_reserve: false,
+      can_book: false,
+    };
+    if (isEdit) setEditForm((prev) => ({ ...prev, permissions: next }));
+    else setCreateForm((prev) => ({ ...prev, permissions: next }));
+
+    setConfirmUntickViewModal(null);
   };
 
   // Handle Reset Sub-Admin Password (Super Admin exclusive)
@@ -1271,17 +1368,7 @@ export default function TeamsPage() {
                       <button
                         type="button"
                         key={grp.id}
-                        onClick={() => {
-                          const nextVal = !isGranted;
-                          const nextPerms = { ...createForm.permissions };
-                          grp.keys.forEach((k) => {
-                            nextPerms[k] = nextVal;
-                          });
-                          setCreateForm({
-                            ...createForm,
-                            permissions: nextPerms,
-                          });
-                        }}
+                        onClick={() => handleToggleCombinedGroup('create', grp.id)}
                         className={`p-3 rounded-xl border text-left transition flex items-start gap-2.5 cursor-pointer ${isGranted
                             ? 'bg-emerald-50/70 border-emerald-300 text-emerald-950'
                             : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
@@ -1576,17 +1663,7 @@ export default function TeamsPage() {
                       <button
                         type="button"
                         key={grp.id}
-                        onClick={() => {
-                          const nextVal = !isGranted;
-                          const nextPerms = { ...editForm.permissions };
-                          grp.keys.forEach((k) => {
-                            nextPerms[k] = nextVal;
-                          });
-                          setEditForm({
-                            ...editForm,
-                            permissions: nextPerms,
-                          });
-                        }}
+                        onClick={() => handleToggleCombinedGroup('edit', grp.id)}
                         className={`p-3 rounded-xl border text-left transition flex items-start gap-2.5 cursor-pointer ${isGranted
                             ? 'bg-emerald-50/70 border-emerald-300 text-emerald-950'
                             : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
@@ -2175,6 +2252,41 @@ export default function TeamsPage() {
               <p className="text-[11px] text-slate-500 bg-amber-50 border border-amber-200 p-2.5 rounded-xl leading-relaxed">
                 This new password is shown once. Provide it securely to the sub-administrator. The previous password has been invalidated immediately.
               </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Dialog when Unticking View Master Plan */}
+      {confirmUntickViewModal && confirmUntickViewModal.isOpen && (
+        <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center text-amber-700 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="font-bold text-sm text-slate-900">Revoke Master Plan &amp; Plot Operations?</h4>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  Unticking <strong>View Master Plan</strong> will also revoke <strong>Reserve / Book / Sort Reservations</strong> privileges, because reserving and booking plots requires access to view the master plan.
+                </p>
+              </div>
+            </div>
+            <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setConfirmUntickViewModal(null)}
+                className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmUntickBoth}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition shadow-xs cursor-pointer"
+              >
+                Untick Both
+              </button>
             </div>
           </div>
         </div>

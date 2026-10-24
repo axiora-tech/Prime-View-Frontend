@@ -277,8 +277,8 @@ function BlockPlotsContent() {
     const s = getActiveAdminSession();
     if (s) {
       setSession(s);
-      const canAccessBox1 = s.role === 'super_admin' || Boolean(s.permissions?.can_reserve && s.permissions?.can_book && s.permissions?.can_view_master_plan);
-      if (canAccessBox1) {
+      const canAccess = s.role === 'super_admin' || Boolean(s.permissions?.can_view_master_plan || (s.permissions?.can_reserve && s.permissions?.can_book));
+      if (canAccess) {
         loadPlots(s, false);
       } else {
         setLoading(false);
@@ -1648,7 +1648,8 @@ function BlockPlotsContent() {
     );
   }
 
-  const canAccess = session?.role === 'super_admin' || Boolean(session?.permissions?.can_reserve && session?.permissions?.can_book && session?.permissions?.can_view_master_plan);
+  const canAccess = session?.role === 'super_admin' || Boolean(session?.permissions?.can_view_master_plan || (session?.permissions?.can_reserve && session?.permissions?.can_book));
+  const canWrite = session?.role === 'super_admin' || Boolean(session?.permissions?.can_reserve && session?.permissions?.can_book);
   if (session && !canAccess) {
     return (
       <div className="max-w-2xl mx-auto mt-12 bg-white rounded-2xl border border-rose-200 p-8 shadow-sm text-center">
@@ -2607,9 +2608,9 @@ function BlockPlotsContent() {
                 plotReservations.some((r) => r.status === 'active' && (!r.validUntil || new Date(r.validUntil).getTime() > Date.now())) ||
                 (Number(selectedPlot.activeReservationCount || 0) > 0);
 
-              // If a plot is being reserved, reserved, booked, allotted, or amenity: do not show the bottom action buttons.
-              // When released back to available, show: Reserve Plot (Token), Quick Booking, Full Registration, Adjust Plot.
-              if (isPlotReserved || selectedPlot.status !== 'available' || selectedPlot.category === 'amenity') {
+              // If a plot is being reserved, reserved, booked, allotted, or amenity, or user does not have write access: do not show the bottom action buttons.
+              // When released back to available and user has write permissions: show Reserve Plot (Token), Quick Booking, Full Registration, Adjust Plot.
+              if (isPlotReserved || selectedPlot.status !== 'available' || selectedPlot.category === 'amenity' || !canWrite) {
                 return null;
               }
 
