@@ -1,0 +1,640 @@
+'use client';
+
+import React, { useState, useEffect, useRef } from 'react';
+import { Lock, X, AlertTriangle, AlertCircle, Check, Send } from 'lucide-react';
+import { AdminSession } from '@/lib/mock/types';
+import { formatCnic } from '@/lib/utils/cnic';
+import { formatPhone } from '@/lib/utils/phone';
+import { toSafeErrorMessage } from '@/lib/safeError';
+
+function toPlainNumber(val: any): number {
+  if (typeof val === 'number') return isNaN(val) ? 0 : val;
+  if (!val) return 0;
+  const cleaned = String(val).replace(/[^0-9.-]/g, '');
+  const parsed = Number(cleaned);
+  return isNaN(parsed) ? 0 : parsed;
+}
+import {
+  CustomerCandidate,
+  CustomerMatchResponse,
+  matchCustomer,
+  createMinimalBooking,
+} from '@/lib/dal/customers';
+import { createBookingRequest } from '@/lib/dal/booking-requests';
+import { CandidateMatchingCard } from './CandidateMatchingCard';
+
+export interface QuickBookingModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  plot: {
+    id: string;
+    plotNumber: string;
+    size: string;
+    price: number;
+    blockId?: string;
+    sectorName?: string;
+  };
+  session: AdminSession;
+  lockToken?: string;
+  reservationId?: string;
+  initialData?: {
+    customerName?: string;
+    customerPhone?: string;
+    customerEmail?: string;
+    customerCnic?: string;
+    city?: string;
+    customerId?: string;
+  };
+  onSuccess: (result: {
+    type: 'booking' | 'request';
+    customerName: string;
+    bookingId?: string;
+    requestId?: string;
+    price: number;
+  }) => void;
+}
+
+export function QuickBookingModal({
+  isOpen,
+  onClose,
+  plot,
+  session,
+  lockToken,
+  reservationId,
+  initialData,
+  onSuccess,
+}: QuickBookingModalProps) {
+  const isSuperAdmin = session.role === 'super_admin';
+
+  // Form states
+  const [formData, setFormData] = useState({
+    customerName: initialData?.customerName || '',
+    city: initialData?.city || '',
+    phone: initialData?.customerPhone ? formatPhone(initialData.customerPhone) : '',
+    cnic: initialData?.customerCnic ? formatCnic(initialData.customerCnic) : '',
+    email: initialData?.customerEmail || '',
+    paymentReference: '',
+    price: plot.price > 0 ? String(plot.price) : '',
+  });
+
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [generalError, setGeneralError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Candidate matching states
+  const [matchData, setMatchData] = useState<CustomerMatchResponse | null>(null);
+  const [matchingLoading, setMatchingLoading] = useState(false);
+  const [matchedCandidate, setMatchedCandidate] = useState<CustomerCandidate | null>(null);
+  const [suggestionDismissed, setSuggestionDismissed] = useState(false);
+  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Reset form when modal opens with new plot
+  useEffect(() => {
+    if (isOpen) {
+      setFormData({
+        customerName: initialData?.customerName || '',
+        city: initialData?.city || '',
+        phone: initialData?.customerPhone ? formatPhone(initialData.customerPhone) : '',
+        cnic: initialData?.customerCnic ? formatCnic(initialData.customerCnic) : '',
+        email: initialData?.customerEmail || '',
+        paymentReference: '',
+        price: plot.price > 0 ? String(plot.price) : '',
+      });
+      setFieldErrors({});
+      setGeneralError(null);
+      setMatchData(null);
+      setMatchedCandidate(null);
+      setSuggestionDismissed(false);
+    }
+  }, [isOpen, plot.id, plot.price, initialData]);
+
+  // Debounced identity candidate matching
+  useEffect(() => {
+    if (!isOpen) return;
+
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+
+    const cleanCnic = formData.cnic.replace(/\D/g, '');
+    const cleanPhone = formData.phone.replace(/\D/g, '');
+    const cleanName = formData.customerName.trim();
+
+    // Trigger match check only if at least 1 field has enough input
+    if (cleanCnic.length >= 5 || cleanPhone.length >= 6 || cleanName.length >= 3) {
+      debounceTimerRef.current = setTimeout(async () => {
+        setMatchingLoading(true);
+        try {
+          const res = await matchCustomer(session, {
+            cnic: cleanCnic,
+            phone: cleanPhone,
+            name: cleanName,
+          });
+          if (res.ok && res.data) {
+            setMatchData(res.data);
+            // If exact CNIC match exists, auto-lock candidate
+            if (res.data.cnicMatch) {
+              setMatchedCandidate(res.data.cnicMatch);
+              setSuggestionDismissed(false);
+            }
+          }
+        } catch {
+          // ignore lookup errors
+        } finally {
+          setMatchingLoading(false);
+        }
+      }, 350);
+    } else {
+      setMatchData(null);
+    }
+
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, [isOpen, formData.cnic, formData.phone, formData.customerName, session]);
+
+  if (!isOpen) return null;
+
+  // Form Validation
+  const validate = (): boolean => {
+    const errs: Record<string, string> = {};
+
+    if (!formData.customerName.trim()) {
+      errs.customerName = 'Customer full name is required.';
+    }
+
+    if (!formData.city.trim()) {
+      errs.city = 'Customer city is required.';
+    }
+
+    const rawPhone = formData.phone.replace(/\D/g, '');
+    if (!rawPhone) {
+      errs.phone = 'Phone number is required.';
+    } else if (rawPhone.length < 10 || rawPhone.length > 11) {
+      errs.phone = 'Please enter a valid 11-digit Pakistani phone number (e.g. 03001234567).';
+    }
+
+    const rawCnic = formData.cnic.replace(/\D/g, '');
+    if (rawCnic && rawCnic.length !== 13) {
+      errs.cnic = 'CNIC must be exactly 13 digits (e.g. 12345-1234567-1).';
+    }
+
+    if (formData.email.trim()) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(formData.email.trim())) {
+        errs.email = 'Please enter a valid email address.';
+      }
+    }
+
+    if (!formData.paymentReference.trim()) {
+      errs.paymentReference = "Payment reference is required (e.g. 'Cash', 'Cheque #1024', 'Online ref').";
+    }
+
+    const priceNum = toPlainNumber(formData.price);
+    if (!priceNum || priceNum <= 0) {
+      errs.price = 'Plot price must be greater than 0.';
+    } else if (priceNum % 10 !== 0) {
+      errs.price = 'Plot price must end in 0 (standard currency round).';
+    }
+
+    setFieldErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGeneralError(null);
+
+    if (!validate()) return;
+
+    setSubmitting(true);
+    try {
+      const priceNum = toPlainNumber(formData.price);
+      const cleanCnic = formData.cnic.replace(/\D/g, '') || undefined;
+      const cleanPhone = formData.phone.replace(/\D/g, '');
+
+      // Determine matched customer ID:
+      // If exact CNIC match exists, MUST attach to that member (Point 7)
+      // Otherwise, only attach if admin explicitly confirmed suggestion (Point 1)
+      const effectiveCustomerId = matchData?.cnicMatch
+        ? matchData.cnicMatch.id
+        : matchedCandidate?.id || initialData?.customerId || undefined;
+
+      if (isSuperAdmin) {
+        // Super Admin direct Quick Booking (creates Booking directly)
+        const res = await createMinimalBooking(session, {
+          plotId: plot.id,
+          customerName: formData.customerName.trim(),
+          phone: cleanPhone,
+          email: formData.email.trim() || undefined,
+          city: formData.city.trim(),
+          cnic: cleanCnic,
+          paymentReference: formData.paymentReference.trim(),
+          plotPrice: priceNum,
+          lockToken,
+          reservationId,
+          customerId: effectiveCustomerId,
+          matchedCustomerId: effectiveCustomerId,
+        });
+
+        if (res.ok && res.booking) {
+          onSuccess({
+            type: 'booking',
+            customerName: formData.customerName.trim(),
+            bookingId: res.booking.id,
+            price: priceNum,
+          });
+          onClose();
+        } else {
+          const msg = toSafeErrorMessage(res.message || res.error || 'Failed to complete quick booking.');
+          handleServerError(msg);
+        }
+      } else {
+        // Sub-admin Booking Request (Point 2: sub-admin cannot directly book)
+        const res = await createBookingRequest(session, {
+          plotId: plot.id,
+          customerName: formData.customerName.trim(),
+          phone: cleanPhone,
+          email: formData.email.trim() || undefined,
+          city: formData.city.trim(),
+          cnic: cleanCnic,
+          paymentReference: formData.paymentReference.trim(),
+          price: priceNum,
+          lockToken,
+          reservationId,
+          matchedCustomerId: effectiveCustomerId,
+        });
+
+        if (res.ok && res.request) {
+          onSuccess({
+            type: 'request',
+            customerName: formData.customerName.trim(),
+            requestId: res.request.id,
+            price: priceNum,
+          });
+          onClose();
+        } else {
+          const msg = toSafeErrorMessage(res.message || res.error || 'Failed to submit booking request.');
+          handleServerError(msg);
+        }
+      }
+    } catch {
+      setGeneralError('An unexpected network or server error occurred. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleServerError = (msg: string) => {
+    const lower = msg.toLowerCase();
+    if (lower.includes('price')) {
+      setFieldErrors((prev) => ({ ...prev, price: msg }));
+    } else if (lower.includes('cnic')) {
+      setFieldErrors((prev) => ({ ...prev, cnic: msg }));
+    } else if (lower.includes('phone')) {
+      setFieldErrors((prev) => ({ ...prev, phone: msg }));
+    } else if (lower.includes('city')) {
+      setFieldErrors((prev) => ({ ...prev, city: msg }));
+    } else if (lower.includes('reference')) {
+      setFieldErrors((prev) => ({ ...prev, paymentReference: msg }));
+    } else {
+      setGeneralError(msg);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 cursor-pointer"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !submitting) onClose();
+      }}
+    >
+      <div className="bg-white border border-slate-200 rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 max-h-[92dvh] flex flex-col">
+        {/* Header */}
+        <div className="px-6 py-4 bg-slate-50 border-b border-slate-200/80 flex items-center justify-between shrink-0">
+          <h3 className="font-serif font-bold text-base text-slate-900 flex items-center gap-2">
+            <Lock className="w-4 h-4 text-emerald-600" />
+            <span>
+              {isSuperAdmin ? 'Quick Booking' : 'Booking Request'}: Plot {plot.plotNumber}
+            </span>
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+            className="text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-slate-200/60 transition cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Scrollable Content */}
+        <div className="p-6 overflow-y-auto space-y-4">
+          {generalError && (
+            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{generalError}</span>
+            </div>
+          )}
+
+          {/* Plot Summary Banner */}
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl grid grid-cols-3 gap-2 text-center text-xs">
+            <div>
+              <span className="text-[10px] uppercase font-mono text-slate-400 font-bold block">Sector</span>
+              <span className="font-bold text-slate-800">{plot.sectorName || plot.blockId || 'N/A'}</span>
+            </div>
+            <div>
+              <span className="text-[10px] uppercase font-mono text-slate-400 font-bold block">Plot Number</span>
+              <span className="font-mono font-bold text-emerald-800">{plot.plotNumber}</span>
+            </div>
+            <div>
+              <span className="text-[10px] uppercase font-mono text-slate-400 font-bold block">Size</span>
+              <span className="font-bold text-slate-800">{plot.size}</span>
+            </div>
+          </div>
+
+          {/* Form */}
+          <form onSubmit={handleSubmit} noValidate className="space-y-3.5 text-xs">
+            {/* Customer Full Name */}
+            <div>
+              <label className="block text-slate-700 mb-1 font-semibold">
+                Customer Full Name <span className="text-rose-500">*</span>
+              </label>
+              <input
+                id="qb_customerName"
+                type="text"
+                required
+                value={formData.customerName}
+                onChange={(e) => {
+                  setFormData((prev) => ({ ...prev, customerName: e.target.value }));
+                  if (fieldErrors.customerName) setFieldErrors((prev) => ({ ...prev, customerName: '' }));
+                }}
+                placeholder="e.g. Muhammad Hamza Tariq"
+                className={`w-full px-3 py-2 border rounded-xl text-slate-900 transition-all ${
+                  fieldErrors.customerName
+                    ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
+                    : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
+                }`}
+              />
+              {fieldErrors.customerName && (
+                <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                  <span>{fieldErrors.customerName}</span>
+                </p>
+              )}
+            </div>
+
+            {/* City */}
+            <div>
+              <label className="block text-slate-700 mb-1 font-semibold">
+                City <span className="text-rose-500">*</span>
+              </label>
+              <input
+                id="qb_city"
+                type="text"
+                required
+                value={formData.city}
+                onChange={(e) => {
+                  setFormData((prev) => ({ ...prev, city: e.target.value }));
+                  if (fieldErrors.city) setFieldErrors((prev) => ({ ...prev, city: '' }));
+                }}
+                placeholder="e.g. Abbottabad, Islamabad, Rawalpindi"
+                className={`w-full px-3 py-2 border rounded-xl text-slate-900 transition-all ${
+                  fieldErrors.city
+                    ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
+                    : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
+                }`}
+              />
+              {fieldErrors.city && (
+                <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                  <span>{fieldErrors.city}</span>
+                </p>
+              )}
+            </div>
+
+            {/* Phone Number */}
+            <div>
+              <label className="block text-slate-700 mb-1 font-semibold">
+                Phone Number <span className="text-rose-500">*</span>
+              </label>
+              <input
+                id="qb_phone"
+                type="tel"
+                required
+                value={formData.phone}
+                onChange={(e) => {
+                  setFormData((prev) => ({ ...prev, phone: formatPhone(e.target.value) }));
+                  if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: '' }));
+                }}
+                placeholder="0300-1234567"
+                className={`w-full px-3 py-2 border rounded-xl text-slate-900 font-mono transition-all ${
+                  fieldErrors.phone
+                    ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
+                    : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
+                }`}
+              />
+              {fieldErrors.phone && (
+                <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                  <span>{fieldErrors.phone}</span>
+                </p>
+              )}
+            </div>
+
+            {/* Customer CNIC (Optional, 13 digits) */}
+            <div>
+              <label className="block text-slate-700 mb-1 font-semibold flex items-center justify-between">
+                <span>Customer CNIC <span className="text-slate-400 font-normal">(Optional)</span></span>
+                <span className="text-[10px] text-slate-400">13 digits without dashes</span>
+              </label>
+              <input
+                id="qb_cnic"
+                type="text"
+                maxLength={15}
+                value={formData.cnic}
+                onChange={(e) => {
+                  setFormData((prev) => ({ ...prev, cnic: formatCnic(e.target.value) }));
+                  if (fieldErrors.cnic) setFieldErrors((prev) => ({ ...prev, cnic: '' }));
+                }}
+                placeholder="12345-1234567-1"
+                className={`w-full px-3 py-2 border rounded-xl text-slate-900 font-mono transition-all ${
+                  fieldErrors.cnic
+                    ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
+                    : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
+                }`}
+              />
+              {fieldErrors.cnic && (
+                <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                  <span>{fieldErrors.cnic}</span>
+                </p>
+              )}
+            </div>
+
+            {/* Candidate Matching Card (Real-time duplicate / identity suggestion) */}
+            <CandidateMatchingCard
+              matchData={matchData}
+              loading={matchingLoading}
+              matchedCustomer={matchedCandidate}
+              isSuggestionDismissed={suggestionDismissed}
+              onSelectCandidate={(candidate) => {
+                setMatchedCandidate(candidate);
+                if (candidate) {
+                  // Optionally sync form values from matched member if empty
+                  setFormData((prev) => ({
+                    ...prev,
+                    customerName: candidate.fullName || prev.customerName,
+                    city: candidate.city || prev.city,
+                    phone: candidate.phone ? formatPhone(candidate.phone) : prev.phone,
+                    cnic: candidate.cnic ? formatCnic(candidate.cnic) : prev.cnic,
+                  }));
+                }
+              }}
+              onDismissSuggestion={() => {
+                setSuggestionDismissed(true);
+              }}
+            />
+
+            {/* Email Address (Optional) */}
+            <div>
+              <label className="block text-slate-700 mb-1 font-semibold flex items-center justify-between">
+                <span>Email Address <span className="text-slate-400 font-normal">(Optional)</span></span>
+              </label>
+              <input
+                id="qb_email"
+                type="email"
+                value={formData.email}
+                onChange={(e) => {
+                  setFormData((prev) => ({ ...prev, email: e.target.value }));
+                  if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: '' }));
+                }}
+                placeholder="customer@example.com"
+                className={`w-full px-3 py-2 border rounded-xl text-slate-900 transition-all ${
+                  fieldErrors.email
+                    ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
+                    : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
+                }`}
+              />
+              {fieldErrors.email && (
+                <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                  <span>{fieldErrors.email}</span>
+                </p>
+              )}
+            </div>
+
+            {/* Payment Reference */}
+            <div>
+              <label className="block text-slate-700 mb-1 font-semibold">
+                Payment Reference <span className="text-rose-500">*</span>
+              </label>
+              <input
+                id="qb_paymentReference"
+                type="text"
+                required
+                value={formData.paymentReference}
+                onChange={(e) => {
+                  setFormData((prev) => ({ ...prev, paymentReference: e.target.value }));
+                  if (fieldErrors.paymentReference) setFieldErrors((prev) => ({ ...prev, paymentReference: '' }));
+                }}
+                placeholder="e.g. Cash, Cheque #0045, Online transfer TXN-998"
+                className={`w-full px-3 py-2 border rounded-xl text-slate-900 font-mono transition-all ${
+                  fieldErrors.paymentReference
+                    ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
+                    : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
+                }`}
+              />
+              {fieldErrors.paymentReference && (
+                <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                  <span>{fieldErrors.paymentReference}</span>
+                </p>
+              )}
+            </div>
+
+            {/* Plot Price */}
+            <div>
+              <label className="block text-slate-700 mb-1 font-semibold flex items-center justify-between">
+                <span>Plot Price (PKR) <span className="text-rose-500">*</span></span>
+                {!isSuperAdmin && (
+                  <span className="text-[10px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 font-medium">
+                    Requested Price (Subject to Approval)
+                  </span>
+                )}
+              </label>
+              <input
+                id="qb_price"
+                type="number"
+                required
+                min={1}
+                step="any"
+                value={formData.price}
+                onWheel={(e) => e.currentTarget.blur()}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault();
+                }}
+                onChange={(e) => {
+                  setFormData((prev) => ({ ...prev, price: e.target.value }));
+                  if (fieldErrors.price) setFieldErrors((prev) => ({ ...prev, price: '' }));
+                }}
+                placeholder="Enter plot price"
+                className={`w-full px-3 py-2 border rounded-xl text-slate-900 font-mono font-bold transition-all ${
+                  fieldErrors.price
+                    ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
+                    : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
+                }`}
+              />
+              {fieldErrors.price && (
+                <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                  <span>{fieldErrors.price}</span>
+                </p>
+              )}
+            </div>
+
+            {/* Buttons */}
+            <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={submitting}
+                className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 text-xs font-bold transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className={`px-5 py-2 rounded-xl text-white text-xs font-bold transition shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+                  isSuperAdmin
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-indigo-600 hover:bg-indigo-700'
+                }`}
+              >
+                {submitting ? (
+                  <>
+                    <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <span>Processing...</span>
+                  </>
+                ) : isSuperAdmin ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Confirm Quick Booking</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Send Booking Request</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}

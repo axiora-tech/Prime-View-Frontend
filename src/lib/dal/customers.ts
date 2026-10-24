@@ -126,12 +126,16 @@ export interface CustomerDirectoryEntry {
 export interface CreateMinimalBookingInput {
   plotId: string;
   customerName: string;
-  cnic: string;
+  phone?: string;
+  email?: string;
   city: string;
+  cnic?: string;
   nokCnic?: string;
+  paymentReference?: string;
   lockToken?: string;
   reservationId?: string;
   customerId?: string;
+  matchedCustomerId?: string;
   plotPrice?: number;
 }
 

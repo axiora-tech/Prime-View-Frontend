@@ -58,6 +58,7 @@ import LiveMemberPicker from '@/components/admin/customers/LiveMemberPicker';
 import LiveCnicMemberPicker from '@/components/admin/customers/LiveCnicMemberPicker';
 import { releaseLock, releaseLockSync, getAdminAllPlots, updatePlotPrice, getAdminPlotDetails, acquireLock } from '@/lib/dal/adminPlots';
 import { compressAndEncodeReceipt } from '@/lib/utils/imageCompression';
+import { QuickBookingModal } from '@/components/admin/booking/QuickBookingModal';
 import { AdminCustomerRegistrationSkeleton } from '@/components/ui/skeleton';
 import { BookingAgreementModal } from '@/components/admin/BookingAgreementModal';
 import { nextFifthAfter, calculateInstallmentDueDates, formatDueOnFifth } from '@/lib/utils/installmentDates';
@@ -216,6 +217,7 @@ function CustomersPageContent() {
   const [activeTab, setActiveTab] = useState<'path_a' | 'path_b'>(
     queryCustomerId || queryTab === 'path_b' ? 'path_b' : 'path_a'
   );
+  const [isQuickModalOpen, setIsQuickModalOpen] = useState<boolean>(queryTab === 'quick_booking');
 
   // Feedback banner
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -2380,6 +2382,24 @@ function CustomersPageContent() {
                     <Users className="w-3.5 h-3.5 text-blue-600" />
                     <span>Path B: Existing Customer</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const p = lockedPlot || selectedPlotA || selectedPlotB || initialPlot;
+                      if (!p) {
+                        setFeedback({
+                          type: 'error',
+                          message: 'Please choose or look up an available plot first to perform Quick Booking.',
+                        });
+                      } else {
+                        setIsQuickModalOpen(true);
+                      }
+                    }}
+                    className="flex items-center gap-2 px-4 py-2 rounded-lg transition-all cursor-pointer text-slate-600 hover:text-emerald-700 hover:bg-emerald-50/60"
+                  >
+                    <Lock className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Quick Booking</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -4442,6 +4462,48 @@ function CustomersPageContent() {
           installmentPlan: agreementModal.installmentPlan,
         } : null}
       />
+
+      {/* Unified Admin Quick Booking Modal */}
+      {isQuickModalOpen && (lockedPlot || selectedPlotA || selectedPlotB || initialPlot) && session && (
+        <QuickBookingModal
+          isOpen={isQuickModalOpen}
+          onClose={() => setIsQuickModalOpen(false)}
+          plot={{
+            id: (lockedPlot || selectedPlotA || selectedPlotB || initialPlot)!.id,
+            plotNumber: (lockedPlot || selectedPlotA || selectedPlotB || initialPlot)!.plotNumber,
+            size: (lockedPlot || selectedPlotA || selectedPlotB || initialPlot)!.size,
+            price: Number((lockedPlot || selectedPlotA || selectedPlotB || initialPlot)!.price) || 0,
+            blockId: (lockedPlot || selectedPlotA || selectedPlotB || initialPlot)!.blockId,
+          }}
+          session={session}
+          lockToken={queryLockToken || undefined}
+          reservationId={queryReservationId || undefined}
+          initialData={{
+            customerName: queryCustomerName || undefined,
+            customerPhone: queryCustomerPhone || undefined,
+            customerEmail: queryCustomerEmail || undefined,
+            customerCnic: queryCustomerCnic || undefined,
+            customerId: queryCustomerId || undefined,
+          }}
+          onSuccess={(result) => {
+            setIsQuickModalOpen(false);
+            setFeedback({
+              type: 'success',
+              message:
+                result.type === 'booking'
+                  ? `Quick booking successfully created for ${result.customerName} (Plot ${
+                      (lockedPlot || selectedPlotA || selectedPlotB || initialPlot)?.plotNumber
+                    })!`
+                  : `Booking request successfully submitted for Plot ${
+                      (lockedPlot || selectedPlotA || selectedPlotB || initialPlot)?.plotNumber
+                    }! Pending Super Admin approval.`,
+            });
+            setTimeout(() => {
+              router.push('/admin/customers');
+            }, 1200);
+          }}
+        />
+      )}
     </div>
   );
 }

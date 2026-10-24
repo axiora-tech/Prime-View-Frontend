@@ -46,6 +46,7 @@ import {
 } from '@/lib/dal/adminPlots';
 import { releaseReservation } from '@/lib/dal/reservations';
 import { createMinimalBooking, PickerMember } from '@/lib/dal/customers';
+import { QuickBookingModal } from '@/components/admin/booking/QuickBookingModal';
 import LiveMemberPicker from '@/components/admin/customers/LiveMemberPicker';
 import LiveCnicMemberPicker from '@/components/admin/customers/LiveCnicMemberPicker';
 import { getCache, setCache, reconcileItems, clearCachePrefix } from '@/lib/dal/apiCache';
@@ -158,6 +159,7 @@ function BlockPlotsContent() {
     nokCnic: '',
     lockToken: '',
     customerId: '',
+    reservationId: '',
     price: '',
   });
   const [minimalSelectedMember, setMinimalSelectedMember] = useState<PickerMember | null>(null);
@@ -1602,6 +1604,7 @@ function BlockPlotsContent() {
         nokCnic: '',
         lockToken: lockRes.lockToken || '',
         customerId: prefillReservation?.customerId || '',
+        reservationId: prefillReservation?.id || '',
         price: Number(selectedPlot.price) > 0 ? String(selectedPlot.price) : '',
       });
       setMinimalSelectedMember(null);
@@ -2908,285 +2911,64 @@ function BlockPlotsContent() {
         </div>
       )}
 
-      {/* Admin Minimal Booking Modal (Change Request 07 §5) */}
-      {isMinimalBookModalOpen && selectedPlot && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 cursor-pointer" onClick={(e) => { if (e.target === e.currentTarget) closeMinimalBookModal(); }}>
-          <div className="bg-white border border-slate-200 rounded-3xl w-full max-w-md shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 max-h-[100dvh] flex flex-col">
-            <div className="px-6 py-4 bg-slate-50 border-b border-slate-200/80 flex items-center justify-between shrink-0">
-              <h3 className="font-serif font-bold text-base text-slate-900 flex items-center gap-2">
-                <Lock className="w-4 h-4 text-emerald-600" />
-                <span>Quick Booking: Plot {selectedPlot.plotNumber}</span>
-              </h3>
-              <button
-                onClick={closeMinimalBookModal}
-                className="text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-slate-200/60 transition cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-6 overflow-y-auto">
-
-            {actionError && (
-              <div className="mb-3 p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                <span>{actionError}</span>
-              </div>
-            )}
-
-            {/* Auto-filled plot info banner */}
-            <div className="mb-4 p-3 bg-slate-50 border border-slate-200 rounded-2xl grid grid-cols-3 gap-2 text-center text-xs">
-              <div>
-                <span className="text-[10px] uppercase font-mono text-slate-400 font-bold block">Sector</span>
-                <span className="font-bold text-slate-800">{block?.name || 'Loading...'}</span>
-              </div>
-              <div>
-                <span className="text-[10px] uppercase font-mono text-slate-400 font-bold block">Plot Number</span>
-                <span className="font-mono font-bold text-emerald-800">{selectedPlot.plotNumber}</span>
-              </div>
-              <div>
-                <span className="text-[10px] uppercase font-mono text-slate-400 font-bold block">Size</span>
-                <span className="font-bold text-slate-800">{selectedPlot.size}</span>
-              </div>
-            </div>
-
-            
-
-            <form onSubmit={handleMinimalBookSubmit} noValidate className="space-y-3.5 text-xs">
-              <div>
-                <label className="block text-slate-700 mb-1 font-semibold">
-                  Customer Full Name <span className="text-rose-500">*</span>
-                </label>
-                <LiveMemberPicker
-                  id="minimal_customerName"
-                  value={minimalForm.customerName}
-                  onChange={(val) => {
-                    setMinimalForm((prev) => ({ ...prev, customerName: val }));
-                    if (minimalFieldErrors.customerName) {
-                      setMinimalFieldErrors((prev) => ({ ...prev, customerName: undefined }));
-                    }
-                  }}
-                  selectedMember={minimalSelectedMember}
-                  onSelectMember={(member) => {
-                    setMinimalSelectedMember(member);
-                    if (member) {
-                      setMinimalForm((prev) => ({
-                        ...prev,
-                        customerName: member.fullName,
-                        cnic: member.cnic ? formatCnic(member.cnic) : prev.cnic,
-                        city: member.city || prev.city,
-                        nokCnic: member.nokCnic ? formatCnic(member.nokCnic) : prev.nokCnic,
-                        customerId: member.id,
-                      }));
-                      setMinimalFieldErrors({});
-                    } else {
-                      setMinimalForm((prev) => ({ ...prev, customerId: '' }));
-                    }
-                  }}
-                  placeholder="e.g. Hamza Tariq (type name, CNIC, phone or membership #)"
-                  inputClassName={minimalFieldErrors.customerName ? 'border-rose-400 ring-1 ring-rose-400/20 bg-rose-50/20' : undefined}
-                  required
-                />
-                {minimalFieldErrors.customerName && (
-                  <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                    <span>{minimalFieldErrors.customerName}</span>
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-slate-700 mb-1 font-semibold flex items-center justify-between">
-                  <span>Customer CNIC <span className="text-rose-500">*</span></span>
-                  {minimalSelectedMember && (
-                    <span className="text-[10px] text-emerald-700 font-semibold flex items-center gap-1">
-                      <Lock className="w-2.5 h-2.5" /> Locked from Member
-                    </span>
-                  )}
-                </label>
-                <LiveCnicMemberPicker
-                  id="minimal_cnic"
-                  value={minimalForm.cnic}
-                  onChange={(val) => {
-                    setMinimalForm((prev) => ({ ...prev, cnic: val }));
-                    if (minimalFieldErrors.cnic) {
-                      setMinimalFieldErrors((prev) => ({ ...prev, cnic: undefined }));
-                    }
-                  }}
-                  selectedMember={minimalSelectedMember}
-                  onSelectMember={(member) => {
-                    setMinimalSelectedMember(member);
-                    if (member) {
-                      setMinimalForm((prev) => ({
-                        ...prev,
-                        customerName: member.fullName,
-                        cnic: member.cnic ? formatCnic(member.cnic) : prev.cnic,
-                        city: member.city || prev.city,
-                        nokCnic: member.nokCnic ? formatCnic(member.nokCnic) : prev.nokCnic,
-                        customerId: member.id,
-                      }));
-                      setMinimalFieldErrors({});
-                    } else {
-                      setMinimalForm((prev) => ({ ...prev, customerId: '' }));
-                    }
-                  }}
-                  placeholder="00000-0000000-0"
-                  inputClassName={minimalFieldErrors.cnic ? 'border-rose-400 ring-1 ring-rose-400/20 bg-rose-50/20' : 'bg-slate-50 border-slate-200 focus:bg-white'}
-                  required
-                />
-                {minimalFieldErrors.cnic && (
-                  <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                    <span>{minimalFieldErrors.cnic}</span>
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-slate-700 mb-1 font-semibold flex items-center justify-between">
-                  <span>City <span className="text-rose-500">*</span></span>
-                  {minimalSelectedMember && (
-                    <span className="text-[10px] text-emerald-700 font-semibold flex items-center gap-1">
-                      <Lock className="w-2.5 h-2.5" /> Locked from Member
-                    </span>
-                  )}
-                </label>
-                <input
-                  id="minimal_city"
-                  type="text"
-                  required
-                  value={minimalForm.city}
-                  disabled={Boolean(minimalSelectedMember)}
-                  onChange={(e) => {
-                    setMinimalForm({ ...minimalForm, city: e.target.value });
-                    if (minimalFieldErrors.city) {
-                      setMinimalFieldErrors((prev) => ({ ...prev, city: undefined }));
-                    }
-                  }}
-                  placeholder="e.g. Lahore, Rawalpindi, Islamabad"
-                  className={`w-full px-3 py-2 border rounded-xl text-slate-900 transition-all ${
-                    minimalSelectedMember
-                      ? 'bg-emerald-50/50 border-emerald-200 text-slate-700 cursor-not-allowed'
-                      : minimalFieldErrors.city
-                      ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
-                      : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
-                  }`}
-                />
-                {minimalFieldErrors.city && (
-                  <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                    <span>{minimalFieldErrors.city}</span>
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-slate-700 mb-1 font-semibold flex items-center justify-between">
-                  <span>Next of Kin CNIC <span className="text-rose-500">*</span></span>
-                  {minimalSelectedMember && minimalSelectedMember.nokCnic && (
-                    <span className="text-[10px] text-emerald-700 font-semibold flex items-center gap-1">
-                      <Lock className="w-2.5 h-2.5" /> Locked from Member
-                    </span>
-                  )}
-                </label>
-                <input
-                  id="minimal_nokCnic"
-                  type="text"
-                  required
-                  maxLength={15}
-                  value={minimalForm.nokCnic}
-                  disabled={Boolean(minimalSelectedMember && minimalSelectedMember.nokCnic)}
-                  onChange={(e) => {
-                    setMinimalForm({ ...minimalForm, nokCnic: formatCnic(e.target.value) });
-                    if (minimalFieldErrors.nokCnic) {
-                      setMinimalFieldErrors((prev) => ({ ...prev, nokCnic: undefined }));
-                    }
-                  }}
-                  placeholder="00000-0000000-0"
-                  className={`w-full px-3 py-2 border rounded-xl text-slate-900 font-mono transition-all ${
-                    minimalSelectedMember && minimalSelectedMember.nokCnic
-                      ? 'bg-emerald-50/50 border-emerald-200 text-slate-700 cursor-not-allowed'
-                      : minimalFieldErrors.nokCnic
-                      ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
-                      : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
-                  }`}
-                />
-                {minimalFieldErrors.nokCnic && (
-                  <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                    <span>{minimalFieldErrors.nokCnic}</span>
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-slate-700 mb-1 font-semibold flex items-center justify-between">
-                  <span>Plot Price (PKR) <span className="text-rose-500">*</span></span>
-                </label>
-                <input
-                  id="minimal_price"
-                  type="number"
-                  required
-                  min={1}
-                  step="any"
-                  value={minimalForm.price}
-                  onWheel={(e) => e.currentTarget.blur()}
-                  onKeyDown={(e) => {
-                    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-                      e.preventDefault();
-                    }
-                  }}
-                  onChange={(e) => {
-                    setMinimalForm({ ...minimalForm, price: e.target.value });
-                    if (minimalFieldErrors.price) {
-                      setMinimalFieldErrors((prev) => ({ ...prev, price: undefined }));
-                    }
-                  }}
-                  placeholder="Enter plot price"
-                  className={`w-full px-3 py-2 border rounded-xl text-slate-900 font-mono font-bold transition-all ${
-                    minimalFieldErrors.price
-                      ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
-                      : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
-                  }`}
-                />
-                {minimalFieldErrors.price && (
-                  <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                    <span>{minimalFieldErrors.price}</span>
-                  </p>
-                )}
-              </div>
-
-              <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={closeMinimalBookModal}
-                  className="px-4 py-2 text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={actionLoading || Boolean(selectedPlot.lockedBy && selectedPlot.lockedBy !== (session?.adminId || session?.username))}
-                  className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-md transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5 min-w-[165px]"
-                >
-                  {actionLoading ? (
-                    <>
-                      <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
-                      <span>Booking…</span>
-                    </>
-                  ) : (
-                    <>
-                      <Lock className="w-3.5 h-3.5" />
-                      <span>Confirm Quick Booking</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
-            </div>
-          </div>
-        </div>
+      {/* Unified Admin Quick Booking Modal */}
+      {isMinimalBookModalOpen && selectedPlot && session && (
+        <QuickBookingModal
+          isOpen={isMinimalBookModalOpen}
+          onClose={closeMinimalBookModal}
+          plot={{
+            id: selectedPlot.id,
+            plotNumber: selectedPlot.plotNumber,
+            size: selectedPlot.size,
+            price: Number(selectedPlot.price) || 0,
+            blockId,
+            sectorName: block?.name,
+          }}
+          session={session}
+          lockToken={minimalForm.lockToken}
+          reservationId={minimalForm.reservationId}
+          initialData={{
+            customerName: minimalForm.customerName,
+            customerId: minimalForm.customerId,
+          }}
+          onSuccess={(result) => {
+            setIsMinimalBookModalOpen(false);
+            if (result.type === 'booking') {
+              setPlots((prev) =>
+                prev.map((p) =>
+                  p.id === selectedPlot.id
+                    ? {
+                        ...p,
+                        status: 'booked',
+                        displayStatus: 'booked',
+                        lockedBy: undefined,
+                        lockedByName: undefined,
+                        lockedAt: undefined,
+                        lockReason: null,
+                      }
+                    : p
+                )
+              );
+            } else {
+              setPlots((prev) =>
+                prev.map((p) =>
+                  p.id === selectedPlot.id
+                    ? {
+                        ...p,
+                        lockedBy: session.adminId || session.username,
+                        lockedByName: session.fullName,
+                        lockedAt: Date.now(),
+                        lockReason: 'booking_request_pending',
+                      }
+                    : p
+                )
+              );
+            }
+            activeSelectedPlotIdRef.current = null;
+            setSelectedPlot(null);
+            clearCachePrefix(`/master-plan/${blockId}`);
+          }}
+        />
       )}
     </div>
   );
