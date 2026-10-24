@@ -552,6 +552,12 @@ export default function InteractiveBlockMap({
                   fillOpacity = isHovered ? 0.88 : 0.65;
                   strokeWidth = 2.5;
                   isPulsing = false; // steady blue
+                } else if (isLocked && lockReason === 'booking_request_pending') {
+                  fillColor = PLOT_STATUS_STYLES.booked.fill; // #ef4444 (locked red)
+                  strokeColor = '#b91c1c';
+                  fillOpacity = isHovered ? 0.9 : 0.75;
+                  strokeWidth = 2.5;
+                  isPulsing = false; // steady locked color with 'Pending approval'
                 } else if (isLocked) {
                   fillColor = PLOT_STATUS_STYLES.booked.fill;
                   strokeColor = PLOT_STATUS_STYLES.booked.stroke;
@@ -771,7 +777,9 @@ export default function InteractiveBlockMap({
                     </span>
                     <span
                       className={`text-[9px] font-mono font-bold uppercase px-2 py-0.5 rounded-full border ${
-                        (isLocked && lockReason === 'adjust') || (!isLocked && plot.isAdjustment)
+                        (isLocked && lockReason === 'booking_request_pending')
+                          ? 'bg-indigo-950 text-indigo-300 border-indigo-500 font-bold'
+                          : (isLocked && lockReason === 'adjust') || (!isLocked && plot.isAdjustment)
                           ? 'bg-blue-950 text-blue-300 border-blue-500 font-bold lowercase'
                           : visualStatus === 'allotted'
                           ? 'bg-black text-white border-slate-700 font-bold'
@@ -788,7 +796,9 @@ export default function InteractiveBlockMap({
                           : 'bg-emerald-950 text-emerald-300 border-emerald-700'
                       }`}
                     >
-                      {(isLocked && lockReason === 'adjust') || (!isLocked && plot.isAdjustment)
+                      {(isLocked && lockReason === 'booking_request_pending')
+                        ? 'Pending approval'
+                        : (isLocked && lockReason === 'adjust') || (!isLocked && plot.isAdjustment)
                         ? 'adjustment'
                         : (isLocked && lockReason === 'book')
                         ? 'Book'
@@ -836,7 +846,9 @@ export default function InteractiveBlockMap({
                   {isLocked && (
                     <div
                       className={`mb-2 p-1.5 rounded-lg text-[10px] flex items-center gap-1.5 border ${
-                        lockReason === 'reserve'
+                        lockReason === 'booking_request_pending'
+                          ? 'bg-indigo-900/60 border-indigo-700/60 text-indigo-200'
+                          : lockReason === 'reserve'
                           ? 'bg-amber-900/50 border-amber-700/50 text-amber-200'
                           : lockReason === 'adjust'
                           ? 'bg-blue-900/50 border-blue-700/50 text-blue-200'
@@ -845,14 +857,20 @@ export default function InteractiveBlockMap({
                     >
                       <Lock
                         className={`w-3.5 h-3.5 shrink-0 ${
-                          lockReason === 'reserve'
+                          lockReason === 'booking_request_pending'
+                            ? 'text-indigo-400'
+                            : lockReason === 'reserve'
                             ? 'text-amber-400'
                             : lockReason === 'adjust'
                             ? 'text-blue-400'
                             : 'text-rose-400'
                         }`}
                       />
-                      <span>Held by: {plot.lockedByName || 'Admin'}</span>
+                      <span>
+                        {lockReason === 'booking_request_pending'
+                          ? `Pending approval (Requested by ${plot.lockedByName || 'Sub Admin'})`
+                          : `Held by: ${plot.lockedByName || 'Admin'}`}
+                      </span>
                     </div>
                   )}
 

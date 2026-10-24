@@ -1,0 +1,500 @@
+'use client';
+
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  Inbox,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  AlertTriangle,
+  Search,
+  Filter,
+  Check,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  TrendingUp,
+  FileText,
+  User,
+  Phone,
+  ShieldCheck,
+  RotateCcw,
+} from 'lucide-react';
+import { AdminSession } from '@/lib/mock/types';
+import { getActiveAdminSession } from '@/lib/dal/adminAuth';
+import {
+  BookingRequestItem,
+  getAllBookingRequests,
+  approveBookingRequest,
+  rejectBookingRequest,
+} from '@/lib/dal/booking-requests';
+import { formatCnic } from '@/lib/utils/cnic';
+import { formatPhone } from '@/lib/utils/phone';
+
+export default function SuperAdminBookingRequestsPage() {
+  const [session, setSession] = useState<AdminSession | null>(null);
+  const [requests, setRequests] = useState<BookingRequestItem[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [statusFilter, setStatusFilter] = useState<string>('pending');
+  const [page, setPage] = useState<number>(1);
+  const [pageSize] = useState<number>(15);
+  const [total, setTotal] = useState<number>(0);
+  const [pendingCount, setPendingCount] = useState<number>(0);
+
+  // Reject modal state
+  const [rejectingRequest, setRejectingRequest] = useState<BookingRequestItem | null>(null);
+  const [rejectionReason, setRejectionReason] = useState<string>('');
+  const [rejectError, setRejectError] = useState<string | null>(null);
+  const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const [bannerMessage, setBannerMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    const s = getActiveAdminSession();
+    setSession(s);
+  }, []);
+
+  const fetchRequests = useCallback(async () => {
+    if (!session) return;
+    setLoading(true);
+    try {
+      const res = await getAllBookingRequests(session, {
+        status: statusFilter === 'all' ? undefined : statusFilter,
+        page,
+        pageSize,
+      });
+      if (res.ok) {
+        setRequests(res.requests);
+        setTotal(res.total);
+        if (res.pendingCount !== undefined) {
+          setPendingCount(res.pendingCount);
+        }
+      } else {
+        setBannerMessage({ type: 'error', text: res.message || 'Failed to load booking requests.' });
+      }
+    } catch {
+      setBannerMessage({ type: 'error', text: 'Error connecting to the server.' });
+    } finally {
+      setLoading(false);
+    }
+  }, [session, statusFilter, page, pageSize]);
+
+  useEffect(() => {
+    if (session) {
+      fetchRequests();
+    }
+  }, [session, fetchRequests]);
+
+  const handleApprove = async (req: BookingRequestItem) => {
+    if (!session) return;
+    if (!window.confirm(`Approve booking request for Plot ${req.plotNumber} to ${req.customerName}?`)) {
+      return;
+    }
+    setActionLoadingId(req.id);
+    setBannerMessage(null);
+    try {
+      const res = await approveBookingRequest(session, req.id);
+      if (res.ok) {
+        setBannerMessage({
+          type: 'success',
+          text: `Booking request for Plot ${req.plotNumber} approved! Booking record created.`,
+        });
+        await fetchRequests();
+      } else {
+        setBannerMessage({ type: 'error', text: res.message || 'Approval failed.' });
+      }
+    } catch {
+      setBannerMessage({ type: 'error', text: 'Network error approving request.' });
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleConfirmReject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!session || !rejectingRequest) return;
+    if (!rejectionReason.trim()) {
+      setRejectError('Please enter a rejection reason.');
+      return;
+    }
+
+    setActionLoadingId(rejectingRequest.id);
+    setRejectError(null);
+    try {
+      const res = await rejectBookingRequest(session, rejectingRequest.id, rejectionReason.trim());
+      if (res.ok) {
+        setBannerMessage({
+          type: 'success',
+          text: `Booking request for Plot ${rejectingRequest.plotNumber} rejected.`,
+        });
+        setRejectingRequest(null);
+        setRejectionReason('');
+        await fetchRequests();
+      } else {
+        setRejectError(res.message || 'Rejection failed.');
+      }
+    } catch {
+      setRejectError('Network error rejecting request.');
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  // Helper: check if request is waiting > 48 hours
+  const isOlderThan48Hours = (createdAt: string): boolean => {
+    const diffMs = Date.now() - new Date(createdAt).getTime();
+    return diffMs > 48 * 60 * 60 * 1000;
+  };
+
+  const totalPages = Math.ceil(total / pageSize) || 1;
+
+  return (
+    <div className="space-y-6">
+      {/* Page Header */}
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
+            <Inbox className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl font-bold text-slate-900 font-serif">Booking Requests</h1>
+              {pendingCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                  {pendingCount} Pending
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Review, approve, or reject plot bookings submitted by sub-administrators.
+            </p>
+          </div>
+        </div>
+
+        {/* Status Filter Tabs */}
+        <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200/80 text-xs font-bold">
+          {(['pending', 'all', 'approved', 'rejected', 'cancelled'] as const).map((st) => (
+            <button
+              key={st}
+              onClick={() => {
+                setStatusFilter(st);
+                setPage(1);
+              }}
+              className={`px-3 py-1.5 rounded-lg capitalize transition-all cursor-pointer ${
+                statusFilter === st
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              {st}
+              {st === 'pending' && pendingCount > 0 ? ` (${pendingCount})` : ''}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {bannerMessage && (
+        <div
+          className={`p-4 rounded-xl text-xs font-medium flex items-center justify-between border ${
+            bannerMessage.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : 'bg-rose-50 border-rose-200 text-rose-900'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {bannerMessage.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            )}
+            <span>{bannerMessage.text}</span>
+          </div>
+          <button
+            onClick={() => setBannerMessage(null)}
+            className="text-slate-400 hover:text-slate-700 p-1 rounded cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Requests Table */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        {loading ? (
+          <div className="p-12 text-center text-xs text-slate-500 flex flex-col items-center justify-center gap-3">
+            <div className="w-7 h-7 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+            <span>Loading booking requests...</span>
+          </div>
+        ) : requests.length === 0 ? (
+          <div className="p-12 text-center text-xs text-slate-500">
+            <Inbox className="w-10 h-10 text-slate-300 mx-auto mb-2.5" />
+            <p className="font-semibold text-slate-700">No booking requests found</p>
+            <p className="text-slate-400 mt-1">There are currently no requests matching this filter.</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider text-[10px]">
+                <tr>
+                  <th className="py-3.5 px-4">Plot</th>
+                  <th className="py-3.5 px-4">Applicant</th>
+                  <th className="py-3.5 px-4">Requested Price &amp; Reference</th>
+                  <th className="py-3.5 px-4">Sub-Admin</th>
+                  <th className="py-3.5 px-4">Submitted</th>
+                  <th className="py-3.5 px-4">Status</th>
+                  <th className="py-3.5 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {requests.map((req) => {
+                  const hasPriceChange = req.plotPrice && req.plotPrice !== req.price;
+                  const isPending = req.status === 'pending';
+                  const waitingOverdue = isPending && isOlderThan48Hours(req.createdAt);
+
+                  return (
+                    <tr key={req.id} className="hover:bg-slate-50/60 transition">
+                      {/* Plot info */}
+                      <td className="py-3 px-4">
+                        <div className="font-mono font-bold text-slate-900 text-sm">
+                          Plot {req.plotNumber}
+                        </div>
+                        <div className="text-[11px] text-slate-500 flex items-center gap-1 font-mono">
+                          <span>{req.blockName || 'Sector'}</span>
+                          <span>•</span>
+                          <span>{req.plotSize || 'N/A'}</span>
+                        </div>
+                      </td>
+
+                      {/* Applicant */}
+                      <td className="py-3 px-4">
+                        <div className="font-bold text-slate-900">{req.customerName}</div>
+                        <div className="text-[11px] text-slate-500 font-mono flex items-center gap-1">
+                          <Phone className="w-2.5 h-2.5 text-slate-400" />
+                          <span>{req.customerPhone}</span>
+                        </div>
+                        {req.customerCnic && (
+                          <div className="text-[10px] text-slate-500 font-mono">
+                            CNIC: {formatCnic(req.customerCnic)}
+                          </div>
+                        )}
+                        <div className="text-[10px] text-slate-400">{req.customerCity}</div>
+                      </td>
+
+                      {/* Requested Price & Reference (Point 2: Price Changed Indicator) */}
+                      <td className="py-3 px-4">
+                        <div className="font-mono font-bold text-slate-900 text-xs">
+                          PKR {req.price.toLocaleString()}
+                        </div>
+                        {hasPriceChange && (
+                          <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold font-mono bg-amber-50 text-amber-800 border border-amber-300">
+                            <TrendingUp className="w-2.5 h-2.5" />
+                            <span>
+                              Price changed: Rs {req.plotPrice?.toLocaleString()} → Rs {req.price.toLocaleString()}
+                            </span>
+                          </div>
+                        )}
+                        <div className="text-[11px] text-slate-500 font-mono mt-0.5 flex items-center gap-1">
+                          <FileText className="w-2.5 h-2.5 text-slate-400" />
+                          <span className="truncate max-w-[160px]" title={req.paymentReference}>
+                            {req.paymentReference}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* Sub-Admin */}
+                      <td className="py-3 px-4">
+                        <div className="font-semibold text-slate-800 flex items-center gap-1">
+                          <User className="w-3 h-3 text-slate-400" />
+                          <span>{req.requestedByAdminName || 'Sub-Admin'}</span>
+                        </div>
+                      </td>
+
+                      {/* Submitted & Waiting tag */}
+                      <td className="py-3 px-4">
+                        <div className="text-slate-700 font-mono text-[11px]">
+                          {new Date(req.createdAt).toLocaleDateString('en-GB', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                          })}
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          {new Date(req.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </div>
+                        {waitingOverdue && (
+                          <span className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-rose-100 text-rose-800 border border-rose-300 animate-pulse">
+                            <Clock className="w-2.5 h-2.5 text-rose-600" />
+                            <span>Waiting 2+ days</span>
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Status */}
+                      <td className="py-3 px-4">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                            req.status === 'pending'
+                              ? 'bg-amber-50 text-amber-800 border-amber-300'
+                              : req.status === 'approved'
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                              : req.status === 'rejected'
+                              ? 'bg-rose-50 text-rose-800 border-rose-300'
+                              : 'bg-slate-100 text-slate-700 border-slate-300'
+                          }`}
+                        >
+                          {req.status}
+                        </span>
+                        {req.status === 'rejected' && req.rejectionReason && (
+                          <div className="text-[10px] text-rose-700 mt-1 max-w-[160px] truncate" title={req.rejectionReason}>
+                            Reason: {req.rejectionReason}
+                          </div>
+                        )}
+                        {req.decidedByAdminName && (
+                          <div className="text-[10px] text-slate-400 mt-0.5">
+                            By: {req.decidedByAdminName}
+                          </div>
+                        )}
+                      </td>
+
+                      {/* Actions */}
+                      <td className="py-3 px-4 text-right">
+                        {isPending ? (
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              disabled={actionLoadingId === req.id}
+                              onClick={() => handleApprove(req)}
+                              className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs shadow-xs transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                              title="Approve booking and create official record"
+                            >
+                              <Check className="w-3 h-3" />
+                              <span>Approve</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={actionLoadingId === req.id}
+                              onClick={() => {
+                                setRejectingRequest(req);
+                                setRejectionReason('');
+                                setRejectError(null);
+                              }}
+                              className="px-2.5 py-1.5 bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 rounded-lg font-bold text-xs transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                              title="Reject booking request"
+                            >
+                              <X className="w-3 h-3" />
+                              <span>Reject</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-slate-400 italic">No action</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* Pagination Footer */}
+        {total > pageSize && (
+          <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+            <div>
+              Showing {(page - 1) * pageSize + 1} to {Math.min(page * pageSize, total)} of {total} requests
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="p-1 rounded-lg border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <span className="font-semibold text-slate-800">
+                Page {page} of {totalPages}
+              </span>
+              <button
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => p + 1)}
+                className="p-1 rounded-lg border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Reject Modal */}
+      {rejectingRequest && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="font-serif font-bold text-base text-slate-900 flex items-center gap-2">
+                <XCircle className="w-4 h-4 text-rose-600" />
+                <span>Reject Booking Request: Plot {rejectingRequest.plotNumber}</span>
+              </h3>
+              <button
+                onClick={() => setRejectingRequest(null)}
+                className="text-slate-400 hover:text-slate-700 p-1 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmReject} className="p-5 space-y-4">
+              {rejectError && (
+                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{rejectError}</span>
+                </div>
+              )}
+
+              <p className="text-xs text-slate-600">
+                Rejecting this request will release the lock on Plot <strong>{rejectingRequest.plotNumber}</strong> and return it to the available inventory (or restore active reservation).
+              </p>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Reason for Rejection <span className="text-rose-500">*</span>
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  value={rejectionReason}
+                  onChange={(e) => setRejectionReason(e.target.value)}
+                  placeholder="e.g. Invalid downpayment reference, price mismatch, or applicant unreachable..."
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-rose-600"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setRejectingRequest(null)}
+                  className="px-4 py-2 border border-slate-300 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={actionLoadingId === rejectingRequest.id}
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {actionLoadingId === rejectingRequest.id ? (
+                    <span>Rejecting...</span>
+                  ) : (
+                    <>
+                      <X className="w-3.5 h-3.5" />
+                      <span>Confirm Rejection</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

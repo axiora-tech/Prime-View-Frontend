@@ -18,9 +18,12 @@ import {
   FileCheck,
   X,
   ArrowRight,
+  Inbox,
+  Send,
 } from 'lucide-react';
 import { AdminSession } from '@/lib/mock/types';
 import { adminLogout, getActiveAdminSession } from '@/lib/dal/adminAuth';
+import { getAllBookingRequests, getMyBookingRequests } from '@/lib/dal/booking-requests';
 
 interface AdminSidebarProps {
   session: AdminSession | null;
@@ -46,6 +49,29 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
   const currentSession = session || (typeof window !== 'undefined' ? getActiveAdminSession() : null);
   const isSuper = currentSession?.role === 'super_admin';
   const isSessionLoading = !mounted && !currentSession;
+
+  const [pendingRequestsCount, setPendingRequestsCount] = React.useState<number>(0);
+
+  React.useEffect(() => {
+    if (!currentSession) return;
+    if (isSuper) {
+      getAllBookingRequests(currentSession, { status: 'pending', pageSize: 1 })
+        .then((res) => {
+          if (res.ok && res.pendingCount !== undefined) {
+            setPendingRequestsCount(res.pendingCount);
+          }
+        })
+        .catch(() => {});
+    } else {
+      getMyBookingRequests(currentSession, { status: 'pending', pageSize: 1 })
+        .then((res) => {
+          if (res.ok && res.pendingCount !== undefined) {
+            setPendingRequestsCount(res.pendingCount);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [currentSession, isSuper, pathname]);
 
   // Box 1a: View Master Plan (keys: can_view_master_plan)
   // Box 1b: Reserve / Book / Sort Reservations (keys: can_reserve, can_book)
@@ -133,6 +159,26 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
       activeColor: 'bg-blue-50 text-blue-950 border-blue-600',
       active: pathname === '/admin/customers',
       visible: canCustomerBox,
+    },
+    {
+      label: 'Booking Requests',
+      href: '/admin/booking-requests',
+      icon: Inbox,
+      iconColor: 'text-indigo-600',
+      activeColor: 'bg-indigo-50 text-indigo-950 border-indigo-600',
+      active: pathname === '/admin/booking-requests',
+      badge: pendingRequestsCount,
+      visible: isSuper,
+    },
+    {
+      label: 'My Booking Requests',
+      href: '/admin/my-booking-requests',
+      icon: Send,
+      iconColor: 'text-indigo-600',
+      activeColor: 'bg-indigo-50 text-indigo-950 border-indigo-600',
+      active: pathname === '/admin/my-booking-requests',
+      badge: pendingRequestsCount,
+      visible: !isSuper && canReserveBookSort,
     },
     {
       label: 'Sales History',
@@ -252,6 +298,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
               >
                 <Icon className={`w-4 h-4 ${item.active ? '' : item.iconColor}`} />
                 <span>{item.label}</span>
+                {Boolean(item.badge && item.badge > 0) && (
+                  <span className="ml-auto px-1.5 py-0.5 rounded-full text-[10px] font-bold font-mono bg-amber-500 text-slate-950">
+                    {item.badge}
+                  </span>
+                )}
               </Link>
             );
           })}

@@ -1,0 +1,339 @@
+'use client';
+
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  Send,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  AlertTriangle,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Phone,
+  Trash2,
+} from 'lucide-react';
+import { AdminSession } from '@/lib/mock/types';
+import { getActiveAdminSession } from '@/lib/dal/adminAuth';
+import {
+  BookingRequestItem,
+  getMyBookingRequests,
+  cancelBookingRequest,
+} from '@/lib/dal/booking-requests';
+import { formatCnic } from '@/lib/utils/cnic';
+
+export default function MyBookingRequestsPage() {
+  const [session, setSession] = useState<AdminSession | null>(null);
+  const [requests, setRequests] = useState<BookingRequestItem[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [statusFilter, setStatusFilter] = useState<string>('pending');
+  const [page, setPage] = useState<number>(1);
+  const [pageSize] = useState<number>(15);
+  const [total, setTotal] = useState<number>(0);
+  const [pendingCount, setPendingCount] = useState<number>(0);
+
+  const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const [bannerMessage, setBannerMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    const s = getActiveAdminSession();
+    setSession(s);
+  }, []);
+
+  const fetchRequests = useCallback(async () => {
+    if (!session) return;
+    setLoading(true);
+    try {
+      const res = await getMyBookingRequests(session, {
+        status: statusFilter === 'all' ? undefined : statusFilter,
+        page,
+        pageSize,
+      });
+      if (res.ok) {
+        setRequests(res.requests);
+        setTotal(res.total);
+        if (res.pendingCount !== undefined) {
+          setPendingCount(res.pendingCount);
+        }
+      } else {
+        setBannerMessage({ type: 'error', text: res.message || 'Failed to load your requests.' });
+      }
+    } catch {
+      setBannerMessage({ type: 'error', text: 'Error connecting to the server.' });
+    } finally {
+      setLoading(false);
+    }
+  }, [session, statusFilter, page, pageSize]);
+
+  useEffect(() => {
+    if (session) {
+      fetchRequests();
+    }
+  }, [session, fetchRequests]);
+
+  const handleCancel = async (req: BookingRequestItem) => {
+    if (!session) return;
+    if (!window.confirm(`Are you sure you want to cancel the booking request for Plot ${req.plotNumber}? This will release the hold on the plot.`)) {
+      return;
+    }
+
+    setActionLoadingId(req.id);
+    setBannerMessage(null);
+    try {
+      const res = await cancelBookingRequest(session, req.id);
+      if (res.ok) {
+        setBannerMessage({
+          type: 'success',
+          text: `Booking request for Plot ${req.plotNumber} cancelled successfully. Hold released.`,
+        });
+        await fetchRequests();
+      } else {
+        setBannerMessage({ type: 'error', text: res.message || 'Failed to cancel request.' });
+      }
+    } catch {
+      setBannerMessage({ type: 'error', text: 'Network error cancelling request.' });
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const totalPages = Math.ceil(total / pageSize) || 1;
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
+            <Send className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl font-bold text-slate-900 font-serif">My Booking Requests</h1>
+              {pendingCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                  {pendingCount} Pending
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Track status of plot booking requests submitted to Super Admin for approval.
+            </p>
+          </div>
+        </div>
+
+        {/* Filters */}
+        <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200/80 text-xs font-bold">
+          {(['pending', 'all', 'approved', 'rejected', 'cancelled'] as const).map((st) => (
+            <button
+              key={st}
+              onClick={() => {
+                setStatusFilter(st);
+                setPage(1);
+              }}
+              className={`px-3 py-1.5 rounded-lg capitalize transition-all cursor-pointer ${
+                statusFilter === st
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              {st}
+              {st === 'pending' && pendingCount > 0 ? ` (${pendingCount})` : ''}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {bannerMessage && (
+        <div
+          className={`p-4 rounded-xl text-xs font-medium flex items-center justify-between border ${
+            bannerMessage.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : 'bg-rose-50 border-rose-200 text-rose-900'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {bannerMessage.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            )}
+            <span>{bannerMessage.text}</span>
+          </div>
+          <button
+            onClick={() => setBannerMessage(null)}
+            className="text-slate-400 hover:text-slate-700 p-1 rounded cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Table */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        {loading ? (
+          <div className="p-12 text-center text-xs text-slate-500 flex flex-col items-center justify-center gap-3">
+            <div className="w-7 h-7 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+            <span>Loading your booking requests...</span>
+          </div>
+        ) : requests.length === 0 ? (
+          <div className="p-12 text-center text-xs text-slate-500">
+            <Send className="w-10 h-10 text-slate-300 mx-auto mb-2.5" />
+            <p className="font-semibold text-slate-700">No requests found</p>
+            <p className="text-slate-400 mt-1">You have no booking requests matching this status filter.</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider text-[10px]">
+                <tr>
+                  <th className="py-3.5 px-4">Plot</th>
+                  <th className="py-3.5 px-4">Applicant</th>
+                  <th className="py-3.5 px-4">Requested Price &amp; Reference</th>
+                  <th className="py-3.5 px-4">Submitted Date</th>
+                  <th className="py-3.5 px-4">Status</th>
+                  <th className="py-3.5 px-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {requests.map((req) => {
+                  const isPending = req.status === 'pending';
+
+                  return (
+                    <tr key={req.id} className="hover:bg-slate-50/60 transition">
+                      {/* Plot */}
+                      <td className="py-3 px-4">
+                        <div className="font-mono font-bold text-slate-900 text-sm">
+                          Plot {req.plotNumber}
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-mono">
+                          {req.blockName} • {req.plotSize || 'N/A'}
+                        </div>
+                      </td>
+
+                      {/* Applicant */}
+                      <td className="py-3 px-4">
+                        <div className="font-bold text-slate-900">{req.customerName}</div>
+                        <div className="text-[11px] text-slate-500 font-mono flex items-center gap-1">
+                          <Phone className="w-2.5 h-2.5 text-slate-400" />
+                          <span>{req.customerPhone}</span>
+                        </div>
+                        {req.customerCnic && (
+                          <div className="text-[10px] text-slate-500 font-mono">
+                            CNIC: {formatCnic(req.customerCnic)}
+                          </div>
+                        )}
+                        <div className="text-[10px] text-slate-400">{req.customerCity}</div>
+                      </td>
+
+                      {/* Price & Ref */}
+                      <td className="py-3 px-4">
+                        <div className="font-mono font-bold text-slate-900 text-xs">
+                          PKR {req.price.toLocaleString()}
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-mono mt-0.5 flex items-center gap-1">
+                          <FileText className="w-2.5 h-2.5 text-slate-400" />
+                          <span className="truncate max-w-[160px]" title={req.paymentReference}>
+                            {req.paymentReference}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* Date */}
+                      <td className="py-3 px-4">
+                        <div className="text-slate-700 font-mono text-[11px]">
+                          {new Date(req.createdAt).toLocaleDateString('en-GB', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                          })}
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          {new Date(req.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </div>
+                      </td>
+
+                      {/* Status */}
+                      <td className="py-3 px-4">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                            req.status === 'pending'
+                              ? 'bg-amber-50 text-amber-800 border-amber-300'
+                              : req.status === 'approved'
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                              : req.status === 'rejected'
+                              ? 'bg-rose-50 text-rose-800 border-rose-300'
+                              : 'bg-slate-100 text-slate-700 border-slate-300'
+                          }`}
+                        >
+                          {req.status}
+                        </span>
+                        {req.status === 'rejected' && req.rejectionReason && (
+                          <div className="text-[10px] text-rose-700 mt-1 max-w-[180px] truncate" title={req.rejectionReason}>
+                            Reason: {req.rejectionReason}
+                          </div>
+                        )}
+                        {req.status === 'approved' && req.bookingId && (
+                          <div className="text-[10px] text-emerald-700 font-mono mt-0.5">
+                            Booked ({req.bookingId.slice(0, 10)}...)
+                          </div>
+                        )}
+                      </td>
+
+                      {/* Action */}
+                      <td className="py-3 px-4 text-right">
+                        {isPending ? (
+                          <button
+                            type="button"
+                            disabled={actionLoadingId === req.id}
+                            onClick={() => handleCancel(req)}
+                            className="px-2.5 py-1.5 bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 rounded-lg font-bold text-xs transition flex items-center gap-1 cursor-pointer disabled:opacity-50 ml-auto"
+                            title="Cancel booking request and release plot hold"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Cancel</span>
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-slate-400 italic">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* Pagination */}
+        {total > pageSize && (
+          <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+            <div>
+              Showing {(page - 1) * pageSize + 1} to {Math.min(page * pageSize, total)} of {total} requests
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="p-1 rounded-lg border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <span className="font-semibold text-slate-800">
+                Page {page} of {totalPages}
+              </span>
+              <button
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => p + 1)}
+                className="p-1 rounded-lg border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

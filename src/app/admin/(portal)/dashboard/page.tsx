@@ -14,8 +14,10 @@ import {
   FileSpreadsheet,
   KeyRound,
   ShieldAlert,
-  ShieldCheck
+  ShieldCheck,
+  Inbox,
 } from 'lucide-react';
+import { getAllBookingRequests, getMyBookingRequests } from '@/lib/dal/booking-requests';
 import { getActiveAdminSession } from '@/lib/dal/adminAuth';
 import { getAdminMasterPlanBlocks, BlockSummary } from '@/lib/dal/adminPlots';
 import { getReservations, ReservationWithConflict } from '@/lib/dal/reservations';
@@ -64,6 +66,7 @@ export default function AdminDashboardPage() {
   const [chartRange, setChartRange] = useState<TimeRange>('6_months');
   const [monthlyPoints, setMonthlyPoints] = useState<MonthlyHistoryPoint[]>(getInitChart);
   const [chartLoading, setChartLoading] = useState<boolean>(false);
+  const [pendingRequestsCount, setPendingRequestsCount] = useState<number>(0);
   const chartReqIdRef = useRef(0);
 
   const loadChartData = useCallback(async (activeSession: AdminSession, range: TimeRange, isBackground = false) => {
@@ -156,6 +159,21 @@ export default function AdminDashboardPage() {
       warmAdminCache(s);
       if (s.role === 'super_admin') {
         loadChartData(s, chartRange, false);
+        getAllBookingRequests(s, { status: 'pending', pageSize: 1 })
+          .then((res) => {
+            if (res.ok && res.pendingCount !== undefined) {
+              setPendingRequestsCount(res.pendingCount);
+            }
+          })
+          .catch(() => {});
+      } else {
+        getMyBookingRequests(s, { status: 'pending', pageSize: 1 })
+          .then((res) => {
+            if (res.ok && res.pendingCount !== undefined) {
+              setPendingRequestsCount(res.pendingCount);
+            }
+          })
+          .catch(() => {});
       }
     }
   }, [loadData, loadChartData]);
@@ -230,8 +248,8 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {/* Aggregate Overview Cards (Purple, Mint, Amber, Blue) - Preserved during skeleton loading just like Inventory Overview */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Aggregate Overview Cards (Purple, Mint, Amber, Blue, Indigo) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {/* 1. Total Inventory - Purple */}
         <div className="bg-gradient-to-br from-purple-500/10 to-purple-900/10 border border-purple-500/20 rounded-2xl p-5 shadow-xs">
           <div className="flex items-center gap-3 mb-3">
@@ -316,6 +334,34 @@ export default function AdminDashboardPage() {
             Verified member allocations
           </p>
         </div>
+
+        {/* 5. Booking Requests - Indigo */}
+        <Link
+          href={session?.role === 'super_admin' ? '/admin/booking-requests' : '/admin/my-booking-requests'}
+          className="bg-gradient-to-br from-indigo-500/10 to-indigo-900/10 border border-indigo-500/20 rounded-2xl p-5 shadow-xs hover:border-indigo-500/40 transition block cursor-pointer"
+        >
+          <div className="flex items-center gap-3 mb-3">
+            <div className="w-10 h-10 rounded-xl bg-indigo-500/20 flex items-center justify-center">
+              <Inbox className="w-5 h-5 text-indigo-700" />
+            </div>
+            <h3 className="text-indigo-800 font-bold text-sm">Booking Requests</h3>
+          </div>
+          {isInitialLoading ? (
+            <div className="h-9 w-20 bg-indigo-500/20 rounded-xl animate-pulse my-0.5" />
+          ) : (
+            <div className="text-3xl font-bold text-indigo-700 flex items-center gap-2">
+              {pendingRequestsCount}
+              {pendingRequestsCount > 0 && (
+                <span className="text-[10px] font-sans font-bold bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-full">
+                  Pending
+                </span>
+              )}
+            </div>
+          )}
+          <p className="text-xs text-indigo-700/80 mt-2 font-medium">
+            {session?.role === 'super_admin' ? 'Awaiting your approval' : 'Your pending submissions'}
+          </p>
+        </Link>
       </div>
 
       {/* Inventory Overview Trend Chart - Only shown for Super Admin */}
