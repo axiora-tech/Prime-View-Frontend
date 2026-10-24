@@ -362,6 +362,19 @@ function CustomersPageContent() {
   const [copiedCreds, setCopiedCreds] = useState(false);
   const copyCredsTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
+  const [mergeCandidateModal, setMergeCandidateModal] = useState<{
+    open: boolean;
+    existingMember: {
+      id: string;
+      fullName: string;
+      membershipNo: string;
+      phone?: string;
+      email?: string;
+      city?: string;
+    };
+    message: string;
+  } | null>(null);
+
   useEffect(() => {
     return () => {
       if (copyCredsTimeoutRef.current) clearTimeout(copyCredsTimeoutRef.current);
@@ -1381,6 +1394,15 @@ function CustomersPageContent() {
       });
 
       if (!res.ok) {
+        if (res.details?.error === 'CNIC_EXISTS_DIFFERENT_MEMBER' && res.existingMember) {
+          setMergeCandidateModal({
+            open: true,
+            existingMember: res.existingMember,
+            message: res.message || `This CNIC belongs to ${res.existingMember.fullName} (${res.existingMember.membershipNo || 'No membership #'}).`,
+          });
+          setPathASubmitting(false);
+          return;
+        }
         handleMapPathAError(res.message || res.error || 'Failed to complete registration.');
         return;
       }
@@ -1567,6 +1589,97 @@ function CustomersPageContent() {
     setPathASelectedMember(null);
     setMemberCity('');
     loadInitialData();
+  };
+
+  const handleConfirmMerge = async () => {
+    const targetPlot = selectedPlotA || lockedPlot || initialPlot;
+    if (!mergeCandidateModal || !completeTargetCustomer || !session || !targetPlot) return;
+    setPathASubmitting(true);
+    const existingMember = mergeCandidateModal.existingMember;
+    setMergeCandidateModal(null);
+
+    const finalPrice = toPlainNumber(totalPaymentA) || toPlainNumber(targetPlot.price) || 0;
+    let planConfig: any = undefined;
+    if (pathAForm.paymentType === 'installment') {
+      const totalRows = yearsA * 12;
+      const biannualCount = yearsA * 2;
+      const monthlyCount = totalRows - 1 - biannualCount - 1;
+      planConfig = {
+        totalPayment: finalPrice,
+        planYears: yearsA,
+        years: yearsA,
+        downpayment: Math.floor(finalPrice * 0.25),
+        monthlyInstallmentCount: monthlyCount,
+        biannualInstallmentCount: biannualCount,
+        numberOfInstallments: monthlyCount + biannualCount,
+      };
+    }
+
+    const res = await runLane1({
+      screen: 'customer-booking',
+      isSave: true,
+      fn: async () => completeMemberRegistration(session, {
+        customerId: completeTargetCustomer.id,
+        cnic: pathAForm.cnic ? formatCnic(pathAForm.cnic) : undefined,
+        plotId: pathAForm.plotId || queryPlotId,
+        city: memberCity,
+        membershipNo: existingMember.membershipNo || pathAForm.membershipNo,
+        fatherOrHusbandName: pathAForm.fatherOrHusbandName,
+        phone: pathAForm.phone,
+        email: pathAForm.email,
+        mailingAddress: pathAForm.mailingAddress,
+        nokName: pathAForm.nokName,
+        nokCnic: pathAForm.nokCnic ? formatCnic(pathAForm.nokCnic) : pathAForm.nokCnic,
+        applicantPhotoUrl: pathAForm.applicantPhotoUrl?.includes('placeholder') ? undefined : pathAForm.applicantPhotoUrl,
+        cnicCopyUrl: pathAForm.cnicCopyUrl?.includes('placeholder') ? undefined : pathAForm.cnicCopyUrl,
+        nokCnicCopyUrl: pathAForm.nokCnicCopyUrl?.includes('placeholder') ? undefined : pathAForm.nokCnicCopyUrl,
+        portalPassword: pathAForm.portalPassword,
+        paymentType: pathAForm.paymentType,
+        paperInstallmentRef: pathAForm.paperInstallmentRef,
+        installmentPlan: planConfig,
+        plotPrice: finalPrice,
+        linkToCustomerId: existingMember.id,
+        confirmMerge: true,
+      }),
+    });
+
+    if (!res.ok) {
+      handleMapPathAError(res.message || res.error || 'Failed to complete registration.');
+      setPathASubmitting(false);
+      return;
+    }
+
+    setPathASubmitting(false);
+    setPathASuccess(true);
+    isCommittedRef.current = true;
+    setFeedback({
+      type: 'success',
+      message: `Booking successfully merged and registered under ${res.customer?.fullName} (${res.customer?.membershipNo})!`,
+    });
+
+    setCredentialsModal({
+      open: true,
+      username: res.credentials?.username || res.customer?.membershipNo || existingMember.membershipNo,
+      password: res.credentials?.password || '[Existing Member Password Retained]',
+      customerName: res.customer?.fullName || existingMember.fullName,
+      membershipNo: res.customer?.membershipNo || existingMember.membershipNo,
+    });
+
+    if (res.customer && targetPlot) {
+      setAgreementModal({
+        open: false,
+        customer: res.customer,
+        plot: (res as any).plot || { ...targetPlot, price: finalPrice },
+        paymentType: pathAForm.paymentType,
+        paperRef: pathAForm.paperInstallmentRef,
+        bookingDate: new Date().toLocaleDateString('en-GB'),
+        installmentPlan: planConfig,
+      });
+    }
+
+    setTimeout(() => {
+      loadInitialData();
+    }, 50);
   };
 
   // ----------------------------------------------------
@@ -4435,6 +4548,49 @@ function CustomersPageContent() {
                   {completeTargetCustomer ? 'Go to Directory' : 'Done'}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================================================== */}
+      {/* CUSTOMER MERGE CONFIRMATION MODAL (CR 07 Point 4)    */}
+      {/* ==================================================== */}
+      {mergeCandidateModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div className="flex items-center gap-2 text-indigo-950 font-bold text-base">
+              <ShieldCheck className="w-5 h-5 text-indigo-600 shrink-0" />
+              <span>CNIC Belongs to Existing Member</span>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              {mergeCandidateModal.message}
+            </p>
+            <div className="bg-indigo-50/80 border border-indigo-200 rounded-xl p-3 text-xs space-y-1 font-mono">
+              <div><strong>Name:</strong> {mergeCandidateModal.existingMember.fullName}</div>
+              <div><strong>Membership #:</strong> {mergeCandidateModal.existingMember.membershipNo || 'N/A'}</div>
+              {mergeCandidateModal.existingMember.phone && <div><strong>Phone:</strong> {mergeCandidateModal.existingMember.phone}</div>}
+              {mergeCandidateModal.existingMember.city && <div><strong>City:</strong> {mergeCandidateModal.existingMember.city}</div>}
+            </div>
+            <p className="text-xs text-slate-500 leading-normal">
+              Confirming will transfer this booking to <strong>{mergeCandidateModal.existingMember.fullName}</strong>, remove the temporary minimal profile, and attach the official payment schedule under their existing account.
+            </p>
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setMergeCandidateModal(null)}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer"
+              >
+                Cancel / Edit CNIC
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmMerge}
+                className="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition cursor-pointer flex items-center gap-1.5"
+              >
+                <Check className="w-4 h-4" />
+                <span>Link to existing member</span>
+              </button>
             </div>
           </div>
         </div>

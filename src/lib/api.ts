@@ -148,6 +148,7 @@ export async function apiPost<T>(
         error: safeMsg,
         message: safeMsg,
         status: res.status,
+        details: body,
       };
     }
     return { ok: true, data: (body?.data !== undefined ? body.data : body) as T, status: res.status };

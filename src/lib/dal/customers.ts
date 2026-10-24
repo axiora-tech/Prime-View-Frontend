@@ -160,6 +160,8 @@ export interface CompleteMemberRegistrationInput {
   cnicCopyUrl?: string;
   nokCnicCopyUrl?: string;
   plotPrice?: number;
+  linkToCustomerId?: string;
+  confirmMerge?: boolean;
 }
 
 // In-memory plot cache to support synchronous plot verification
@@ -798,6 +800,8 @@ export async function completeMemberRegistration(
   error?: string;
   reason?: string;
   message?: string;
+  details?: any;
+  existingMember?: any;
 }> {
   const { customerId, ...body } = input;
   const res = await apiPost<any>(
@@ -812,6 +816,8 @@ export async function completeMemberRegistration(
       error: res.error,
       reason: res.error,
       message: res.error || 'Failed to complete member registration.',
+      details: res.details,
+      existingMember: res.details?.existingMember,
     };
   }
 
