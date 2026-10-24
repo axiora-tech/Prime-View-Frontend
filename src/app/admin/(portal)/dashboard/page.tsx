@@ -371,7 +371,8 @@ export default function AdminDashboardPage() {
                   <div className="h-5 w-16 bg-slate-200 rounded-md" />
                 </div>
                 <div className="h-2 w-full bg-slate-200 rounded-full" />
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-4 gap-2">
+                  <div className="h-12 bg-white rounded-xl border border-slate-200" />
                   <div className="h-12 bg-white rounded-xl border border-slate-200" />
                   <div className="h-12 bg-white rounded-xl border border-slate-200" />
                   <div className="h-12 bg-white rounded-xl border border-slate-200" />
@@ -384,6 +385,7 @@ export default function AdminDashboardPage() {
               const availPct = block.totalCount > 0 ? (block.availableCount / block.totalCount) * 100 : 0;
               const resPct = block.totalCount > 0 ? (block.reservedCount / block.totalCount) * 100 : 0;
               const bookPct = block.totalCount > 0 ? (block.bookedCount / block.totalCount) * 100 : 0;
+              const allotPct = block.totalCount > 0 ? ((block.allottedCount || 0) / block.totalCount) * 100 : 0;
               const theme = getBlockTheme(block.id);
 
               return (
@@ -414,10 +416,11 @@ export default function AdminDashboardPage() {
                       <div style={{ width: `${availPct}%` }} className="bg-emerald-500" title={`Available: ${block.availableCount}`} />
                       <div style={{ width: `${resPct}%` }} className="bg-amber-400" title={`Reserved: ${block.reservedCount}`} />
                       <div style={{ width: `${bookPct}%` }} className="bg-purple-500" title={`Booked: ${block.bookedCount}`} />
+                      <div style={{ width: `${allotPct}%` }} className="bg-slate-900" title={`Allotted: ${block.allottedCount || 0}`} />
                     </div>
 
-                    {/* 3 Metric Stat Tiles with Perfect Vertical & Horizontal Alignment */}
-                    <div className="grid grid-cols-3 gap-2.5 mb-4">
+                    {/* 4 Metric Stat Tiles with Perfect Vertical & Horizontal Alignment */}
+                    <div className="grid grid-cols-4 gap-2 mb-4">
                       <div className="bg-white border border-emerald-200/80 py-2.5 px-1 rounded-xl flex flex-col items-center justify-center text-center shadow-2xs">
                         <span className="text-base font-bold font-mono text-emerald-700 leading-none">
                           {block.availableCount}
@@ -440,6 +443,14 @@ export default function AdminDashboardPage() {
                         </span>
                         <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 mt-1.5 leading-none">
                           Booked
+                        </span>
+                      </div>
+                      <div className="bg-white border border-slate-900/20 py-2.5 px-1 rounded-xl flex flex-col items-center justify-center text-center shadow-2xs">
+                        <span className="text-base font-bold font-mono text-slate-900 leading-none">
+                          {block.allottedCount || 0}
+                        </span>
+                        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 mt-1.5 leading-none">
+                          Allotted
                         </span>
                       </div>
                     </div>
