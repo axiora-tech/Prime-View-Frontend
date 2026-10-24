@@ -521,6 +521,7 @@ export async function reservePlot(
         plotId: string;
         customerName: string;
         customerPhone: string;
+        customerCity?: string;
         customerEmail?: string;
         tokenFee?: number;
         validDays?: number;
@@ -530,6 +531,7 @@ export async function reservePlot(
   data?: {
     customerName: string;
     customerPhone: string;
+    customerCity?: string;
     customerEmail?: string;
     tokenFee?: number;
     validDays?: number;

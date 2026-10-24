@@ -173,9 +173,9 @@ function BlockPlotsContent() {
   const [reserveForm, setReserveForm] = useState({
     customerName: '',
     customerPhone: '',
+    customerCity: '',
     customerEmail: '',
-    tokenFee: 50000,
-    validDays: 1,
+    tokenFee: 5000,
     note: '',
     customerId: '',
   });
@@ -804,9 +804,9 @@ function BlockPlotsContent() {
     setReserveForm({
       customerName: '',
       customerPhone: '',
+      customerCity: '',
       customerEmail: '',
-      tokenFee: 50000,
-      validDays: 1,
+      tokenFee: 5000,
       note: '',
       customerId: '',
     });
@@ -1123,6 +1123,12 @@ function BlockPlotsContent() {
       setActionError('Please enter a valid 11-digit phone number (e.g. 0300-1234567).');
       return;
     }
+
+    const fee = Number(reserveForm.tokenFee);
+    if (isNaN(fee) || fee < 5000) {
+      setActionError('Minimum token fee is Rs 5,000.');
+      return;
+    }
     setActionLoading(true);
     setActionError(null);
 
@@ -1131,9 +1137,9 @@ function BlockPlotsContent() {
         plotId: selectedPlot.id,
         customerName: reserveForm.customerName,
         customerPhone: reserveForm.customerPhone,
+        customerCity: reserveForm.customerCity,
         customerEmail: reserveForm.customerEmail,
-        tokenFee: Number(reserveForm.tokenFee) || 50000,
-        validDays: Number(reserveForm.validDays) || 1,
+        tokenFee: fee,
         note: reserveForm.note,
         customerId: reserveSelectedMember?.id || reserveForm.customerId || undefined,
       });
@@ -2714,7 +2720,7 @@ function BlockPlotsContent() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-700 mb-1 font-semibold">Phone Number</label>
+                  <label className="block text-slate-700 mb-1 font-semibold">Phone Number <span className="text-rose-500">*</span></label>
                   <input
                     type="text"
                     required
@@ -2727,28 +2733,43 @@ function BlockPlotsContent() {
                   <span className="text-[10px] text-slate-400 block mt-0.5">Cannot exceed 11 digits</span>
                 </div>
                 <div>
-                  <label className="block text-slate-700 mb-1 font-semibold">Email Address</label>
+                  <label className="block text-slate-700 mb-1 font-semibold">City</label>
                   <input
-                    type="email"
-                    required
-                    value={reserveForm.customerEmail}
-                    onChange={(e) => setReserveForm({ ...reserveForm, customerEmail: e.target.value })}
-                    placeholder="customer@example.com"
+                    type="text"
+                    value={reserveForm.customerCity}
+                    onChange={(e) => setReserveForm({ ...reserveForm, customerCity: e.target.value })}
+                    placeholder="e.g. Abbottabad, Islamabad"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white"
                   />
                 </div>
               </div>
 
-              {/* Admin-Adjustable Token Fee */}
-              <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-slate-700 mb-1 font-semibold">Email Address</label>
+                <input
+                  type="email"
+                  value={reserveForm.customerEmail}
+                  onChange={(e) => setReserveForm({ ...reserveForm, customerEmail: e.target.value })}
+                  placeholder="customer@example.com (optional)"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white"
+                />
+              </div>
+
+              {/* Admin-Adjustable Token Fee (Min Rs 5,000) & Fixed 72-Hour Duration */}
+              <div className="space-y-3">
                 <div>
-                  <label className="block text-amber-800 mb-1 font-bold">
-                    Token Fee (PKR) • Editable
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-amber-800 font-bold">
+                      Token Fee (PKR) • Min Rs 5,000
+                    </label>
+                    <span className="text-[10px] text-amber-800 font-semibold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                      Min Rs 5,000
+                    </span>
+                  </div>
                   <input
                     type="number"
-                    min={1}
-                    step="any"
+                    min={5000}
+                    step="500"
                     required
                     value={reserveForm.tokenFee}
                     onWheel={(e) => e.currentTarget.blur()}
@@ -2756,23 +2777,15 @@ function BlockPlotsContent() {
                     className="w-full px-3 py-2 bg-amber-50/80 border border-amber-300 rounded-xl text-amber-950 font-mono font-bold focus:bg-white"
                   />
                 </div>
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-slate-700 font-semibold">Hold Duration (Days)</label>
-                    <span className="text-[10px] text-amber-800 font-semibold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                      Default: 1 day (24h)
-                    </span>
+
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center justify-between">
+                  <div>
+                    <div className="text-[11px] font-bold text-slate-800">Fixed Hold Duration</div>
+                    <div className="text-[10px] text-slate-500">72 hours (3 calendar days) standard reservation window</div>
                   </div>
-                  <input
-                    type="number"
-                    min="1"
-                    max="30"
-                    required
-                    value={reserveForm.validDays}
-                    onWheel={(e) => e.currentTarget.blur()}
-                    onChange={(e) => setReserveForm({ ...reserveForm, validDays: Number(e.target.value) })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-mono focus:bg-white"
-                  />
+                  <span className="text-xs font-mono font-bold bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-1 rounded-lg">
+                    72 Hours
+                  </span>
                 </div>
               </div>
 
