@@ -100,34 +100,61 @@ export function BookingAgreementModal({ open, onClose, data }: BookingAgreementM
         {/* Printable Document Body */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 md:p-8 space-y-4 sm:space-y-5 text-slate-900 font-sans print:p-6 print:overflow-visible print:h-auto">
           <div className="space-y-4 sm:space-y-5">
-            {/* Header with Prime View Logo on the Right Side */}
-            <div className="border-b-2 border-[#10251E] pb-3 sm:pb-4 flex items-center justify-between gap-3">
-              <div className="hidden sm:block w-16 sm:w-20 shrink-0" />
+            {/* Header: Exact Dual Logo Layout from Official Receipt */}
+            <div className="border-b-2 border-[#10251E] pb-3 sm:pb-4 flex items-start justify-between gap-2">
+              {/* Left logo: Single main Prime View brand mark */}
+              <div className="w-20 sm:w-24 shrink-0 flex items-center justify-center pt-0.5">
+                <img
+                  src="/new%20assests/updated%20Logo/prime-view-main-brand-logo.png"
+                  alt="Prime View Official Brand Mark"
+                  className="h-[64px] sm:h-[74px] w-auto object-contain block"
+                  onError={(e) => {
+                    e.currentTarget.src = '/invoice/prime-view-main-brand-logo.png';
+                  }}
+                />
+              </div>
 
-              <div className="flex-1 text-center">
-                <div className="font-serif font-extrabold text-xl sm:text-2xl tracking-wider text-[#10251E]">
-                  PRIME VIEW HOUSING SCHEME
+              {/* Center: Society Title & Info */}
+              <div className="grow text-center px-1">
+                <div className="font-serif font-black text-xl sm:text-2xl tracking-[0.15em] text-[#1c3829] leading-tight">
+                  PRIME VIEW
                 </div>
-                <div className="text-[11px] sm:text-xs uppercase tracking-widest text-[#D4AF37] font-bold">
-                  Executive Society Administration & Plot Allocation
+                <div className="font-serif font-bold text-[10.5px] sm:text-[11.5px] tracking-[0.12em] text-[#244b34] mt-0.5">
+                  CO-OPERATIVE HOUSING SOCIETY LIMITED
                 </div>
-                <div className="text-[10px] sm:text-[11px] text-slate-500 mt-1">
-                  Head Office: {SOCIETY_CONTACT.headOffice} • Contact: {SOCIETY_CONTACT.contactNumbers}
+                <div className="text-[8.5px] sm:text-[9px] tracking-[0.25em] text-[#4b6b55] font-semibold mt-0.5 uppercase">
+                  HAZARA DIVISION • ABBOTTABAD
                 </div>
-                <div className="mt-2.5 sm:mt-3 inline-block bg-[#10251E] text-white px-3.5 sm:px-4 py-1 rounded text-[11px] sm:text-xs font-bold uppercase tracking-widest">
-                  PLOT BOOKING & ALLOTMENT AGREEMENT
+                <div className="text-[9.5px] sm:text-[10.5px] text-slate-600 mt-1 font-medium">
+                  Head Office: {SOCIETY_CONTACT.headOffice} • Tel: {SOCIETY_CONTACT.contactNumbers}
+                </div>
+                <div className="mt-2 sm:mt-2.5 inline-block bg-[#10251E] text-white px-3.5 sm:px-4 py-1 rounded text-[10px] sm:text-xs font-bold uppercase tracking-widest shadow-2xs">
+                  PLOT BOOKING &amp; ALLOCATION AGREEMENT
                 </div>
               </div>
 
-              <div className="w-16 h-16 sm:w-20 sm:h-20 shrink-0 relative flex items-center justify-center">
-                <Image
-                  src={siteConfig.logoPath}
-                  alt="Prime View Logo"
-                  width={80}
-                  height={80}
-                  className="object-contain"
-                  priority
+              {/* Right logo: Co-operative Department KPK mark */}
+              <div className="w-20 sm:w-28 shrink-0 flex flex-col items-center pt-0.5">
+                <img
+                  src="/new%20assests/updated%20Logo/cooperative-department-kpk-logo.png"
+                  alt="Co-operative Department KPK"
+                  className="h-[58px] sm:h-[68px] w-auto object-contain block"
+                  onError={(e) => {
+                    e.currentTarget.src = '/invoice/cooperative-department-kpk-logo.png';
+                  }}
                 />
+                <div
+                  className="mt-1 px-2 py-0.5 rounded-full border border-slate-300 text-center shadow-2xs w-full max-w-[110px]"
+                  style={{
+                    backgroundColor: '#f1f5f1',
+                    WebkitPrintColorAdjust: 'exact',
+                    printColorAdjust: 'exact',
+                  }}
+                >
+                  <div className="text-[7.5px] font-black tracking-wider leading-tight text-[#1c3829] uppercase">
+                    OFFICIAL RECORD
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -144,7 +171,7 @@ export function BookingAgreementModal({ open, onClose, data }: BookingAgreementM
             {/* Customer Particulars Table */}
             <div>
               <div className="text-xs font-bold uppercase tracking-wider text-slate-600 mb-1 border-b border-slate-200 pb-1">
-                Section I: Allottee Particulars
+                Section I: Applicant Particulars
               </div>
               <table className="w-full text-xs border border-slate-300">
                 <tbody>
@@ -254,7 +281,7 @@ export function BookingAgreementModal({ open, onClose, data }: BookingAgreementM
               <div>
                 <div className="h-9 sm:h-11 border-b border-dashed border-slate-400 mb-1.5 sm:mb-2" />
                 <div className="font-bold text-slate-800 text-[11px] sm:text-xs">Applicant Signature</div>
-                <div className="text-[10px] text-slate-400">Allottee Member</div>
+                <div className="text-[10px] text-slate-400">Applicant</div>
               </div>
 
               <div>
