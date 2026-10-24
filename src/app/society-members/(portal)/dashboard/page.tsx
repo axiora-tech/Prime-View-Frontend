@@ -219,7 +219,7 @@ export default function MemberDashboardPage() {
               Member Overview
             </span>
             <h2 className="font-display font-bold text-xl sm:text-3xl text-[#151914] tracking-tight">
-              Hello, {profile?.fullName ? (
+              Welcome, {profile?.fullName ? (
                 profile.fullName
               ) : (
                 <span className="inline-block w-40 h-7 bg-slate-200 animate-pulse rounded align-middle" />

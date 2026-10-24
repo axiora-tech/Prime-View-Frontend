@@ -581,7 +581,7 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
             </div>
           </div>
 
-          {/* Title: CASH RECEIPT with side divider lines */}
+          {/* Title: PAYMENT RECEIPT with side divider lines */}
           <div className="flex items-center justify-center gap-3 my-1.5">
             <div className="h-[1.5px] bg-gradient-to-r from-transparent via-amber-700/40 to-amber-700/70 w-24" />
             <div
@@ -594,7 +594,7 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
               }}
             >
               <span className="font-serif font-black text-base sm:text-lg tracking-[0.2em] text-[#1a3826]">
-                CASH RECEIPT
+                PAYMENT RECEIPT
               </span>
             </div>
             <div className="h-[1.5px] bg-gradient-to-l from-transparent via-amber-700/40 to-amber-700/70 w-24" />

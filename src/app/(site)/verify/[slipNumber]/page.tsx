@@ -409,7 +409,7 @@ export default function VerifySlipPage() {
                         </span>
                       </div>
                       <h1 className="text-sm sm:text-base font-bold text-white tracking-tight mt-0.5">
-                        Society Official Cash Receipt &bull; {slipModel.slipNumber}
+                        Society Official Payment Receipt &bull; {slipModel.slipNumber}
                       </h1>
                     </div>
                   </div>

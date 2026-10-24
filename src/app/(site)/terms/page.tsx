@@ -77,7 +77,7 @@ export default function TermsAndConditionsPage() {
             <section className="space-y-2">
               <h2 className="font-display text-lg sm:text-xl font-bold text-[#151914]">7. Development Charges &amp; TMA Formalities</h2>
               <p className="text-sm leading-relaxed text-[#4A5542]">
-                The cost of the plot includes all development charges. The applicant will pay transfer expenses, documentation charges and all other ancillary and miscellaneous expenses to the PVCHS Hazara Division as determined for fulfillment of formalities of various departments / agencies as and when asked by the TMA Abbottabad within the prescribed period (legal time).
+                The cost of the plot includes all development charges. The applicant will pay transfer expenses, documentation charges and all other ancillary and miscellaneous expenses to the PVCHS Hazara Division as determined for fulfillment of formalities of various departments / agencies as and when asked by the TMA within the prescribed period (legal time).
               </p>
             </section>
 
