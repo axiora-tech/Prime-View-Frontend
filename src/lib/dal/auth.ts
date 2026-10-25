@@ -98,6 +98,21 @@ export async function logout(): Promise<void> {
       sessionStorage.removeItem(SESSION_STORAGE_KEY);
       document.cookie = 'pv_member_token=; path=/; max-age=0; SameSite=Lax';
       document.cookie = 'pv_member_session=; path=/; max-age=0; SameSite=Lax';
+
+      // Purge member cache on signout so next member in same tab never sees previous receipts
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const k = sessionStorage.key(i);
+        if (
+          k &&
+          (k.startsWith('pv_cache:/me/') ||
+            k.startsWith('pv_cache:/customers/') ||
+            k.startsWith('pv_cache:/receipts/'))
+        ) {
+          keysToRemove.push(k);
+        }
+      }
+      keysToRemove.forEach((k) => sessionStorage.removeItem(k));
     } catch {
       // Storage unavailable fallback
     }

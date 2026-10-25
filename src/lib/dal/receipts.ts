@@ -1,6 +1,7 @@
 import { AdminSession, ReceiptSubmission, ReceiptStatus } from '../mock/types';
 import { apiGet, apiPost, getAdminToken, getMemberToken } from '../api';
-import { handleMemberSessionExpired } from './auth';
+import { handleMemberSessionExpired, getActiveSession } from './auth';
+import { getCache, setCache, clearCachePrefix } from './apiCache';
 
 export interface SubmitReceiptInput {
   plotId: string;
@@ -118,6 +119,12 @@ export async function submitPaymentReceipt(
     }
   }
 
+  if (cleanReceipt?.customerId) {
+    clearMemberReceiptsCache(cleanReceipt.customerId);
+  } else {
+    clearMemberReceiptsCache();
+  }
+
   return { ok: true, receipt: cleanReceipt };
 }
 
@@ -131,6 +138,25 @@ export async function getBalloonPreview(plotId: string, amount: number, bookingI
   return res;
 }
 
+export function getMemberReceiptsCacheKey(customerId?: string): string | null {
+  const cId = customerId || getActiveSession()?.customerId;
+  return cId ? `/receipts/me:${cId}` : null;
+}
+
+export function getCachedMemberReceipts(customerId?: string): ReceiptSubmission[] | null {
+  const key = getMemberReceiptsCacheKey(customerId);
+  return key ? getCache<ReceiptSubmission[]>(key, true) : null;
+}
+
+export function clearMemberReceiptsCache(customerId?: string): void {
+  const key = getMemberReceiptsCacheKey(customerId);
+  if (key) {
+    clearCachePrefix(key);
+  } else {
+    clearCachePrefix('/receipts/me:');
+  }
+}
+
 function cleanReceiptDate(r: any): any {
   if (!r) return r;
   return {
@@ -141,20 +167,33 @@ function cleanReceiptDate(r: any): any {
 
 /**
  * Get all receipts submitted by the authenticated customer.
+ * Cached in apiCache keyed by customerId (/receipts/me:${customerId}).
  * Calls backend GET /receipts/me.
  */
-export async function getCustomerReceipts(_customerId?: string, signal?: AbortSignal): Promise<ReceiptSubmission[]> {
+export async function getCustomerReceipts(customerId?: string, signal?: AbortSignal): Promise<ReceiptSubmission[]> {
+  const session = getActiveSession();
+  const effectiveCustomerId = customerId || session?.customerId;
+  const cacheKey = getMemberReceiptsCacheKey(effectiveCustomerId);
+
   const token = getMemberToken();
   const res = await apiGet<{ receipts: ReceiptSubmission[] }>('/receipts/me', token || undefined, signal);
   if (!res.ok || !res.data) {
     // 401 from server: session expired — sign out and redirect
     if (res.status === 401) {
       handleMemberSessionExpired();
+      throw new Error('Your session has expired. Please sign in again.');
     }
-    return [];
+    const errMsg = res.message || res.error || 'Failed to load receipts.';
+    throw new Error(errMsg);
   }
   const list = Array.isArray(res.data) ? res.data : (res.data as any).receipts || [];
-  return list.map(cleanReceiptDate);
+  const cleaned = list.map(cleanReceiptDate);
+
+  if (cacheKey) {
+    setCache(cacheKey, cleaned);
+  }
+
+  return cleaned;
 }
 
 /**

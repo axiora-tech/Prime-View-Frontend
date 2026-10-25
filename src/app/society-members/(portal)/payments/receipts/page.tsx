@@ -11,10 +11,12 @@ import {
 } from '@/lib/mock/types';
 import {
   getCustomerReceipts,
+  getCachedMemberReceipts,
   submitPaymentReceipt,
   isExecutableReceiptFile,
   DISALLOWED_EXECUTABLE_MESSAGE,
 } from '@/lib/dal/receipts';
+import { getActiveSession } from '@/lib/dal/auth';
 import { runLane1, runLane2 } from '@/lib/requestLanes';
 import { compressAndEncodeReceipt } from '@/lib/utils/imageCompression';
 import { toSafeErrorMessage } from '@/lib/safeError';
@@ -58,9 +60,33 @@ function SubmittedReceiptsContent() {
 
   const { profile, plots, schedules, fetchProfile, fetchPlots, fetchPayments, fetchDashboardData, isLoading } = useMemberStore();
 
-  const [receipts, setReceipts] = useState<ReceiptSubmission[]>([]);
-  const [loadingReceipts, setLoadingReceipts] = useState(true);
-  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const [receipts, setReceipts] = useState<ReceiptSubmission[]>(() => {
+    const session = getActiveSession();
+    if (session?.customerId) {
+      const cached = getCachedMemberReceipts(session.customerId);
+      if (cached && Array.isArray(cached) && cached.length > 0) {
+        return cached;
+      }
+    }
+    return [];
+  });
+  const [loadingReceipts, setLoadingReceipts] = useState(() => {
+    const session = getActiveSession();
+    if (session?.customerId) {
+      const cached = getCachedMemberReceipts(session.customerId);
+      return !cached;
+    }
+    return true;
+  });
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(() => {
+    const session = getActiveSession();
+    if (session?.customerId) {
+      return Boolean(getCachedMemberReceipts(session.customerId));
+    }
+    return false;
+  });
+  const [isRevalidating, setIsRevalidating] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   // Modals
   const [showUploadModal, setShowUploadModal] = useState(false);
@@ -100,40 +126,48 @@ function SubmittedReceiptsContent() {
   }, [bottomNotice]);
 
   const loadReceiptsData = useCallback(async (isBackground = false) => {
-    if (profile?.id) {
-      if (!isBackground && !hasLoadedOnce) {
+    const session = getActiveSession();
+    const customerId = session?.customerId || profile?.id;
+    if (!customerId) return;
+
+    const hasCached = Boolean(getCachedMemberReceipts(customerId));
+    if (!isBackground) {
+      if (hasCached) {
+        setIsRevalidating(true);
+      } else {
         setLoadingReceipts(true);
       }
-      try {
-        const runner = isBackground
-          ? (fn: (signal?: AbortSignal) => Promise<any>) => runLane2({ screen: 'member-submitted-receipts', isRefresh: true, fn })
-          : (fn: (signal?: AbortSignal) => Promise<any>) => runLane1({ screen: 'member-submitted-receipts', fn });
-        const data = await runner(async (signal) => getCustomerReceipts(profile.id, signal));
-        if (Array.isArray(data)) {
-          setReceipts(data);
-        }
-      } catch (err: any) {
-        if (err?.message !== 'REQUEST_SUPERSEDED') {
-          // non-blocking
-        }
-      } finally {
-        if (!isBackground) {
-          setLoadingReceipts(false);
-          setHasLoadedOnce(true);
-        }
+    }
+
+    try {
+      const runner = isBackground
+        ? (fn: (signal?: AbortSignal) => Promise<any>) => runLane2({ screen: 'member-submitted-receipts', isRefresh: true, fn })
+        : (fn: (signal?: AbortSignal) => Promise<any>) => runLane1({ screen: 'member-submitted-receipts', fn });
+      const data = await runner(async (signal) => getCustomerReceipts(customerId, signal));
+      if (Array.isArray(data)) {
+        setReceipts(data);
+        setFetchError(null);
+      }
+    } catch (err: any) {
+      if (err?.message !== 'REQUEST_SUPERSEDED') {
+        const msg = toSafeErrorMessage(err?.message || 'Failed to load receipts.');
+        setFetchError(msg);
+      }
+    } finally {
+      if (!isBackground) {
+        setLoadingReceipts(false);
+        setIsRevalidating(false);
+        setHasLoadedOnce(true);
       }
     }
-  }, [profile?.id, hasLoadedOnce]);
+  }, [profile?.id]);
 
   useEffect(() => {
     fetchProfile();
     fetchPlots();
     fetchPayments();
-  }, [fetchProfile, fetchPlots, fetchPayments]);
-
-  useEffect(() => {
-    loadReceiptsData();
-  }, [loadReceiptsData]);
+    loadReceiptsData(false);
+  }, [fetchProfile, fetchPlots, fetchPayments, loadReceiptsData]);
 
   // Real-time 30-second background refresh via Lane 2
   useEffect(() => {
@@ -738,6 +772,30 @@ function SubmittedReceiptsContent() {
       />
 
       <main className="px-4 py-3 pb-[calc(env(safe-area-inset-bottom)+5.5rem)] sm:p-6 md:p-8 max-w-7xl w-full mx-auto space-y-4 sm:space-y-6">
+        {/* Thin Revalidation Loading Bar */}
+        {isRevalidating && (
+          <div className="w-full h-1 bg-[#43612B]/10 overflow-hidden rounded-full -mb-2">
+            <div className="w-full h-full bg-[#43612B] animate-pulse" />
+          </div>
+        )}
+
+        {/* Error banner when receipts failed and no receipts loaded */}
+        {fetchError && receipts.length === 0 && (
+          <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-xs">
+            <div className="flex items-center gap-2.5">
+              <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
+              <span className="text-sm font-medium">{fetchError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => loadReceiptsData(false)}
+              className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold shrink-0 cursor-pointer transition-colors"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
         {/* Top Control Bar with Quick Stats & Upload Button */}
         <div className="bg-white rounded-2xl sm:rounded-3xl border border-black/[0.08] p-4 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
