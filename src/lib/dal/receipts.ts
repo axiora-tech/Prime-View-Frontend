@@ -255,12 +255,18 @@ export interface RecordManualPaymentInput {
  */
 export async function recordManualPayment(
   session: AdminSession,
-  input: RecordManualPaymentInput
+  input: RecordManualPaymentInput,
+  idempotencyKey?: string
 ): Promise<{ ok: boolean; receipt?: any; error?: string; message?: string }> {
+  const headers: Record<string, string> = {};
+  if (idempotencyKey) {
+    headers['Idempotency-Key'] = idempotencyKey;
+  }
   const res = await apiPost<{ receipt: any }>(
     '/receipts/manual-payment',
     input,
-    session.token || getAdminToken() || undefined
+    session.token || getAdminToken() || undefined,
+    headers
   );
   if (!res.ok) {
     return {

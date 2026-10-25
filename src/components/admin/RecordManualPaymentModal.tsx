@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   X,
   CreditCard,
@@ -68,6 +68,13 @@ export function RecordManualPaymentModal({
   // Status & Validation
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // Idempotency: one key per modal submission, reused on retry
+  const idempotencyKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    idempotencyKeyRef.current = null;
+  }, [selectedMember?.id, selectedPlotId]);
 
   // Search members when query changes
   useEffect(() => {
@@ -315,6 +322,11 @@ export function RecordManualPaymentModal({
       return;
     }
 
+    // Reuse existing key if retrying the same submission, otherwise mint a new key
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = `idemp-desk-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -331,8 +343,9 @@ export function RecordManualPaymentModal({
         notes: notes.trim() || undefined,
       };
 
-      const res = await recordManualPayment(session, payload);
+      const res = await recordManualPayment(session, payload, idempotencyKeyRef.current);
       if (res.ok && res.receipt) {
+        idempotencyKeyRef.current = null;
         onSuccess(res.receipt);
         handleClose();
       } else {
@@ -346,6 +359,7 @@ export function RecordManualPaymentModal({
   };
 
   const handleClose = () => {
+    idempotencyKeyRef.current = null;
     setSelectedMember(null);
     setCustomerDetails(null);
     setSelectedPlotId('');
