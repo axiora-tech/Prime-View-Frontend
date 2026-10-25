@@ -341,9 +341,9 @@ export async function acquireLock(
       ok: false,
       error: res.error,
       reason: res.error,
-      lockedBy: res.data?.lockedBy,
-      lockedByName: res.data?.lockedByName,
-      lockReason: res.data?.lockReason,
+      lockedBy: res.data?.lockedBy || res.details?.lockedBy,
+      lockedByName: res.data?.lockedByName || res.details?.lockedByName,
+      lockReason: res.data?.lockReason || res.details?.lockReason,
       message: res.error || 'Failed to acquire plot lock.',
     };
   }
