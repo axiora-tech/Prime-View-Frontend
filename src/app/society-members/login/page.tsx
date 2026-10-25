@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { siteConfig } from '@/data/site';
 import { useAuth } from '@/lib/hooks/useAuth';
 
-import { AlertCircle, ArrowLeft, Eye, EyeOff, Ban, Mail, Phone, MapPin } from 'lucide-react';
+import { Shield, ArrowRight, AlertCircle, ArrowLeft, Eye, EyeOff, Ban, Mail, Phone, MapPin } from 'lucide-react';
 import { toSafeErrorMessage } from '@/lib/safeError';
 import { SOCIETY_CONTACT } from '@/lib/constants/societyContact';
 
