@@ -7,6 +7,7 @@ import { MemberSidebar } from '@/components/member-portal/MemberSidebar';
 import { PortalProvider, usePortal } from '@/components/member-portal/PortalContext';
 import { useMemberStore } from '@/lib/store/useMemberStore';
 import { TermsAgreementModal } from '@/components/member-portal/TermsAgreementModal';
+import { SOCIETY_CONTACT } from '@/lib/constants/societyContact';
 
 function MemberPortalContent({ children }: { children: React.ReactNode }) {
   const { mobileMenuOpen, closeMobileMenu } = usePortal();
@@ -44,35 +45,20 @@ function MemberPortalContent({ children }: { children: React.ReactNode }) {
             </p>
           </div>
           <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-xs text-left text-slate-600 space-y-2">
-            <div className="font-bold text-slate-800">Prime View Society Secretariat:</div>
-            <div>📍 Main Boulevard, Sector B, Prime View Housing Society</div>
+            <div className="font-bold text-slate-800">{SOCIETY_CONTACT.name} Secretariat:</div>
+            <div>📍 <strong>Head Office:</strong> {SOCIETY_CONTACT.headOffice}</div>
+            <div>📍 <strong>Site Office:</strong> {SOCIETY_CONTACT.siteOffice}</div>
             <div>
               📞 <span className="font-semibold text-slate-700">Phone:</span>{' '}
-              <a
-                href="tel:+923219986707"
-                className="text-emerald-700 hover:text-emerald-800 font-medium hover:underline"
-              >
-                +92 321 9986707
-              </a>
-            </div>
-            <div>
-              💬 <span className="font-semibold text-slate-700">WhatsApp:</span>{' '}
-              <a
-                href="https://wa.me/923219986707"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-emerald-700 hover:text-emerald-800 font-medium hover:underline"
-              >
-                +92 321 9986707
-              </a>
+              {SOCIETY_CONTACT.phones}
             </div>
             <div>
               ✉️ <span className="font-semibold text-slate-700">Email:</span>{' '}
               <a
-                href="mailto:secretary@primeview.pk"
+                href={`mailto:${SOCIETY_CONTACT.email}`}
                 className="text-emerald-700 hover:text-emerald-800 font-medium hover:underline"
               >
-                secretary@primeview.pk
+                {SOCIETY_CONTACT.email}
               </a>
             </div>
           </div>

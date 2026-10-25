@@ -4,6 +4,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { siteConfig } from '@/data/site';
+import { SOCIETY_CONTACT } from '@/lib/constants/societyContact';
 import {
   Building2,
   Map,
@@ -461,8 +462,11 @@ export default function InventoryOverviewPage() {
             />
             <div>
               <h1 className="text-xl font-bold font-serif text-black tracking-tight leading-tight">
-                PRIME VIEW HOUSING SCHEME
+                {SOCIETY_CONTACT.name.toUpperCase()}
               </h1>
+              <div className="text-[10px] text-slate-700">
+                Head Office: {SOCIETY_CONTACT.headOffice} • Site Office: {SOCIETY_CONTACT.siteOffice} • Contact: {SOCIETY_CONTACT.phones}
+              </div>
               <p className="text-xs font-bold text-black uppercase tracking-wider mt-0.5">
                 INVENTORY STATUS REPORT
               </p>
@@ -656,18 +660,18 @@ export default function InventoryOverviewPage() {
             <p className="text-xs text-blue-700/80 mt-2 font-medium">Installment plan active</p>
           </div>
 
-          {/* Allotted - Purple */}
-          <div className="bg-gradient-to-br from-purple-500/10 to-purple-900/10 border border-purple-500/20 rounded-2xl p-5 shadow-xs">
+          {/* Allotted - Black */}
+          <div className="bg-gradient-to-br from-slate-900/5 to-slate-900/15 border border-slate-900/20 rounded-2xl p-5 shadow-xs">
             <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 rounded-xl bg-purple-500/20 flex items-center justify-center">
-                <Map className="w-5 h-5 text-purple-700" />
+              <div className="w-10 h-10 rounded-xl bg-slate-900/10 flex items-center justify-center">
+                <Map className="w-5 h-5 text-slate-900" />
               </div>
-              <h3 className="text-purple-800 font-bold text-sm">Allotted</h3>
+              <h3 className="text-slate-900 font-bold text-sm">Allotted</h3>
             </div>
-            <div className="text-3xl font-bold text-purple-700 min-h-[36px] flex items-center">
+            <div className="text-3xl font-bold text-slate-900 min-h-[36px] flex items-center">
               <RollingCounter value={totalAllotted} loading={loadingLive} hasLoaded={hasLoadedLiveOnce} />
             </div>
-            <p className="text-xs text-purple-700/80 mt-2 font-medium">Paid in full (One-time)</p>
+            <p className="text-xs text-slate-700 mt-2 font-medium">Paid in full (One-time)</p>
           </div>
         </div>
       </section>
@@ -728,9 +732,9 @@ export default function InventoryOverviewPage() {
                     <span className="text-blue-800 font-medium">Booked:</span>
                     <span className="text-blue-700 font-bold">{s.booked.toLocaleString()}</span>
                   </div>
-                  <div className="bg-purple-50/60 border border-purple-100 p-2.5 rounded-xl flex items-center justify-between">
-                    <span className="text-purple-800 font-medium">Allotted:</span>
-                    <span className="text-purple-700 font-bold">{s.allotted.toLocaleString()}</span>
+                  <div className="bg-slate-100 border border-slate-200 p-2.5 rounded-xl flex items-center justify-between">
+                    <span className="text-slate-800 font-medium">Allotted:</span>
+                    <span className="text-slate-900 font-bold">{s.allotted.toLocaleString()}</span>
                   </div>
                 </div>
               </div>
@@ -754,7 +758,7 @@ export default function InventoryOverviewPage() {
                   <th className="py-4 px-6 text-green-800">Available</th>
                   <th className="py-4 px-6 text-amber-800">Reserved</th>
                   <th className="py-4 px-6 text-blue-800">Booked</th>
-                  <th className="py-4 px-6 text-purple-800">Allotted</th>
+                  <th className="py-4 px-6 text-slate-900">Allotted</th>
                   <th className="py-4 px-6 text-slate-700">Total (4 Core)</th>
                 </tr>
               </thead>
@@ -788,7 +792,7 @@ export default function InventoryOverviewPage() {
                       <td className="py-4 px-6 text-green-700 font-semibold">{s.available.toLocaleString()}</td>
                       <td className="py-4 px-6 text-amber-700 font-semibold">{s.reserved.toLocaleString()}</td>
                       <td className="py-4 px-6 text-blue-700 font-semibold">{s.booked.toLocaleString()}</td>
-                      <td className="py-4 px-6 text-purple-700 font-semibold">{s.allotted.toLocaleString()}</td>
+                      <td className="py-4 px-6 text-slate-900 font-bold">{s.allotted.toLocaleString()}</td>
                       <td className="py-4 px-6 text-slate-900 font-bold">
                         {(s.available + s.reserved + s.booked + s.allotted).toLocaleString()}
                       </td>
@@ -803,7 +807,7 @@ export default function InventoryOverviewPage() {
                     <td className="py-4 px-6 text-green-700 font-bold">{totalAvailable.toLocaleString()}</td>
                     <td className="py-4 px-6 text-amber-700 font-bold">{totalReserved.toLocaleString()}</td>
                     <td className="py-4 px-6 text-blue-700 font-bold">{totalBooked.toLocaleString()}</td>
-                    <td className="py-4 px-6 text-purple-700 font-bold">{totalAllotted.toLocaleString()}</td>
+                    <td className="py-4 px-6 text-slate-900 font-bold">{totalAllotted.toLocaleString()}</td>
                     <td className="py-4 px-6 text-slate-900 font-bold">{totalSellable.toLocaleString()}</td>
                   </tr>
                 </tfoot>
@@ -828,8 +832,11 @@ export default function InventoryOverviewPage() {
           <div className="hidden print:block border-b-2 border-slate-900 pb-4 mb-4">
             <div className="flex items-center justify-between">
               <div>
-                <h1 className="text-xl font-bold font-serif text-slate-900 tracking-tight">PRIME VIEW HOUSING SCHEME</h1>
-                <p className="text-xs text-slate-600 font-semibold uppercase tracking-wider">Inventory Status Transition Report</p>
+                <h1 className="text-xl font-bold font-serif text-slate-900 tracking-tight">{SOCIETY_CONTACT.name.toUpperCase()}</h1>
+                <div className="text-[10px] text-slate-600">
+                  Head Office: {SOCIETY_CONTACT.headOffice} • Site Office: {SOCIETY_CONTACT.siteOffice} • Contact: {SOCIETY_CONTACT.phones}
+                </div>
+                <p className="text-xs text-slate-600 font-semibold uppercase tracking-wider mt-0.5">Inventory Status Transition Report</p>
               </div>
               <div className="flex items-center gap-4">
                 <div className="text-right">

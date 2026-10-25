@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { siteConfig } from "@/data/site";
 import { footerNavigation } from "@/data/navigation";
 import { Phone, Mail } from "lucide-react";
+import { SOCIETY_CONTACT } from "@/lib/constants/societyContact";
 
 export const Footer: React.FC = () => {
   const pathname = usePathname();
@@ -101,31 +102,34 @@ export const Footer: React.FC = () => {
 
               {/* Contact Details sharing icon column and text edge */}
               <div className="space-y-2.5 mb-4">
-                <a
-                  href={`https://wa.me/${siteConfig.whatsapp}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-2.5 hover:opacity-70 transition-opacity text-sm font-sans font-bold"
+                <div
+                  className="flex items-center gap-2.5 text-sm font-sans font-bold"
                   style={{ color: '#151914' }}
                 >
                   <div className="w-5 shrink-0 flex items-center justify-center">
                     <Phone className="w-4 h-4" />
                   </div>
-                  <span>WhatsApp: {siteConfig.phone}</span>
-                </a>
+                  <span>{SOCIETY_CONTACT.phones}</span>
+                </div>
                 <a
-                  href={`mailto:${siteConfig.email}`}
+                  href={`mailto:${SOCIETY_CONTACT.email}`}
                   className="flex items-center gap-2.5 hover:opacity-70 transition-opacity text-sm font-sans font-bold"
                   style={{ color: '#151914' }}
                 >
                   <div className="w-5 shrink-0 flex items-center justify-center">
                     <Mail className="w-4 h-4" />
                   </div>
-                  <span>{siteConfig.email}</span>
+                  <span>{SOCIETY_CONTACT.email}</span>
                 </a>
-                <div className="flex items-center gap-2.5 text-xs text-[#6B7462] pt-1">
-                  <div className="w-5 shrink-0 flex items-center justify-center">📍</div>
-                  <span>Main Secretariat, Supply Road, Abbottabad, Pakistan</span>
+                <div className="flex flex-col gap-1 text-xs text-[#6B7462] pt-1">
+                  <div className="flex items-start gap-2.5">
+                    <div className="w-5 shrink-0 flex items-center justify-center pt-0.5">📍</div>
+                    <span><strong>Head Office:</strong> {SOCIETY_CONTACT.headOffice}</span>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <div className="w-5 shrink-0 flex items-center justify-center pt-0.5">📍</div>
+                    <span><strong>Site Office:</strong> {SOCIETY_CONTACT.siteOffice}</span>
+                  </div>
                 </div>
               </div>
 

@@ -116,17 +116,12 @@ export function BookingAgreementModal({ open, onClose, data }: BookingAgreementM
 
               {/* Center: Society Title & Info */}
               <div className="grow text-center px-1">
-                <div className="font-serif font-black text-xl sm:text-2xl tracking-[0.15em] text-[#1c3829] leading-tight">
-                  PRIME VIEW
+                <div className="font-serif font-black text-xl sm:text-2xl tracking-[0.12em] text-[#1c3829] leading-tight">
+                  {SOCIETY_CONTACT.name.toUpperCase()}
                 </div>
-                <div className="font-serif font-bold text-[10.5px] sm:text-[11.5px] tracking-[0.12em] text-[#244b34] mt-0.5">
-                  CO-OPERATIVE HOUSING SOCIETY LIMITED
-                </div>
-                <div className="text-[8.5px] sm:text-[9px] tracking-[0.25em] text-[#4b6b55] font-semibold mt-0.5 uppercase">
-                  HAZARA DIVISION • ABBOTTABAD
-                </div>
-                <div className="text-[9.5px] sm:text-[10.5px] text-slate-600 mt-1 font-medium">
-                  Head Office: {SOCIETY_CONTACT.headOffice} • Tel: {SOCIETY_CONTACT.contactNumbers}
+                <div className="text-[8.5px] sm:text-[9.5px] text-[#2d5a3f] mt-1 space-y-0.5 font-medium">
+                  <div><strong>Head Office:</strong> {SOCIETY_CONTACT.headOffice}</div>
+                  <div><strong>Site Office:</strong> {SOCIETY_CONTACT.siteOffice} • <strong>Phones:</strong> {SOCIETY_CONTACT.phones}</div>
                 </div>
                 <div className="mt-2 sm:mt-2.5 inline-block bg-[#10251E] text-white px-3.5 sm:px-4 py-1 rounded text-[10px] sm:text-xs font-bold uppercase tracking-widest shadow-2xs">
                   PLOT BOOKING &amp; ALLOCATION AGREEMENT

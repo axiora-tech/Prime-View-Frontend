@@ -797,13 +797,13 @@ function SalesHistoryContent() {
               </div>
               <div>
                 <div className="font-serif font-black text-2xl tracking-tight text-[#10251E] leading-tight">
-                  PRIME VIEW HOUSING SCHEME
+                  {SOCIETY_CONTACT.name.toUpperCase()}
                 </div>
                 <div className="text-[11px] uppercase tracking-widest text-[#8C6D2D] font-bold mt-0.5">
-                  Executive Society Administration & Plot Allotment Division
+                  Executive Society Administration &amp; Plot Allotment Division
                 </div>
                 <div className="text-[10px] text-slate-500">
-                  Head Office: {SOCIETY_CONTACT.headOffice} • Contact: {SOCIETY_CONTACT.contactNumbers}
+                  Head Office: {SOCIETY_CONTACT.headOffice} • Site Office: {SOCIETY_CONTACT.siteOffice} • Contact: {SOCIETY_CONTACT.phones}
                 </div>
               </div>
             </div>

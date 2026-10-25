@@ -523,14 +523,12 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
                 HAZARA DIVISION • ABBOTTABAD
                 Under that, the title CASH RECEIPT */}
             <div className="grow text-center px-1">
-              <h1 className="font-serif font-black text-2xl tracking-[0.15em] text-[#1c3829] leading-tight">
-                PRIME VIEW
+              <h1 className="font-serif font-black text-xl tracking-[0.12em] text-[#1c3829] leading-tight">
+                {SOCIETY_CONTACT.name.toUpperCase()}
               </h1>
-              <div className="font-serif font-bold text-[11.5px] tracking-[0.12em] text-[#244b34] mt-0.5">
-                CO-OPERATIVE HOUSING SOCIETY LIMITED
-              </div>
-              <div className="text-[9px] tracking-[0.25em] text-[#4b6b55] font-semibold mt-0.5">
-                HAZARA DIVISION • ABBOTTABAD
+              <div className="text-[8.5px] font-semibold text-[#2d5a3f] mt-1 space-y-0.5">
+                <div><strong>Head Office:</strong> {SOCIETY_CONTACT.headOffice}</div>
+                <div><strong>Site Office:</strong> {SOCIETY_CONTACT.siteOffice} • <strong>Phones:</strong> {SOCIETY_CONTACT.phones}</div>
               </div>
 
               {/* Decorative mountain icon line below society header */}
@@ -968,7 +966,7 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
                   printColorAdjust: 'exact',
                 }}
               >
-                <span>Head Office: {SOCIETY_CONTACT.headOffice} • Site Office: {SOCIETY_CONTACT.siteOffice} • Contact: {SOCIETY_CONTACT.contactNumbers}</span>
+                <span><strong>Head Office:</strong> {SOCIETY_CONTACT.headOffice} • <strong>Site Office:</strong> {SOCIETY_CONTACT.siteOffice} • <strong>Contact:</strong> {SOCIETY_CONTACT.phones}</span>
               </div>
             </div>
           </div>

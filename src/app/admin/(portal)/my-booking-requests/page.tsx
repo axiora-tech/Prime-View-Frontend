@@ -100,6 +100,20 @@ export default function MyBookingRequestsPage() {
 
   const totalPages = Math.ceil(total / pageSize) || 1;
 
+  if (session && session.role !== 'super_admin' && !session.permissions?.can_view_my_booking_requests) {
+    return (
+      <div className="p-8 text-center bg-white rounded-2xl border border-rose-200 shadow-sm max-w-lg mx-auto mt-12">
+        <div className="w-12 h-12 rounded-full bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto mb-3">
+          <AlertTriangle className="w-6 h-6" />
+        </div>
+        <h2 className="text-lg font-bold text-slate-900 font-serif">403 — Access Forbidden</h2>
+        <p className="text-xs text-slate-600 mt-2">
+          You do not have permission to view My Booking Requests. Please contact a Super Administrator if you need access.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Header */}

@@ -106,6 +106,17 @@ export const SPECIAL_PLOT_STYLES = {
     badgeText: 'text-slate-800',
     badgeBorder: 'border-slate-300',
   },
+  pendingApproval: {
+    key: 'pendingApproval',
+    label: 'Pending Approval',
+    fill: '#94a3b8',
+    stroke: '#475569',
+    strokeWidth: 1.5,
+    textColor: '#1e293b',
+    badgeBg: 'bg-slate-100',
+    badgeText: 'text-slate-800',
+    badgeBorder: 'border-slate-400 border-dashed',
+  },
 };
 
 /**

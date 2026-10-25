@@ -41,14 +41,16 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
   };
 
   const [mounted, setMounted] = React.useState(false);
+  const [activeSession, setActiveSession] = React.useState<AdminSession | null>(session || null);
 
   React.useEffect(() => {
     setMounted(true);
-  }, []);
+    setActiveSession(session || getActiveAdminSession());
+  }, [session]);
 
-  const currentSession = session || (typeof window !== 'undefined' ? getActiveAdminSession() : null);
+  const currentSession = mounted ? activeSession : null;
   const isSuper = currentSession?.role === 'super_admin';
-  const isSessionLoading = !mounted && !currentSession;
+  const isSessionLoading = !mounted;
 
   const [pendingRequestsCount, setPendingRequestsCount] = React.useState<number>(0);
 
@@ -104,6 +106,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
 
   // Box 6: View Inventory Overview
   const canViewInventory = isSessionLoading || isSuper || Boolean(currentSession?.permissions?.can_view_inventory);
+
+  // Box 7: My Booking Requests
+  const canViewMyBookingRequests = mounted && Boolean(currentSession?.permissions?.can_view_my_booking_requests);
 
   const coreNavItems = [
     {
@@ -178,7 +183,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
       activeColor: 'bg-indigo-50 text-indigo-950 border-indigo-600',
       active: pathname === '/admin/my-booking-requests',
       badge: pendingRequestsCount,
-      visible: !isSuper && canReserveBookSort,
+      visible: !isSuper && canViewMyBookingRequests,
     },
     {
       label: 'Sales History',

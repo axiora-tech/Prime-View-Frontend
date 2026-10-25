@@ -117,6 +117,11 @@ const COMBINED_PERMISSION_GROUPS = [
 
 const STANDALONE_PERMISSIONS = [
   {
+    key: 'can_view_my_booking_requests',
+    label: 'My Booking Requests',
+    description: 'View the status and history of submitted booking requests.',
+  },
+  {
     key: 'can_edit_content',
     label: 'Edit Website Plans',
     description: 'Manage website content, master development plans, and society events.',
@@ -143,6 +148,11 @@ const STAFF_MODULES = [
     id: 'plots_write',
     label: 'Reserve / Book / Sort Reservations',
     keys: ['can_reserve', 'can_book'],
+  },
+  {
+    id: 'my_booking_requests',
+    label: 'My Booking Requests',
+    keys: ['can_view_my_booking_requests'],
   },
   {
     id: 'members',
@@ -664,12 +674,13 @@ export default function TeamsPage() {
     } else if (grpId === 'plots_write') {
       const isCurrentlyGranted = Boolean(currentPerms['can_reserve'] && currentPerms['can_book']);
       if (!isCurrentlyGranted) {
-        // Auto-tick View Master Plan when Reserve / Book is ticked!
+        // Auto-tick View Master Plan and My Booking Requests when Reserve / Book is ticked!
         const next = {
           ...currentPerms,
           can_reserve: true,
           can_book: true,
           can_view_master_plan: true,
+          can_view_my_booking_requests: true,
         };
         if (isEdit) setEditForm((prev) => ({ ...prev, permissions: next }));
         else setCreateForm((prev) => ({ ...prev, permissions: next }));
