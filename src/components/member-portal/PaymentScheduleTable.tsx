@@ -99,7 +99,7 @@ export const PaymentScheduleTable: React.FC<PaymentScheduleTableProps> = ({
     }
     return (
       <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 text-[11px] font-bold border border-slate-200">
-        Monthly #{record.installmentNumber || '1'}
+        Monthly installment #{record.installmentNumber || '1'}
       </span>
     );
   };
@@ -109,7 +109,7 @@ export const PaymentScheduleTable: React.FC<PaymentScheduleTableProps> = ({
     if (isBiannualRecord(record)) return `Bi-Annual #${getBiannualNumber(record)}`;
     if (record.feeType === 'plot_possession') return 'Possession';
     if (record.feeType === 'plot_one_time') return 'Full Payment';
-    return `Monthly #${record.installmentNumber || '1'}`;
+    return `Monthly installment #${record.installmentNumber || '1'}`;
   };
 
   const isOverduePartial = overdueInstallment

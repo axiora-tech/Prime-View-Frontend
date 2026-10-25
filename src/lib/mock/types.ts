@@ -134,10 +134,18 @@ export interface Plot {
 }
 
 export interface InstallmentPlanConfig {
+  scheduleVersion?: number;
   totalPayment: number;
   downpayment?: number;
   planYears?: number;
   years?: number;
+  downPaymentPercent?: number;
+  biannualPercent?: number;
+  downPaymentBp?: number;
+  biannualBp?: number;
+  possessionBp?: number;
+  monthlyBp?: number;
+  rowCount?: number;
   paidAfterEveryMonths?: number;
   paidAfterEvery?: number;
   numberOfInstallments?: number;

@@ -28,10 +28,18 @@ export interface BookingAgreementData {
   paperRef?: string;
   bookingDate?: string;
   installmentPlan?: {
+    scheduleVersion?: number;
     planYears?: number;
     years?: number;
     downpayment?: number;
     totalPayment?: number;
+    downPaymentBp?: number;
+    biannualBp?: number;
+    possessionBp?: number;
+    monthlyBp?: number;
+    downPaymentPercent?: number;
+    biannualPercent?: number;
+    rowCount?: number;
     numberOfInstallments?: number;
     monthlyInstallmentCount?: number;
     biannualInstallmentCount?: number;
@@ -51,10 +59,14 @@ export function BookingAgreementModal({ open, onClose, data }: BookingAgreementM
 
   const effectivePrice = Number(installmentPlan?.totalPayment ?? plot.price ?? 0);
   const planYears = Number(installmentPlan?.planYears ?? installmentPlan?.years ?? 1);
-  const downpayment = Number(installmentPlan?.downpayment ?? Math.floor(effectivePrice * 0.25));
+  const downpayment = Number(
+    installmentPlan?.downpayment ??
+      (installmentPlan?.downPaymentBp ? Math.floor((effectivePrice * installmentPlan.downPaymentBp) / 10000) : 0),
+  );
 
-  const totalInstallments = installmentPlan?.numberOfInstallments ?? 
-    ((installmentPlan?.monthlyInstallmentCount || (planYears * 12)) + (installmentPlan?.biannualInstallmentCount || (planYears * 2)));
+  const totalInstallments =
+    installmentPlan?.numberOfInstallments ??
+    ((installmentPlan?.monthlyInstallmentCount || 0) + (installmentPlan?.biannualInstallmentCount || 0));
 
   return (
     <div 
@@ -252,7 +264,7 @@ export function BookingAgreementModal({ open, onClose, data }: BookingAgreementM
                     <td className="p-1.5 sm:p-2 font-semibold">
                       Plot Payment:{' '}
                       {paymentType === 'installment'
-                        ? `${planYears}-Year Fixed Schedule`
+                        ? `${planYears}-Year Installment Schedule`
                         : 'Full Upfront Payment'}
                     </td>
                     <td className="p-1.5 sm:p-2 font-mono font-bold">

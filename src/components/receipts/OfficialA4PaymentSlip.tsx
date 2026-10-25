@@ -294,7 +294,7 @@ export function buildSlipDataFromSubmission(
   if (feeType === 'plot_biannual' || feeType.includes('biannual')) {
     onAccountOf = instNum !== null ? `Bi-Annual #${instNum}` : 'Bi-Annual';
   } else if (isInstallment) {
-    onAccountOf = instNum !== null ? `Installment #${instNum}` : 'Installment';
+    onAccountOf = instNum !== null ? `Monthly installment #${instNum}` : 'Monthly installment';
   } else if (isFullPayment || isFullSettlementCategory) {
     onAccountOf = 'Full Payment';
   } else if (isDownPaymentCategory) {

@@ -61,7 +61,6 @@ import { compressAndEncodeReceipt } from '@/lib/utils/imageCompression';
 import { QuickBookingModal } from '@/components/admin/booking/QuickBookingModal';
 import { AdminCustomerRegistrationSkeleton } from '@/components/ui/skeleton';
 import { BookingAgreementModal } from '@/components/admin/BookingAgreementModal';
-import { nextFifthAfter, calculateInstallmentDueDates, formatDueOnFifth } from '@/lib/utils/installmentDates';
 import { runLane1 } from '@/lib/requestLanes';
 import { AdminActionToast } from '@/components/admin/AdminActionToast';
 import { toSafeErrorMessage } from '@/lib/safeError';
@@ -238,10 +237,27 @@ function CustomersPageContent() {
   // Path A Installment State
   const [yearsA, setYearsA] = useState<number>(1);
   const [totalPaymentA, setTotalPaymentA] = useState<number>(initPriceNum);
+  const [downPercentA, setDownPercentA] = useState<number>(25);
+  const [biPercentA, setBiPercentA] = useState<number>(28.8);
 
   // Path B Installment State
   const [yearsB, setYearsB] = useState<number>(1);
   const [totalPaymentB, setTotalPaymentB] = useState<number>(initPriceNum);
+  const [downPercentB, setDownPercentB] = useState<number>(25);
+  const [biPercentB, setBiPercentB] = useState<number>(28.8);
+
+  // Set Payment Plan Installment Percentages (v2)
+  const [setPlanDownPercent, setSetPlanDownPercent] = useState<number>(25);
+  const [setPlanBiPercent, setSetPlanBiPercent] = useState<number>(28.8);
+
+  const monthlyPercentA = Number((100 - downPercentA - biPercentA - 8).toFixed(2));
+  const isInvalidA = downPercentA < 10 || biPercentA < 0 || downPercentA + biPercentA + 8 > 100 || monthlyPercentA <= 0;
+
+  const monthlyPercentB = Number((100 - downPercentB - biPercentB - 8).toFixed(2));
+  const isInvalidB = downPercentB < 10 || biPercentB < 0 || downPercentB + biPercentB + 8 > 100 || monthlyPercentB <= 0;
+
+  const setPlanMonthlyPercent = Number((100 - setPlanDownPercent - setPlanBiPercent - 8).toFixed(2));
+  const isInvalidSetPlan = setPlanDownPercent < 10 || setPlanBiPercent < 0 || setPlanDownPercent + setPlanBiPercent + 8 > 100 || setPlanMonthlyPercent <= 0;
 
   // ----------------------------------------------------
   // PATH A: NEW CUSTOMER FORM STATE
@@ -889,38 +905,7 @@ function CustomersPageContent() {
     };
   }, [queryLockToken, queryPlotId]);
 
-  // ----------------------------------------------------
-  // INSTALLMENT CALCULATION HELPER (Item 6)
-  // ----------------------------------------------------
-  const calculatePlan = (plotPrice: number, downpayment: number, years: number, paidAfterEvery: number) => {
-    const safeYears = Math.max(0.5, Number(years) || 1);
-    const safeFreq = Math.max(1, Number(paidAfterEvery) || 1);
-    const totalMonths = Math.max(1, Math.round(safeYears * 12));
-    const numberOfInstallments = Math.max(1, Math.floor(totalMonths / safeFreq));
-    const safeDownpayment = Math.min(plotPrice, Math.max(0, Number(downpayment) || 0));
-    const financed = Math.max(0, plotPrice - safeDownpayment);
-    const baseInstallment = Math.floor(financed / numberOfInstallments);
-    const remainder = financed - (baseInstallment * numberOfInstallments);
-    const finalInstallment = baseInstallment + remainder;
 
-    const firstDueDate = nextFifthAfter(new Date());
-    const dueDates = calculateInstallmentDueDates(new Date(), numberOfInstallments, safeFreq);
-
-    return {
-      totalPayment: plotPrice,
-      downpayment: safeDownpayment,
-      years: safeYears,
-      paidAfterEvery: safeFreq,
-      numberOfInstallments,
-      financed,
-      baseInstallment,
-      finalInstallment,
-      remainder,
-      firstDueDate,
-      firstDueFormatted: formatDueOnFifth(firstDueDate),
-      dueDates,
-    };
-  };
 
   // ----------------------------------------------------
   // SECTION 5: PHYSICAL DOCUMENT ATTACHMENT HANDLERS
@@ -1267,20 +1252,19 @@ function CustomersPageContent() {
 
     if (!plot) return;
 
+    if (pathAForm.paymentType === 'installment' && isInvalidA) {
+      setFeedback({ type: 'error', message: 'Please correct the installment plan percentages before saving. Down payment must be at least 10% and monthly pool must be greater than 0%.' });
+      return;
+    }
+
     // Build installment plan config if installment type
     let installmentPlan: any = undefined;
     if (pathAForm.paymentType === 'installment') {
-      const totalRows = yearsA * 12;
-      const biannualCount = yearsA * 2;
-      const monthlyCount = totalRows - 1 - biannualCount - 1;
       installmentPlan = {
         totalPayment: finalPriceA,
         planYears: yearsA,
-        years: yearsA,
-        downpayment: Math.floor(finalPriceA * 0.25),
-        monthlyInstallmentCount: monthlyCount,
-        biannualInstallmentCount: biannualCount,
-        numberOfInstallments: monthlyCount + biannualCount,
+        downPaymentPercent: downPercentA,
+        biannualPercent: biPercentA,
       };
     }
 
@@ -1599,19 +1583,18 @@ function CustomersPageContent() {
     setMergeCandidateModal(null);
 
     const finalPrice = toPlainNumber(totalPaymentA) || toPlainNumber(targetPlot.price) || 0;
+    if (pathAForm.paymentType === 'installment' && isInvalidA) {
+      setFeedback({ type: 'error', message: 'Please correct the installment plan percentages before saving. Down payment must be at least 10% and monthly pool must be greater than 0%.' });
+      return;
+    }
+
     let planConfig: any = undefined;
     if (pathAForm.paymentType === 'installment') {
-      const totalRows = yearsA * 12;
-      const biannualCount = yearsA * 2;
-      const monthlyCount = totalRows - 1 - biannualCount - 1;
       planConfig = {
         totalPayment: finalPrice,
         planYears: yearsA,
-        years: yearsA,
-        downpayment: Math.floor(finalPrice * 0.25),
-        monthlyInstallmentCount: monthlyCount,
-        biannualInstallmentCount: biannualCount,
-        numberOfInstallments: monthlyCount + biannualCount,
+        downPaymentPercent: downPercentA,
+        biannualPercent: biPercentA,
       };
     }
 
@@ -1867,20 +1850,19 @@ function CustomersPageContent() {
 
     if (!plot || !selectedCustomer) return;
 
+    if (pathBPaymentType === 'installment' && isInvalidB) {
+      setFeedback({ type: 'error', message: 'Please correct the installment plan percentages before saving. Down payment must be at least 10% and monthly pool must be greater than 0%.' });
+      return;
+    }
+
     // Build installment plan config if installment type
     let installmentPlan: any = undefined;
     if (pathBPaymentType === 'installment') {
-      const totalRows = yearsB * 12;
-      const biannualCount = yearsB * 2;
-      const monthlyCount = totalRows - 1 - biannualCount - 1;
       installmentPlan = {
         totalPayment: finalPriceB,
         planYears: yearsB,
-        years: yearsB,
-        downpayment: Math.floor(finalPriceB * 0.25),
-        monthlyInstallmentCount: monthlyCount,
-        biannualInstallmentCount: biannualCount,
-        numberOfInstallments: monthlyCount + biannualCount,
+        downPaymentPercent: downPercentB,
+        biannualPercent: biPercentB,
       };
     }
 
@@ -2231,19 +2213,18 @@ function CustomersPageContent() {
       return;
     }
 
+    if (setPlanPaymentType === 'installment' && isInvalidSetPlan) {
+      setFeedback({ type: 'error', message: 'Please correct the installment plan percentages before saving. Down payment must be at least 10% and monthly pool must be greater than 0%.' });
+      return;
+    }
+
     let installmentPlan: any = undefined;
     if (setPlanPaymentType === 'installment') {
-      const totalRows = setPlanYears * 12;
-      const biannualCount = setPlanYears * 2;
-      const monthlyCount = totalRows - 1 - biannualCount - 1;
       installmentPlan = {
         totalPayment: authoritativePrice,
         planYears: setPlanYears,
-        years: setPlanYears,
-        downpayment: Math.floor(authoritativePrice * 0.25),
-        monthlyInstallmentCount: monthlyCount,
-        biannualInstallmentCount: biannualCount,
-        numberOfInstallments: monthlyCount + biannualCount,
+        downPaymentPercent: setPlanDownPercent,
+        biannualPercent: setPlanBiPercent,
       };
     }
 
@@ -2300,8 +2281,13 @@ function CustomersPageContent() {
   };
 
   // Calculations for Set Payment Plan Mode
-  const planSet = (setPlanPrice > 0 && setPlanPaymentType === 'installment')
-    ? generateFrontendSchedule({ plotPriceRupees: setPlanPrice, planYears: setPlanYears })
+  const planSet = (setPlanPrice > 0 && setPlanPaymentType === 'installment' && !isInvalidSetPlan)
+    ? generateFrontendSchedule({
+        plotPriceRupees: setPlanPrice,
+        planYears: setPlanYears,
+        downPaymentPercent: setPlanDownPercent,
+        biannualPercent: setPlanBiPercent,
+      })
     : null;
 
   const canIssueCredentials = session?.role === 'super_admin' || Boolean(session?.permissions?.can_create_customer && session?.permissions?.can_view_customers);
@@ -2326,14 +2312,24 @@ function CustomersPageContent() {
 
   // Calculations for Path A
   const effectivePriceA = (canEditPriceA && totalPaymentA > 0) ? totalPaymentA : (selectedPlotA?.price || 0);
-  const planA = (selectedPlotA && pathAForm.paymentType === 'installment')
-    ? generateFrontendSchedule({ plotPriceRupees: effectivePriceA, planYears: yearsA })
+  const planA = (selectedPlotA && pathAForm.paymentType === 'installment' && !isInvalidA)
+    ? generateFrontendSchedule({
+        plotPriceRupees: effectivePriceA,
+        planYears: yearsA,
+        downPaymentPercent: downPercentA,
+        biannualPercent: biPercentA,
+      })
     : null;
 
   // Calculations for Path B
   const effectivePriceB = (canEditPriceB && totalPaymentB > 0) ? totalPaymentB : (selectedPlotB?.price || 0);
-  const planB = (selectedPlotB && pathBPaymentType === 'installment')
-    ? generateFrontendSchedule({ plotPriceRupees: effectivePriceB, planYears: yearsB })
+  const planB = (selectedPlotB && pathBPaymentType === 'installment' && !isInvalidB)
+    ? generateFrontendSchedule({
+        plotPriceRupees: effectivePriceB,
+        planYears: yearsB,
+        downPaymentPercent: downPercentB,
+        biannualPercent: biPercentB,
+      })
     : null;
 
   return (
@@ -2403,7 +2399,7 @@ function CustomersPageContent() {
                     )}
                   </h1>
                   <p className="text-xs text-slate-600 mt-0.5">
-                    Establish installment schedule on the 5th of each month, and issue official portal access credentials.
+                    Establish installment schedule on the 1st of each month, and issue official portal access credentials.
                   </p>
                 </div>
               </div>
@@ -3197,7 +3193,7 @@ function CustomersPageContent() {
               <div className="p-4 bg-slate-50 border border-slate-200/90 rounded-2xl space-y-4">
                 <div className="flex items-center justify-between border-b border-slate-200 pb-2">
                   <span className="text-xs font-bold text-slate-900 font-serif">Fixed Prime View Installment Schedule</span>
-                  <span className="text-[11px] text-slate-500 font-medium">Standard 4-Way Pool Division (25% / 38.2% / 28.8% / 8%)</span>
+                  <span className="text-[11px] text-slate-500 font-medium">Pool Division ({downPercentA}% / {monthlyPercentA}% / {biPercentA}% / 8%)</span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -3285,38 +3281,133 @@ function CustomersPageContent() {
                       ))}
                     </div>
                     <span className="text-[10px] text-slate-500 mt-1 block">
-                      {(yearsA * 12) - 2 - (yearsA * 2)} Monthly bills + {yearsA * 2} Bi-annual bills + Down payment + Possession
+                      {(yearsA * 12 + 1) - 2 - (biPercentA > 0 ? yearsA * 2 : 0)} Monthly bills + {biPercentA > 0 ? yearsA * 2 : 0} Bi-annual bills + Down payment + Possession
                     </span>
                   </div>
+                </div>
+
+                {/* Installment Percentages (Super Admin editable, Sub-Admin read-only) */}
+                <div className="pt-2 border-t border-slate-100">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-[11px] font-bold text-slate-700">
+                      Pool Division Percentages
+                    </label>
+                    {session?.role === 'super_admin' ? (
+                      <span className="text-[9px] text-indigo-700 font-bold bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200">
+                        Super Admin Configurable
+                      </span>
+                    ) : (
+                      <span className="text-[9px] text-slate-400 font-medium flex items-center gap-0.5">
+                        <Lock className="w-2.5 h-2.5" /> Fixed (25% / 28.8% / 8%)
+                      </span>
+                    )}
+                  </div>
+
+                  {session?.role === 'super_admin' ? (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-600 mb-1">Down Payment %</label>
+                        <input
+                          type="number"
+                          min={10}
+                          max={92}
+                          step="0.01"
+                          value={downPercentA}
+                          onChange={(e) => setDownPercentA(Number(e.target.value) || 0)}
+                          className="w-full px-2.5 py-1.5 font-mono text-xs font-bold rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:border-emerald-600"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-600 mb-1">Bi-Annual %</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={82}
+                          step="0.01"
+                          value={biPercentA}
+                          onChange={(e) => setBiPercentA(Number(e.target.value) || 0)}
+                          className="w-full px-2.5 py-1.5 font-mono text-xs font-bold rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:border-emerald-600"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-600 mb-1">Monthly % (Calculated)</label>
+                        <input
+                          type="text"
+                          disabled
+                          value={`${monthlyPercentA}%`}
+                          className="w-full px-2.5 py-1.5 font-mono text-xs font-bold rounded-lg border border-slate-200 bg-slate-100 text-slate-700 cursor-not-allowed"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-600 mb-1">Possession %</label>
+                        <input
+                          type="text"
+                          disabled
+                          value="8%"
+                          className="w-full px-2.5 py-1.5 font-mono text-xs font-bold rounded-lg border border-slate-200 bg-slate-100 text-slate-700 cursor-not-allowed"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                      <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-mono text-[11px]">
+                        Down: <strong>25%</strong>
+                      </div>
+                      <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-mono text-[11px]">
+                        Bi-Annual: <strong>28.8%</strong>
+                      </div>
+                      <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-mono text-[11px]">
+                        Monthly: <strong>38.2%</strong>
+                      </div>
+                      <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-mono text-[11px]">
+                        Possession: <strong>8%</strong>
+                      </div>
+                    </div>
+                  )}
+
+                  {downPercentA < 10 && (
+                    <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                      Down payment must be at least 10%.
+                    </p>
+                  )}
+                  {monthlyPercentA <= 0 && (
+                    <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                      Monthly pool must be greater than 0%. Total of Down Payment and Bi-Annual cannot exceed 92%.
+                    </p>
+                  )}
                 </div>
 
                 {/* Interactive Preview Schedule Table */}
                 {planA && (
                   <div className="space-y-3 pt-2 border-t border-slate-200">
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                    <div className={`grid grid-cols-2 ${biPercentA > 0 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-2 text-xs`}>
                       <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
-                        <span className="text-[10px] uppercase font-bold text-emerald-800 block">Down payment (25%)</span>
+                        <span className="text-[10px] uppercase font-bold text-emerald-800 block">Down payment ({downPercentA}%)</span>
                         <span className="text-sm font-mono font-bold text-emerald-950 mt-0.5 block">
                           PKR {planA[0].amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                         </span>
                         <span className="text-[10px] text-emerald-700">Paid upfront</span>
                       </div>
                       <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200">
-                        <span className="text-[10px] uppercase font-bold text-blue-800 block">Monthly Pool (38.2%)</span>
+                        <span className="text-[10px] uppercase font-bold text-blue-800 block">Monthly Pool ({monthlyPercentA}%)</span>
                         <span className="text-sm font-mono font-bold text-blue-950 mt-0.5 block">
-                          PKR {(Math.floor((Math.round(effectivePriceA * 100) * 382) / 1000) / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          PKR {planA.filter((r) => r.feeType === 'plot_installment').reduce((sum, r) => sum + r.amount, 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                         </span>
-                        <span className="text-[10px] text-blue-700">{(yearsA * 12) - 2 - (yearsA * 2)} monthly bills</span>
+                        <span className="text-[10px] text-blue-700">{(yearsA * 12 + 1) - 2 - (biPercentA > 0 ? yearsA * 2 : 0)} monthly bills</span>
                       </div>
-                      <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200">
-                        <span className="text-[10px] uppercase font-bold text-sky-800 block">Bi-annual Pool (28.8%)</span>
-                        <span className="text-sm font-mono font-bold text-sky-950 mt-0.5 block">
-                          PKR {(Math.floor((Math.round(effectivePriceA * 100) * 288) / 1000) / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                        </span>
-                        <span className="text-[10px] text-sky-700">{yearsA * 2} bi-annual bills</span>
-                      </div>
+                      {biPercentA > 0 && (
+                        <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200">
+                          <span className="text-[10px] uppercase font-bold text-sky-800 block">Bi-annual Pool ({biPercentA}%)</span>
+                          <span className="text-sm font-mono font-bold text-sky-950 mt-0.5 block">
+                            PKR {planA.filter((r) => r.feeType === 'plot_biannual').reduce((sum, r) => sum + r.amount, 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          </span>
+                          <span className="text-[10px] text-sky-700">{yearsA * 2} bi-annual bills</span>
+                        </div>
+                      )}
                       <div className="p-2.5 rounded-xl bg-purple-50 border border-purple-200">
-                        <span className="text-[10px] uppercase font-bold text-purple-800 block">Possession (8% + rem)</span>
+                        <span className="text-[10px] uppercase font-bold text-purple-800 block">Possession (8%)</span>
                         <span className="text-sm font-mono font-bold text-purple-950 mt-0.5 block">
                           PKR {(planA.find((r) => r.feeType === 'plot_possession')?.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                         </span>
@@ -4109,12 +4200,12 @@ function CustomersPageContent() {
                 </div>
               )}
 
-              {/* Dynamic Installment Plan Parameters for Path B: Fixed Prime View Schedule */}
+              {/* Dynamic Installment Plan Parameters for Path B: Configurable Installment Schedule */}
               {pathBPaymentType === 'installment' && selectedPlotB && (
                 <div className="p-4 bg-slate-50 border border-slate-200/90 rounded-2xl space-y-4">
                   <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                    <span className="text-xs font-bold text-slate-900 font-serif">Fixed Prime View Installment Schedule</span>
-                    <span className="text-[11px] text-slate-500 font-medium">Standard 4-Way Pool Division (25% / 38.2% / 28.8% / 8%)</span>
+                    <span className="text-xs font-bold text-slate-900 font-serif">Configurable Installment Schedule</span>
+                    <span className="text-[11px] text-slate-500 font-medium">Pool Division ({downPercentB}% / {monthlyPercentB}% / {biPercentB}% / 8%)</span>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -4202,38 +4293,131 @@ function CustomersPageContent() {
                         ))}
                       </div>
                       <span className="text-[10px] text-slate-500 mt-1 block">
-                        {(yearsB * 12) - 2 - (yearsB * 2)} Monthly bills + {yearsB * 2} Bi-annual bills + Down payment + Possession
+                        {(yearsB * 12 + 1) - 2 - (biPercentB > 0 ? yearsB * 2 : 0)} Monthly bills + {biPercentB > 0 ? yearsB * 2 : 0} Bi-annual bills + Down payment + Possession
                       </span>
                     </div>
+                  </div>
+
+                  {/* Percentage Configuration Section (F11 / O1 / O2) */}
+                  <div className="pt-2 border-t border-slate-200 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-700">Payment Breakdown Percentages</span>
+                      {session?.role === 'super_admin' ? (
+                        <span className="text-[9px] text-indigo-700 font-bold bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200">
+                          Super Admin Configurable
+                        </span>
+                      ) : (
+                        <span className="text-[9px] text-slate-400 font-medium flex items-center gap-0.5">
+                          <Lock className="w-2.5 h-2.5" /> Fixed (25% / 28.8% / 8%)
+                        </span>
+                      )}
+                    </div>
+
+                    {session?.role === 'super_admin' ? (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-600 mb-1">Down Payment %</label>
+                          <input
+                            type="number"
+                            min={10}
+                            max={92}
+                            step="0.01"
+                            value={downPercentB}
+                            onChange={(e) => setDownPercentB(Number(e.target.value) || 0)}
+                            className="w-full px-2.5 py-1.5 font-mono text-xs font-bold rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:border-emerald-600"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-600 mb-1">Bi-Annual %</label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={82}
+                            step="0.01"
+                            value={biPercentB}
+                            onChange={(e) => setBiPercentB(Number(e.target.value) || 0)}
+                            className="w-full px-2.5 py-1.5 font-mono text-xs font-bold rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:border-emerald-600"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-600 mb-1">Monthly % (Calculated)</label>
+                          <input
+                            type="text"
+                            disabled
+                            value={`${monthlyPercentB}%`}
+                            className="w-full px-2.5 py-1.5 font-mono text-xs font-bold rounded-lg border border-slate-200 bg-slate-100 text-slate-700 cursor-not-allowed"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-600 mb-1">Possession %</label>
+                          <input
+                            type="text"
+                            disabled
+                            value="8%"
+                            className="w-full px-2.5 py-1.5 font-mono text-xs font-bold rounded-lg border border-slate-200 bg-slate-100 text-slate-700 cursor-not-allowed"
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                        <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-mono text-[11px]">
+                          Down: <strong>25%</strong>
+                        </div>
+                        <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-mono text-[11px]">
+                          Bi-Annual: <strong>28.8%</strong>
+                        </div>
+                        <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-mono text-[11px]">
+                          Monthly: <strong>38.2%</strong>
+                        </div>
+                        <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-mono text-[11px]">
+                          Possession: <strong>8%</strong>
+                        </div>
+                      </div>
+                    )}
+
+                    {downPercentB < 10 && (
+                      <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
+                        <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                        Down payment must be at least 10%.
+                      </p>
+                    )}
+                    {monthlyPercentB <= 0 && (
+                      <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
+                        <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                        Monthly pool must be greater than 0%. Total of Down Payment and Bi-Annual cannot exceed 92%.
+                      </p>
+                    )}
                   </div>
 
                   {/* Interactive Preview Schedule Table */}
                   {planB && (
                     <div className="space-y-3 pt-2 border-t border-slate-200">
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                      <div className={`grid grid-cols-2 ${biPercentB > 0 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-2 text-xs`}>
                         <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
-                          <span className="text-[10px] uppercase font-bold text-emerald-800 block">Down payment (25%)</span>
+                          <span className="text-[10px] uppercase font-bold text-emerald-800 block">Down payment ({downPercentB}%)</span>
                           <span className="text-sm font-mono font-bold text-emerald-950 mt-0.5 block">
                             PKR {planB[0].amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                           </span>
                           <span className="text-[10px] text-emerald-700">Paid upfront</span>
                         </div>
                         <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200">
-                          <span className="text-[10px] uppercase font-bold text-blue-800 block">Monthly Pool (38.2%)</span>
+                          <span className="text-[10px] uppercase font-bold text-blue-800 block">Monthly Pool ({monthlyPercentB}%)</span>
                           <span className="text-sm font-mono font-bold text-blue-950 mt-0.5 block">
-                            PKR {(Math.floor((Math.round(effectivePriceB * 100) * 382) / 1000) / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                            PKR {planB.filter((r) => r.feeType === 'plot_installment').reduce((sum, r) => sum + r.amount, 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                           </span>
-                          <span className="text-[10px] text-blue-700">{(yearsB * 12) - 2 - (yearsB * 2)} monthly bills</span>
+                          <span className="text-[10px] text-blue-700">{(yearsB * 12 + 1) - 2 - (biPercentB > 0 ? yearsB * 2 : 0)} monthly bills</span>
                         </div>
-                        <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200">
-                          <span className="text-[10px] uppercase font-bold text-sky-800 block">Bi-annual Pool (28.8%)</span>
-                          <span className="text-sm font-mono font-bold text-sky-950 mt-0.5 block">
-                            PKR {(Math.floor((Math.round(effectivePriceB * 100) * 288) / 1000) / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                          </span>
-                          <span className="text-[10px] text-sky-700">{yearsB * 2} bi-annual bills</span>
-                        </div>
+                        {biPercentB > 0 && (
+                          <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200">
+                            <span className="text-[10px] uppercase font-bold text-sky-800 block">Bi-annual Pool ({biPercentB}%)</span>
+                            <span className="text-sm font-mono font-bold text-sky-950 mt-0.5 block">
+                              PKR {planB.filter((r) => r.feeType === 'plot_biannual').reduce((sum, r) => sum + r.amount, 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                            </span>
+                            <span className="text-[10px] text-sky-700">{yearsB * 2} bi-annual bills</span>
+                          </div>
+                        )}
                         <div className="p-2.5 rounded-xl bg-purple-50 border border-purple-200">
-                          <span className="text-[10px] uppercase font-bold text-purple-800 block">Possession (8% + rem)</span>
+                          <span className="text-[10px] uppercase font-bold text-purple-800 block">Possession (8%)</span>
                           <span className="text-sm font-mono font-bold text-purple-950 mt-0.5 block">
                             PKR {(planB.find((r) => r.feeType === 'plot_possession')?.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                           </span>
