@@ -17,6 +17,7 @@ export interface LoginResult {
   error?: string;
   lockedUntil?: number;
   session?: MemberSession;
+  isSuspended?: boolean;
 }
 
 
@@ -39,12 +40,19 @@ export async function login(identifier: string, password: string): Promise<Login
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       const msg = err.message;
+      if (res.status === 403 || (typeof msg === 'string' && msg.toLowerCase().includes('suspended'))) {
+        return {
+          ok: false,
+          isSuspended: true,
+          error: typeof msg === 'string' ? msg : 'Your account is suspended. Please contact admin.',
+        };
+      }
       if (msg === 'Invalid credentials.' || msg === 'Account locked due to too many failed attempts.') {
         return { ok: false, error: msg };
       }
       return {
         ok: false,
-        error: 'Something went wrong. Please try again.',
+        error: typeof msg === 'string' ? msg : 'Something went wrong. Please try again.',
       };
     }
 
