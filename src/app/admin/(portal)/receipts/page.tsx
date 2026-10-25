@@ -628,16 +628,6 @@ export default function AdminReceiptsPage() {
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
             <span>Receipt Verification Authority: Active</span>
           </span>
-
-          <button
-            type="button"
-            id="record-manual-payment-btn"
-            onClick={() => setIsManualPaymentOpen(true)}
-            className="px-4 py-2 bg-[#43612B] hover:bg-[#365222] text-white rounded-xl text-xs font-bold transition shadow-xs flex items-center gap-2 cursor-pointer shrink-0"
-          >
-            <PlusCircle className="w-4 h-4" />
-            <span>Record manual payment</span>
-          </button>
         </div>
       </div>
 
@@ -700,16 +690,28 @@ export default function AdminReceiptsPage() {
           </button>
         </div>
 
-        {/* Search */}
-        <div className="relative w-full sm:w-auto sm:min-w-[240px]">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-          <input
-            type="text"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search member, plot, slip #..."
-            className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:outline-hidden focus:border-teal-600"
-          />
+        <div className="flex items-center gap-3 w-full sm:w-auto">
+          {/* Search */}
+          <div className="relative w-full sm:w-auto sm:min-w-[240px]">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search member, plot, slip #..."
+              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:outline-hidden focus:border-teal-600"
+            />
+          </div>
+
+          <button
+            type="button"
+            id="record-manual-payment-btn"
+            onClick={() => setIsManualPaymentOpen(true)}
+            className="px-4 py-2 bg-[#43612B] hover:bg-[#365222] text-white rounded-xl text-xs font-bold transition shadow-xs flex items-center gap-2 cursor-pointer shrink-0"
+          >
+            <PlusCircle className="w-4 h-4" />
+            <span>Record manual payment</span>
+          </button>
         </div>
       </div>
 
