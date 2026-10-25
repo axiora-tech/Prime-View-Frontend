@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { siteConfig } from '@/data/site';
 import { useAuth } from '@/lib/hooks/useAuth';
 
-import { Shield, ArrowRight, AlertCircle, ArrowLeft, Eye, EyeOff, Ban, Mail, Phone, MapPin, FileText } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Eye, EyeOff, Ban, Mail, Phone, MapPin } from 'lucide-react';
 import { toSafeErrorMessage } from '@/lib/safeError';
 import { SOCIETY_CONTACT } from '@/lib/constants/societyContact';
 
@@ -72,52 +72,20 @@ export default function MemberLoginPage() {
       <div className="flex-1 flex items-center justify-center px-4 py-8">
         {isAccountSuspended ? (
           <div className="max-w-lg w-full bg-white rounded-3xl border border-rose-200 shadow-[0_16px_50px_rgba(225,29,72,0.08)] p-6 sm:p-8 space-y-6 animate-in fade-in zoom-in-95 duration-200">
-            {/* Header with Ban Icon */}
+            {/* Header with Ban Icon and Exact Required Message */}
             <div className="text-center space-y-3">
               <div className="w-16 h-16 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto shadow-2xs">
                 <Ban className="w-8 h-8" />
               </div>
-              <div className="space-y-1">
-                <span className="text-[11px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800">
-                  Administrative Notice
-                </span>
-                <h1 className="font-display font-bold text-2xl text-slate-900 pt-1">
-                  Account Suspended
-                </h1>
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  Your membership portal access has been placed on administrative suspension.
-                </p>
-              </div>
-            </div>
-
-            {/* Society Bylaws Compliance Reference */}
-            <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80 text-xs text-amber-900 space-y-1.5">
-              <div className="font-bold flex items-center gap-1.5 text-amber-950">
-                <FileText className="w-4 h-4 text-amber-700 shrink-0" />
-                <span>Society Bylaws Notice</span>
-              </div>
-              <p className="leading-relaxed text-amber-800">
-                Pursuant to the Bylaws of {SOCIETY_CONTACT.name} (Member Obligations &amp; Administrative Compliance), active portal privileges, ledger downloads, and installment submissions are temporarily restricted pending case review.
+              <p className="text-base sm:text-lg font-bold text-slate-900 leading-relaxed">
+                Your account is suspended. Please contact admin.
               </p>
-            </div>
-
-            {/* Appeal & Reinstatement Instructions */}
-            <div className="p-4 rounded-2xl bg-[#FAF9F7] border border-black/[0.08] text-xs text-slate-700 space-y-2">
-              <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                <Shield className="w-4 h-4 text-[#43612B] shrink-0" />
-                <span>Appeal &amp; Reinstatement Process</span>
-              </div>
-              <ul className="list-disc list-inside space-y-1 text-slate-600 leading-relaxed pl-1">
-                <li>Submit a formal written appeal or representation to the Society Secretariat.</li>
-                <li>Visit the Society Head Office or Site Office in person with your original CNIC and Membership Allotment file.</li>
-                <li>Contact the administrative desk directly via phone or email for reinstatement guidance.</li>
-              </ul>
             </div>
 
             {/* Official Society Secretariat Contact */}
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-xs text-slate-600 space-y-2">
               <div className="font-bold text-slate-800 text-[11px] uppercase tracking-wider">
-                {SOCIETY_CONTACT.name} Secretariat:
+                {SOCIETY_CONTACT.name}
               </div>
               <div className="flex items-start gap-2">
                 <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
@@ -147,6 +115,7 @@ export default function MemberLoginPage() {
             {/* Action to Return to Sign In */}
             <button
               type="button"
+              id="return-to-signin-btn"
               onClick={() => {
                 setIsAccountSuspended(false);
                 setErrorMessage(null);
@@ -154,7 +123,7 @@ export default function MemberLoginPage() {
               className="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm tracking-wide shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Return to Member Login</span>
+              <span>Return to Sign In</span>
             </button>
           </div>
         ) : (
