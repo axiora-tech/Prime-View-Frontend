@@ -417,7 +417,7 @@ export default function AdminDashboardPage() {
                   <div className="h-5 w-16 bg-slate-200 rounded-md" />
                 </div>
                 <div className="h-2 w-full bg-slate-200 rounded-full" />
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   <div className="h-12 bg-white rounded-xl border border-slate-200" />
                   <div className="h-12 bg-white rounded-xl border border-slate-200" />
                   <div className="h-12 bg-white rounded-xl border border-slate-200" />
@@ -465,37 +465,37 @@ export default function AdminDashboardPage() {
                       <div style={{ width: `${allotPct}%` }} className="bg-slate-900" title={`Allotted: ${block.allottedCount || 0}`} />
                     </div>
 
-                    {/* 4 Metric Stat Tiles with Perfect Vertical & Horizontal Alignment */}
-                    <div className="grid grid-cols-4 gap-2 mb-4">
-                      <div className="bg-white border border-emerald-200/80 py-2.5 px-1 rounded-xl flex flex-col items-center justify-center text-center shadow-2xs">
-                        <span className="text-base font-bold font-mono text-emerald-700 leading-none">
+                    {/* 4 Metric Stat Tiles Stacked in 2x2 Grid */}
+                    <div className="grid grid-cols-2 gap-2.5 mb-4">
+                      <div className="bg-white border border-emerald-200/80 py-2.5 px-3 rounded-xl flex flex-col items-center justify-center text-center shadow-2xs">
+                        <span className="text-base sm:text-lg font-bold font-mono text-emerald-700 leading-none">
                           {block.availableCount}
                         </span>
-                        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 mt-1.5 leading-none">
+                        <span className="text-[10px] sm:text-[11px] uppercase font-bold tracking-wider text-slate-500 mt-1.5 leading-none">
                           Available
                         </span>
                       </div>
-                      <div className="bg-white border border-amber-200/80 py-2.5 px-1 rounded-xl flex flex-col items-center justify-center text-center shadow-2xs">
-                        <span className="text-base font-bold font-mono text-amber-700 leading-none">
+                      <div className="bg-white border border-amber-200/80 py-2.5 px-3 rounded-xl flex flex-col items-center justify-center text-center shadow-2xs">
+                        <span className="text-base sm:text-lg font-bold font-mono text-amber-700 leading-none">
                           {block.reservedCount}
                         </span>
-                        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 mt-1.5 leading-none">
+                        <span className="text-[10px] sm:text-[11px] uppercase font-bold tracking-wider text-slate-500 mt-1.5 leading-none">
                           Reserved
                         </span>
                       </div>
-                      <div className="bg-white border border-purple-200/80 py-2.5 px-1 rounded-xl flex flex-col items-center justify-center text-center shadow-2xs">
-                        <span className="text-base font-bold font-mono text-purple-700 leading-none">
+                      <div className="bg-white border border-purple-200/80 py-2.5 px-3 rounded-xl flex flex-col items-center justify-center text-center shadow-2xs">
+                        <span className="text-base sm:text-lg font-bold font-mono text-purple-700 leading-none">
                           {block.bookedCount}
                         </span>
-                        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 mt-1.5 leading-none">
+                        <span className="text-[10px] sm:text-[11px] uppercase font-bold tracking-wider text-slate-500 mt-1.5 leading-none">
                           Booked
                         </span>
                       </div>
-                      <div className="bg-white border border-slate-900/20 py-2.5 px-1 rounded-xl flex flex-col items-center justify-center text-center shadow-2xs">
-                        <span className="text-base font-bold font-mono text-slate-900 leading-none">
+                      <div className="bg-white border border-slate-900/20 py-2.5 px-3 rounded-xl flex flex-col items-center justify-center text-center shadow-2xs">
+                        <span className="text-base sm:text-lg font-bold font-mono text-slate-900 leading-none">
                           {block.allottedCount || 0}
                         </span>
-                        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 mt-1.5 leading-none">
+                        <span className="text-[10px] sm:text-[11px] uppercase font-bold tracking-wider text-slate-500 mt-1.5 leading-none">
                           Allotted
                         </span>
                       </div>
