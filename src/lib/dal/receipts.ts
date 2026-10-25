@@ -236,6 +236,69 @@ export async function getAdminReceipts(
   return { ok: true, receipts: list.map(cleanReceiptDate), totalCount: res.data?.totalCount || res.data?.total || 0 };
 }
 
+export interface RecordManualPaymentInput {
+  customerId: string;
+  plotId: string;
+  amount: number;
+  paymentDate: string;
+  paymentMethod: 'cash' | 'bank';
+  bankName?: string;
+  transactionRef?: string;
+  receiptFileUrl?: string;
+  receiptFileName?: string;
+  notes?: string;
+}
+
+/**
+ * Record a manual payment directly from the Admin Receipt Verification Desk.
+ * Calls backend POST /receipts/manual-payment.
+ */
+export async function recordManualPayment(
+  session: AdminSession,
+  input: RecordManualPaymentInput
+): Promise<{ ok: boolean; receipt?: any; error?: string; message?: string }> {
+  const res = await apiPost<{ receipt: any }>(
+    '/receipts/manual-payment',
+    input,
+    session.token || getAdminToken() || undefined
+  );
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: res.error || res.message || 'Failed to record manual payment.',
+      message: res.message || res.error || 'Failed to record manual payment.',
+    };
+  }
+  const cleanReceipt = cleanReceiptDate((res.data as any)?.receipt || res.data);
+  clearCachePrefix('/receipts:');
+  clearCachePrefix(`/receipts/me:${input.customerId}`);
+  clearCachePrefix(`/customers/${input.customerId}`);
+  return { ok: true, receipt: cleanReceipt };
+}
+
+/**
+ * Preview waterfall allocation for a plot under admin session.
+ */
+export async function getAdminBalloonPreview(
+  session: AdminSession,
+  plotId: string,
+  amount: number,
+  customerId?: string,
+  bookingId?: string,
+  signal?: AbortSignal
+) {
+  const params = new URLSearchParams();
+  if (plotId) params.set('plotId', plotId);
+  if (bookingId) params.set('bookingId', bookingId);
+  if (customerId) params.set('customerId', customerId);
+  params.set('amount', String(amount));
+  const res = await apiGet<any>(
+    `/receipts/balloon-preview?${params.toString()}`,
+    session.token || getAdminToken() || undefined,
+    signal
+  );
+  return res;
+}
 
 /**
  * Verify and a submitted payment receipt.

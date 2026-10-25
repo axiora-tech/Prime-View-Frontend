@@ -25,6 +25,7 @@ import {
   FileText,
   Lock,
   Loader2,
+  PlusCircle,
 } from 'lucide-react';
 import { AdminSession, ReceiptSubmission, ReceiptStatus } from '@/lib/mock/types';
 import { getActiveAdminSession } from '@/lib/dal/adminAuth';
@@ -35,6 +36,7 @@ import { AdminTableShell } from '@/components/admin/table/AdminTableShell';
 import { runLane1, runLane2, enqueueLane2 } from '@/lib/requestLanes';
 import { AdminActionToast } from '@/components/admin/AdminActionToast';
 import { toSafeErrorMessage } from '@/lib/safeError';
+import { RecordManualPaymentModal } from '@/components/admin/RecordManualPaymentModal';
 
 const PAGE_SIZE = 10;
 
@@ -57,6 +59,7 @@ export default function AdminReceiptsPage() {
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Modals
+  const [isManualPaymentOpen, setIsManualPaymentOpen] = useState(false);
   const [activeSlip, setActiveSlip] = useState<ReceiptSubmission | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [previewReceipt, setPreviewReceipt] = useState<ReceiptSubmission | null>(null);
@@ -620,11 +623,21 @@ export default function AdminReceiptsPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <span className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
             <span>Receipt Verification Authority: Active</span>
           </span>
+
+          <button
+            type="button"
+            id="record-manual-payment-btn"
+            onClick={() => setIsManualPaymentOpen(true)}
+            className="px-4 py-2 bg-[#43612B] hover:bg-[#365222] text-white rounded-xl text-xs font-bold transition shadow-xs flex items-center gap-2 cursor-pointer shrink-0"
+          >
+            <PlusCircle className="w-4 h-4" />
+            <span>Record manual payment</span>
+          </button>
         </div>
       </div>
 
@@ -1289,6 +1302,30 @@ export default function AdminReceiptsPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* ══════════════════════════════════════════════════════════════ */}
+      {/* RECORD MANUAL PAYMENT MODAL (Admin Counter Desk)              */}
+      {/* ══════════════════════════════════════════════════════════════ */}
+      {isManualPaymentOpen && (
+        <RecordManualPaymentModal
+          isOpen={isManualPaymentOpen}
+          session={session}
+          onClose={() => setIsManualPaymentOpen(false)}
+          onSuccess={(verifiedReceipt) => {
+            const slipNo = verifiedReceipt?.slip?.slipNumber || verifiedReceipt?.slipNumber || 'PV-SLIP';
+            setBottomNotice({
+              id: verifiedReceipt.id || `manual-${Date.now()}`,
+              type: 'success',
+              message: `Official Slip #${slipNo} was recorded and verified successfully!`,
+            });
+            clearCachePrefix('/receipts:');
+            if (session) {
+              loadData(session, 1, statusFilter);
+            }
+            setActiveSlip(verifiedReceipt);
+          }}
+        />
       )}
 
       {/* ══════════════════════════════════════════════════════════════ */}
