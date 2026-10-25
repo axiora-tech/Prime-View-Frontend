@@ -70,6 +70,17 @@ export const PLOT_STATUS_STYLES: Record<PlotStatus, PlotStyleConfig> = {
     badgeBorder: 'border-rose-300',
     isHatched: true,
   },
+  pending: {
+    key: 'pending',
+    label: 'Pending Approval',
+    fill: '#94a3b8',
+    stroke: '#475569',
+    strokeWidth: 1.5,
+    textColor: '#1e293b',
+    badgeBg: 'bg-slate-100',
+    badgeText: 'text-slate-800',
+    badgeBorder: 'border-slate-400 border-dashed',
+  },
 };
 
 export const SPECIAL_PLOT_STYLES = {
@@ -144,7 +155,7 @@ export function getPlotStyle(plot: {
 
   const effectiveStatus = plot.displayStatus || plot.status;
 
-  const validStatuses: PlotStatus[] = ['available', 'reserved', 'booked', 'allotted', 'disputed'];
+  const validStatuses: PlotStatus[] = ['available', 'reserved', 'booked', 'allotted', 'disputed', 'pending'];
   if (!validStatuses.includes(effectiveStatus as PlotStatus)) {
     throw new Error(`Unknown plot status: "${effectiveStatus}". Allowed values: ${validStatuses.join(', ')}`);
   }

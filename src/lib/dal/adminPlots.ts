@@ -432,6 +432,7 @@ export async function releaseLock(
 export interface BlockPlotLockSync {
   id: string;
   status: string;
+  displayStatus?: string;
   isAdjustment: boolean;
   lockedBy: string | null;
   lockedByName: string | null;

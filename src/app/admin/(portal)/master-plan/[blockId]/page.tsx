@@ -104,7 +104,7 @@ function BlockPlotsContent() {
 
   // Filters
   const [search, setSearch] = useState<string>('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'available' | 'reserved' | 'booked' | 'allotted' | 'disputed' | 'adjustment'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'available' | 'pending' | 'reserved' | 'booked' | 'allotted' | 'disputed' | 'adjustment'>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'residential' | 'commercial' | 'farm_house' | 'amenity'>('all');
   const [isCategoryOpen, setIsCategoryOpen] = useState<boolean>(false);
   const categoryDropdownRef = useRef<HTMLDivElement>(null);
@@ -253,7 +253,8 @@ function BlockPlotsContent() {
         if (!matchNum && !matchSize && !matchAmenity) return false;
       }
       if (statusFilter !== 'all') {
-        const visualStatus = plot.displayStatus || plot.status;
+        const isPending = Boolean(plot.lockReason === 'booking_request_pending' || plot.status === 'pending' || plot.displayStatus === 'pending');
+        const visualStatus = isPending ? 'pending' : (plot.displayStatus || plot.status);
         if (statusFilter === 'adjustment') {
           if (!plot.isAdjustment) return false;
         } else if (statusFilter === 'disputed') {
@@ -261,8 +262,10 @@ function BlockPlotsContent() {
             visualStatus === 'disputed' || plot.isDisputed || (plot.activeReservationCount && plot.activeReservationCount > 1)
           );
           if (!isDisputed) return false;
+        } else if (statusFilter === 'pending') {
+          if (!isPending) return false;
         } else if (statusFilter === 'available') {
-          if (visualStatus !== 'available' || plot.category === 'amenity' || plot.isAdjustment) return false;
+          if (visualStatus !== 'available' || plot.category === 'amenity' || plot.isAdjustment || isPending) return false;
         } else if (visualStatus !== statusFilter) {
           return false;
         }
@@ -304,7 +307,10 @@ function BlockPlotsContent() {
             const syncItem = lockMap.get(p.id);
             if (!syncItem) return p;
 
-            const statusChanged = p.status !== syncItem.status;
+            const isLongLock = syncItem.lockReason === 'booking_request_pending' || syncItem.status === 'pending';
+            const nextStatus = isLongLock ? 'pending' : syncItem.status;
+
+            const statusChanged = p.status !== nextStatus;
             const lockChanged =
               p.lockedBy !== (syncItem.lockedBy || undefined) ||
               p.lockedByName !== (syncItem.lockedByName || undefined) ||
@@ -314,7 +320,8 @@ function BlockPlotsContent() {
               changed = true;
               return {
                 ...p,
-                status: syncItem.status as any,
+                status: nextStatus as any,
+                displayStatus: (isLongLock ? 'pending' : (syncItem.displayStatus || p.displayStatus)) as any,
                 lockedBy: syncItem.lockedBy || undefined,
                 lockedByName: syncItem.lockedByName || undefined,
                 lockedAt: syncItem.lockedAt ? new Date(syncItem.lockedAt).getTime() : undefined,
@@ -330,15 +337,18 @@ function BlockPlotsContent() {
           if (!prev) return null;
           const syncItem = lockMap.get(prev.id);
           if (!syncItem) return prev;
+          const isLongLock = syncItem.lockReason === 'booking_request_pending' || syncItem.status === 'pending';
+          const nextStatus = isLongLock ? 'pending' : syncItem.status;
           if (
-            prev.status !== syncItem.status ||
+            prev.status !== nextStatus ||
             prev.lockedBy !== (syncItem.lockedBy || undefined) ||
             prev.lockedByName !== (syncItem.lockedByName || undefined) ||
             prev.lockReason !== (syncItem.lockReason || null)
           ) {
             return {
               ...prev,
-              status: syncItem.status as any,
+              status: nextStatus as any,
+              displayStatus: (isLongLock ? 'pending' : (syncItem.displayStatus || prev.displayStatus)) as any,
               lockedBy: syncItem.lockedBy || undefined,
               lockedByName: syncItem.lockedByName || undefined,
               lockedAt: syncItem.lockedAt ? new Date(syncItem.lockedAt).getTime() : undefined,
@@ -366,6 +376,7 @@ function BlockPlotsContent() {
       .on('broadcast', { event: 'PLOT_LOCKED' }, ({ payload }) => {
         if (!payload || !payload.plotId) return;
         const { plotId, lockReason, lockedBy, lockedByName, lockedAt, status } = payload;
+        const isPending = lockReason === 'booking_request_pending' || status === 'pending';
         setPlots((prev) =>
           prev.map((p) => {
             if (p.id === plotId) {
@@ -375,7 +386,8 @@ function BlockPlotsContent() {
                 lockedByName: lockedByName || p.lockedByName || 'Admin',
                 lockedAt: lockedAt ? (typeof lockedAt === 'number' ? lockedAt : new Date(lockedAt).getTime()) : Date.now(),
                 lockReason: lockReason || 'book',
-                status: (status || p.status) as any,
+                status: (isPending ? 'pending' : (status || p.status)) as any,
+                displayStatus: (isPending ? 'pending' : p.displayStatus) as any,
               };
             }
             return p;
@@ -389,7 +401,8 @@ function BlockPlotsContent() {
               lockedByName: lockedByName || prev.lockedByName || 'Admin',
               lockedAt: lockedAt ? (typeof lockedAt === 'number' ? lockedAt : new Date(lockedAt).getTime()) : Date.now(),
               lockReason: lockReason || 'book',
-              status: (status || prev.status) as any,
+              status: (isPending ? 'pending' : (status || prev.status)) as any,
+              displayStatus: (isPending ? 'pending' : prev.displayStatus) as any,
             };
           }
           return prev;
@@ -563,7 +576,8 @@ function BlockPlotsContent() {
         if (!data || !data.type) return;
 
         if (data.type === 'PLOT_LOCKED') {
-          const { plotId, lockedBy, lockedByName, lockedAt, lockReason } = data;
+          const { plotId, lockedBy, lockedByName, lockedAt, lockReason, status } = data;
+          const isPending = lockReason === 'booking_request_pending' || status === 'pending';
           setPlots((prev) =>
             prev.map((p) => {
               if (p.id === plotId) {
@@ -573,6 +587,8 @@ function BlockPlotsContent() {
                   lockedByName: lockedByName || p.lockedByName || 'Admin',
                   lockedAt: lockedAt ? (typeof lockedAt === 'number' ? lockedAt : new Date(lockedAt).getTime()) : Date.now(),
                   lockReason: lockReason || p.lockReason || 'book',
+                  status: (isPending ? 'pending' : (status || p.status)) as any,
+                  displayStatus: (isPending ? 'pending' : p.displayStatus) as any,
                 };
               }
               return p;
@@ -586,6 +602,8 @@ function BlockPlotsContent() {
                 lockedByName: lockedByName || prev.lockedByName || 'Admin',
                 lockedAt: lockedAt ? (typeof lockedAt === 'number' ? lockedAt : new Date(lockedAt).getTime()) : Date.now(),
                 lockReason: lockReason || prev.lockReason || 'book',
+                status: (isPending ? 'pending' : (status || prev.status)) as any,
+                displayStatus: (isPending ? 'pending' : prev.displayStatus) as any,
               };
             }
             return prev;
@@ -618,6 +636,66 @@ function BlockPlotsContent() {
             }
             return prev;
           });
+        } else if (data.type === 'PLOT_RESERVED') {
+          const { plotId } = data;
+          setPlots((prev) =>
+            prev.map((p) =>
+              p.id === plotId
+                ? {
+                    ...p,
+                    lockedBy: undefined,
+                    lockedByName: undefined,
+                    lockedAt: undefined,
+                    lockReason: null,
+                    status: 'reserved' as any,
+                    displayStatus: 'reserved' as any,
+                  }
+                : p
+            )
+          );
+          setSelectedPlot((prev) =>
+            prev && prev.id === plotId
+              ? {
+                  ...prev,
+                  lockedBy: undefined,
+                  lockedByName: undefined,
+                  lockedAt: undefined,
+                  lockReason: null,
+                  status: 'reserved' as any,
+                  displayStatus: 'reserved' as any,
+                }
+              : prev
+          );
+        } else if (data.type === 'PLOT_BOOKED') {
+          const { plotId } = data;
+          setPlots((prev) =>
+            prev.map((p) =>
+              p.id === plotId
+                ? {
+                    ...p,
+                    lockedBy: undefined,
+                    lockedByName: undefined,
+                    lockedAt: undefined,
+                    lockReason: null,
+                    status: 'booked' as any,
+                    displayStatus: 'booked' as any,
+                  }
+                : p
+            )
+          );
+          setSelectedPlot((prev) =>
+            prev && prev.id === plotId
+              ? {
+                  ...prev,
+                  lockedBy: undefined,
+                  lockedByName: undefined,
+                  lockedAt: undefined,
+                  lockReason: null,
+                  status: 'booked' as any,
+                  displayStatus: 'booked' as any,
+                }
+              : prev
+          );
         }
       };
     } catch {
@@ -1164,6 +1242,17 @@ function BlockPlotsContent() {
               : p
           )
         );
+        if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+          try {
+            const bc = new BroadcastChannel('prime-view-sync');
+            bc.postMessage({
+              type: 'PLOT_RESERVED',
+              plotId: selectedPlot.id,
+              status: 'reserved',
+            });
+            bc.close();
+          } catch {}
+        }
         activeSelectedPlotIdRef.current = null;
         setSelectedPlot(null);
         clearCachePrefix(`/master-plan/${blockId}`);
@@ -1732,9 +1821,10 @@ function BlockPlotsContent() {
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Status Filter */}
           <div className="flex flex-wrap items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/60 max-w-full">
-            {(['all', 'available', 'reserved', 'booked', 'allotted', 'disputed', 'adjustment'] as const).map((st) => {
+            {(['all', 'available', 'pending', 'reserved', 'booked', 'allotted', 'disputed', 'adjustment'] as const).map((st) => {
               let activeColor = 'bg-slate-900 text-white shadow-xs';
               if (st === 'available') activeColor = 'bg-emerald-600 text-white shadow-xs';
+              else if (st === 'pending') activeColor = 'bg-slate-700 text-white shadow-xs';
               else if (st === 'reserved') activeColor = 'bg-amber-500 text-amber-950 shadow-xs';
               else if (st === 'booked') activeColor = 'bg-red-600 text-white shadow-xs'; // Red per user request
               else if (st === 'allotted') activeColor = 'bg-slate-950 text-white shadow-xs';
@@ -1752,6 +1842,7 @@ function BlockPlotsContent() {
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
                   }`}
                 >
+                  {st === 'pending' && <Clock className="w-3 h-3 text-white" />}
                   {st === 'disputed' && <AlertTriangle className="w-3 h-3 text-white" />}
                   {st === 'adjustment' && <span className="w-2 h-2 rounded-full bg-blue-200 inline-block" />}
                   <span>{st}</span>
@@ -1927,6 +2018,7 @@ function BlockPlotsContent() {
             ? [plot.reservingByName.split(' ')[0]]
             : [];
           const lockReason = plot.lockReason;
+          const isPending = Boolean(lockReason === 'booking_request_pending' || visualStatus === 'pending' || plot.status === 'pending');
 
           let cardStyle = 'bg-white border-2 border-slate-200 text-slate-800';
           let statusBadge = 'bg-slate-100 text-slate-700 border-slate-200';
@@ -1934,6 +2026,9 @@ function BlockPlotsContent() {
           if (visualStatus === 'allotted') {
             cardStyle = 'bg-black border-2 border-slate-900 text-white shadow-xs hover:border-black';
             statusBadge = 'bg-zinc-900 text-white border-zinc-700 font-bold';
+          } else if (isPending) {
+            cardStyle = 'bg-slate-100/90 border-2 border-slate-400 border-dashed text-slate-800 shadow-xs hover:border-slate-500';
+            statusBadge = 'bg-slate-700 text-white border-slate-800 font-bold';
           } else if (lockReason === 'book' || visualStatus === 'booked') {
             cardStyle = 'bg-rose-50/95 border-2 border-rose-500 text-rose-950 shadow-xs';
             statusBadge = 'bg-rose-600 text-white border-rose-700 font-bold';
@@ -1984,6 +2079,8 @@ function BlockPlotsContent() {
                   <span className={`text-[9px] uppercase font-mono px-1.5 py-0.5 rounded-md border ${statusBadge}`}>
                     {lockReason === 'adjust' || isAdjustment
                       ? 'adjustment'
+                      : isPending
+                      ? 'Pending'
                       : lockReason === 'book'
                       ? 'Book'
                       : lockReason === 'reserve'
@@ -2045,7 +2142,12 @@ function BlockPlotsContent() {
                 <span className="font-mono font-bold">
                   {isAmenity ? 'Public Amenity' : (plot.price > 0 ? `PKR ${(plot.price / 100000).toFixed(1)}M` : 'Price not set')}
                 </span>
-                {isLocked ? (
+                {isPending ? (
+                  <span className="text-slate-700 font-mono text-[9px] font-bold flex items-center gap-0.5">
+                    <Clock className="w-2.5 h-2.5 text-slate-500" />
+                    <span>Pending ({plot.lockedByName || 'Admin'})</span>
+                  </span>
+                ) : isLocked ? (
                   <span className="text-rose-700 font-mono text-[9px] font-bold flex items-center gap-0.5">
                     <Lock className="w-2.5 h-2.5" />
                     <span>{plot.lockedByName || 'Admin'}</span>
@@ -2151,6 +2253,24 @@ function BlockPlotsContent() {
                       Flagged by: {selectedPlot.adjustmentBy} {selectedPlot.adjustmentDate ? `• ${new Date(selectedPlot.adjustmentDate).toLocaleDateString()}` : ''}
                     </div>
                   )}
+                </div>
+              ) : (selectedPlot.lockReason === 'booking_request_pending' || selectedPlot.status === 'pending') ? (
+                <div className="p-3 bg-slate-100 border border-slate-300 rounded-xl text-slate-800 space-y-1.5 shadow-2xs">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5 font-bold text-xs text-slate-900">
+                      <Clock className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                      <span>Booking Request Pending Approval</span>
+                    </div>
+                    <span className="text-[9px] bg-slate-700 text-white font-mono font-bold px-2 py-0.5 rounded uppercase">
+                      Pending
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 leading-snug">
+                    A booking request has been submitted by sub-admin and is awaiting super-admin approval.
+                  </p>
+                  <div className="text-[10px] text-slate-500 font-mono">
+                    Requested by: <strong>{selectedPlot.lockedByName || 'Sub Admin'}</strong>
+                  </div>
                 </div>
               ) : selectedPlot.lockedBy ? (
                 <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl flex items-center justify-between gap-2 shadow-2xs">
@@ -2949,12 +3069,25 @@ function BlockPlotsContent() {
                     : p
                 )
               );
+              if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+                try {
+                  const bc = new BroadcastChannel('prime-view-sync');
+                  bc.postMessage({
+                    type: 'PLOT_BOOKED',
+                    plotId: selectedPlot.id,
+                    status: 'booked',
+                  });
+                  bc.close();
+                } catch {}
+              }
             } else {
               setPlots((prev) =>
                 prev.map((p) =>
                   p.id === selectedPlot.id
                     ? {
                         ...p,
+                        status: 'pending' as any,
+                        displayStatus: 'pending' as any,
                         lockedBy: session.adminId || session.username,
                         lockedByName: session.fullName,
                         lockedAt: Date.now(),
@@ -2963,6 +3096,21 @@ function BlockPlotsContent() {
                     : p
                 )
               );
+              if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+                try {
+                  const bc = new BroadcastChannel('prime-view-sync');
+                  bc.postMessage({
+                    type: 'PLOT_LOCKED',
+                    plotId: selectedPlot.id,
+                    lockedBy: session.adminId || session.username,
+                    lockedByName: session.fullName,
+                    lockedAt: Date.now(),
+                    lockReason: 'booking_request_pending',
+                    status: 'pending',
+                  });
+                  bc.close();
+                } catch {}
+              }
             }
             activeSelectedPlotIdRef.current = null;
             setSelectedPlot(null);

@@ -42,7 +42,7 @@ interface InteractiveBlockMapProps {
   selectedPlot: Plot | null;
   onSelectPlot: (plot: Plot) => void;
   searchFilter?: string;
-  statusFilter?: 'all' | 'available' | 'reserved' | 'booked' | 'allotted' | 'disputed' | 'adjustment';
+  statusFilter?: 'all' | 'available' | 'pending' | 'reserved' | 'booked' | 'allotted' | 'disputed' | 'adjustment';
   categoryFilter?: 'all' | 'residential' | 'commercial' | 'farm_house' | 'amenity';
   focusPlotId?: string | null;
 }
@@ -495,7 +495,8 @@ export default function InteractiveBlockMap({
               }
 
               if (statusFilter !== 'all') {
-                const visualStatus = plot?.displayStatus || plot?.status;
+                const isPending = Boolean(plot?.lockReason === 'booking_request_pending' || plot?.displayStatus === 'pending' || plot?.status === 'pending');
+                const visualStatus = isPending ? 'pending' : (plot?.displayStatus || plot?.status);
                 if (!plot) {
                   matchesFilter = false;
                 } else if (statusFilter === 'adjustment') {
@@ -505,8 +506,10 @@ export default function InteractiveBlockMap({
                     visualStatus === 'disputed' || plot.isDisputed || (plot.activeReservationCount && plot.activeReservationCount > 1)
                   );
                   if (!isDisputed) matchesFilter = false;
+                } else if (statusFilter === 'pending') {
+                  if (!isPending) matchesFilter = false;
                 } else if (statusFilter === 'available') {
-                  if (visualStatus !== 'available' || plot.category === 'amenity' || plot.isAdjustment) {
+                  if (visualStatus !== 'available' || plot.category === 'amenity' || plot.isAdjustment || isPending) {
                     matchesFilter = false;
                   }
                 } else if (visualStatus !== statusFilter) {
