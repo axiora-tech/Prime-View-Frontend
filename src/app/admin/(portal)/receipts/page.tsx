@@ -233,14 +233,18 @@ export default function AdminReceiptsPage() {
     }
   };
 
-  // Search input debounce (fires once per search change)
+  // Search input debounce (fires once per search change, suppresses 1-character inputs)
   useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed.length === 1) {
+      return;
+    }
     const t = setTimeout(() => {
-      if (searchInput !== searchRef.current) {
-        setSearchQuery(searchInput);
+      if (trimmed !== searchRef.current) {
+        setSearchQuery(trimmed);
         setPage(1);
         if (session) {
-          loadData(session, 1, statusRef.current, searchInput, false);
+          loadData(session, 1, statusRef.current, trimmed, false);
         }
       }
     }, 300);
@@ -257,15 +261,40 @@ export default function AdminReceiptsPage() {
     setSession(cur);
     loadData(cur, 1, 'pending', '', false);
 
-    // Auto-refresh via polling using Lane 2
-    const intervalId = setInterval(() => {
+    // Auto-refresh via polling using Lane 2 with jitter & visibility awareness
+    let timer: any = null;
+    let inFlight = false;
+    let aborted = false;
+
+    const runPoll = async () => {
+      if (inFlight || aborted) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       const latestSession = getActiveAdminSession();
       if (latestSession && searchRef.current === '' && statusRef.current === 'pending') {
-        loadData(latestSession, pageRef.current, statusRef.current, '', true);
+        inFlight = true;
+        try {
+          await loadData(latestSession, pageRef.current, statusRef.current, '', true);
+        } finally {
+          inFlight = false;
+        }
       }
-    }, 30000);
+    };
 
-    return () => clearInterval(intervalId);
+    const schedule = () => {
+      if (aborted) return;
+      const jitter = Math.floor(Math.random() * 4000) - 2000;
+      timer = setTimeout(async () => {
+        await runPoll();
+        schedule();
+      }, 30000 + jitter);
+    };
+
+    schedule();
+
+    return () => {
+      aborted = true;
+      if (timer) clearTimeout(timer);
+    };
   }, [router, loadData]);
 
   // Real-time synchronization via BroadcastChannel: add single saved row or remove moved rows without full reload

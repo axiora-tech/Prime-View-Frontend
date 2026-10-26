@@ -354,16 +354,21 @@ function CustomersDirectoryContent() {
   }, []);
 
   useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed.length === 1) {
+      // Suppress single character search to avoid firing per keystroke
+      return;
+    }
     const t = setTimeout(() => {
-      if (search !== searchInput) {
-        setSearch(searchInput);
+      if (search !== trimmed) {
+        setSearch(trimmed);
         setPage(1);
         const s = session || getActiveAdminSession();
         if (s) {
-          loadData(s, 1, searchInput, statusFilterRef.current, false);
+          loadData(s, 1, trimmed, statusFilterRef.current, false);
         }
       }
-    }, 250);
+    }, 300);
     return () => clearTimeout(t);
   }, [searchInput, search, session, loadData]);
 
@@ -379,17 +384,43 @@ function CustomersDirectoryContent() {
 
     const isFiltered = search !== '' || statusFilter !== 'all';
     
-    // Auto-refresh customer directory every 30 seconds (only if not filtered) using Lane 2
+    // Auto-refresh customer directory every 30 seconds (only if not filtered) using Lane 2 with jitter & visibility awareness
     if (!isFiltered) {
-      const intervalId = setInterval(() => {
+      let timer: any = null;
+      let inFlight = false;
+      let aborted = false;
+
+      const runPoll = async () => {
+        if (inFlight || aborted) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
         const latestSession = getActiveAdminSession();
         if (latestSession && reqIdRef.current) {
-          loadData(latestSession, page, search, statusFilter, true);
+          inFlight = true;
+          try {
+            await loadData(latestSession, page, search, statusFilter, true);
+          } finally {
+            inFlight = false;
+          }
         }
-      }, 30000);
-      return () => clearInterval(intervalId);
+      };
+
+      const schedule = () => {
+        if (aborted) return;
+        const jitter = Math.floor(Math.random() * 4000) - 2000;
+        timer = setTimeout(async () => {
+          await runPoll();
+          schedule();
+        }, 30000 + jitter);
+      };
+
+      schedule();
+
+      return () => {
+        aborted = true;
+        if (timer) clearTimeout(timer);
+      };
     }
-  }, [router, loadData, page]);
+  }, [router, loadData, page, search, statusFilter]);
 
   // Flash feedback auto-clear (8s)
   useEffect(() => {

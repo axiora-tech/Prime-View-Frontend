@@ -297,16 +297,61 @@ export default function ReservationsPage() {
     };
   }, [session, loadData]);
 
-  // Auto-refresh via polling using Lane 2
+  // Search input debounce (300ms, min length 2, or empty to clear)
   useEffect(() => {
-    const intervalId = setInterval(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed.length === 1) {
+      // Suppress 1-character search queries
+      return;
+    }
+    const t = setTimeout(() => {
+      if (search !== trimmed) {
+        setSearch(trimmed);
+        setPage(1);
+        const s = session || getActiveAdminSession();
+        if (s) {
+          loadData(s, 1, trimmed, blockRef.current, tabRef.current, false);
+        }
+      }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchInput, search, session, loadData]);
+
+  // Auto-refresh via polling using Lane 2 with jitter & tab-visibility awareness
+  useEffect(() => {
+    let timer: any = null;
+    let inFlight = false;
+    let aborted = false;
+
+    const runPoll = async () => {
+      if (inFlight || aborted) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       const s = getActiveAdminSession();
       if (s && searchRef.current === '' && blockRef.current === 'all' && tabRef.current === 'active') {
-        loadData(s, pageRef.current, searchRef.current, blockRef.current, tabRef.current, true);
+        inFlight = true;
+        try {
+          await loadData(s, pageRef.current, searchRef.current, blockRef.current, tabRef.current, true);
+        } finally {
+          inFlight = false;
+        }
       }
-    }, 30000);
+    };
 
-    return () => clearInterval(intervalId);
+    const schedule = () => {
+      if (aborted) return;
+      const jitter = Math.floor(Math.random() * 4000) - 2000;
+      timer = setTimeout(async () => {
+        await runPoll();
+        schedule();
+      }, 30000 + jitter);
+    };
+
+    schedule();
+
+    return () => {
+      aborted = true;
+      if (timer) clearTimeout(timer);
+    };
   }, [loadData]);
 
   const handleConfirmBooking = (r: Reservation) => {
