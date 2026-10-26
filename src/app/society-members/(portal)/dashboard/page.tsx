@@ -27,6 +27,7 @@ import { ReceiptSubmission } from '@/lib/mock/types';
 import { getCustomerReceipts } from '@/lib/dal/receipts';
 import { runLane1, runLane2 } from '@/lib/requestLanes';
 import { warmMemberCache } from '@/lib/dal/cacheWarmer';
+import { useSmartPolling } from '@/lib/hooks/useSmartPolling';
 
 export default function MemberDashboardPage() {
   const { profile, plots, schedules, fetchDashboardData, isLoading, openTermsModal, fetchError } = useMemberStore();
@@ -56,14 +57,15 @@ export default function MemberDashboardPage() {
     }
   }, [fetchDashboardData, loadReceipts, profile?.id]);
 
-  // Real-time 30-second background refresh via Lane 2
-  useEffect(() => {
-    const intervalId = setInterval(() => {
-      fetchDashboardData(true);
-      loadReceipts(true);
-    }, 30000);
-    return () => clearInterval(intervalId);
-  }, [fetchDashboardData, loadReceipts]);
+  // Real-time 30-second background refresh via Smart Polling (jitter + tab-visibility pausing)
+  useSmartPolling({
+    intervalMs: 30000,
+    jitterRangeMs: 4000,
+    onPoll: async () => {
+      await fetchDashboardData(true);
+      await loadReceipts(true);
+    },
+  });
 
   // A declined or cancelled receipt that has not been paid again still shows, with its reason.
   // The member dashboard hides an old declined or cancelled receipt only after a newer verified receipt covers the same bill.

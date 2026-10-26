@@ -31,6 +31,7 @@ import type { TimeRange } from '@/components/admin/dashboard/InventoryOverviewCh
 
 import { runLane1, runLane2, enqueueLane2 } from '@/lib/requestLanes';
 import { warmAdminCache } from '@/lib/dal/cacheWarmer';
+import { useSmartPolling } from '@/lib/hooks/useSmartPolling';
 
 const InventoryOverviewChart = dynamic(
   () => import('@/components/admin/dashboard/InventoryOverviewChart'),
@@ -178,20 +179,20 @@ export default function AdminDashboardPage() {
     }
   }, [loadData, loadChartData]);
 
-  // Real-time sync via Lane 2 30-second interval
-  useEffect(() => {
-    const intervalId = setInterval(() => {
+  // Real-time sync via Smart Polling (30s interval with jitter, tab-visibility pausing)
+  useSmartPolling({
+    intervalMs: 30000,
+    jitterRangeMs: 4000,
+    onPoll: async () => {
       const s = getActiveAdminSession();
       if (s) {
-        loadData(s, true);
+        await loadData(s, true);
         if (s.role === 'super_admin') {
-          loadChartData(s, chartRange, true);
+          await loadChartData(s, chartRange, true);
         }
       }
-    }, 30000);
-
-    return () => clearInterval(intervalId);
-  }, [loadData, loadChartData, chartRange]);
+    },
+  });
 
   const isSuper = session?.role === 'super_admin';
   const canAccess = !session || isSuper || Boolean(session.permissions?.can_view_master_plan);

@@ -18,6 +18,7 @@ import {
 } from '@/lib/dal/receipts';
 import { getActiveSession } from '@/lib/dal/auth';
 import { runLane1, runLane2 } from '@/lib/requestLanes';
+import { useSmartPolling } from '@/lib/hooks/useSmartPolling';
 import { compressAndEncodeReceipt } from '@/lib/utils/imageCompression';
 import { toSafeErrorMessage } from '@/lib/safeError';
 import {
@@ -169,13 +170,14 @@ function SubmittedReceiptsContent() {
     loadReceiptsData(false);
   }, [fetchProfile, fetchPlots, fetchPayments, loadReceiptsData]);
 
-  // Real-time 30-second background refresh via Lane 2
-  useEffect(() => {
-    const intervalId = setInterval(() => {
-      loadReceiptsData(true);
-    }, 30000);
-    return () => clearInterval(intervalId);
-  }, [loadReceiptsData]);
+  // Real-time 30-second background refresh via Smart Polling (jitter + tab-visibility pausing)
+  useSmartPolling({
+    intervalMs: 30000,
+    jitterRangeMs: 4000,
+    onPoll: async () => {
+      await loadReceiptsData(true);
+    },
+  });
 
   // Mark receipts as opened to clear unread badge in sidebar
   useEffect(() => {

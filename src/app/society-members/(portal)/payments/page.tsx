@@ -16,6 +16,7 @@ import {
   DISALLOWED_EXECUTABLE_MESSAGE,
 } from '@/lib/dal/receipts';
 import { runLane1, runLane2 } from '@/lib/requestLanes';
+import { useSmartPolling } from '@/lib/hooks/useSmartPolling';
 import { ReceiptSubmission } from '@/lib/mock/types';
 import { getActiveSession } from '@/lib/dal/auth';
 import { toSafeErrorMessage } from '@/lib/safeError';
@@ -311,35 +312,16 @@ function PaymentsContent() {
     loadReceipts();
   }, [loadReceipts]);
 
-  // Real-time 30-second background refresh via Lane 2
-  useEffect(() => {
-    const intervalId = setInterval(() => {
-      fetchPayments(undefined, true);
-      fetchPlots(true);
-      loadReceipts(true);
-    }, 30000);
-    return () => clearInterval(intervalId);
-  }, [fetchPayments, fetchPlots, loadReceipts]);
-
-  // Visibilitychange listener for instant sync with 30s throttle
-  useEffect(() => {
-    let lastRefreshTime = Date.now();
-    
-    const handleSyncRefresh = () => {
-      if (document.visibilityState === 'visible') {
-        const now = Date.now();
-        if (now - lastRefreshTime > 30000) {
-          lastRefreshTime = now;
-          fetchPayments(undefined, true);
-          loadReceipts(true);
-        }
-      }
-    };
-    document.addEventListener('visibilitychange', handleSyncRefresh);
-    return () => {
-      document.removeEventListener('visibilitychange', handleSyncRefresh);
-    };
-  }, [fetchPayments, loadReceipts]);
+  // Real-time 30-second background refresh via Smart Polling (jitter + tab-visibility pausing)
+  useSmartPolling({
+    intervalMs: 30000,
+    jitterRangeMs: 4000,
+    onPoll: async () => {
+      await fetchPayments(undefined, true);
+      await fetchPlots(true);
+      await loadReceipts(true);
+    },
+  });
 
   useEffect(() => {
     if (schedules.length > 0) {
