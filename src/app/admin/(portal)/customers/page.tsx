@@ -36,7 +36,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { AdminSession, PaymentType, Plot, Customer, InstallmentPlanConfig } from '@/lib/mock/types';
-import { generateFrontendSchedule, FrontendScheduleRow } from '@/lib/utils/installmentSchedule';
+import { generateFrontendSchedule, FrontendScheduleRow, STANDARD_INSTALLMENT_PLAN } from '@/lib/utils/installmentSchedule';
 import { getActiveAdminSession } from '@/lib/dal/adminAuth';
 import {
   searchCustomers,
@@ -237,18 +237,18 @@ function CustomersPageContent() {
   // Path A Installment State
   const [yearsA, setYearsA] = useState<number>(1);
   const [totalPaymentA, setTotalPaymentA] = useState<number>(initPriceNum);
-  const [downPercentA, setDownPercentA] = useState<number>(25);
-  const [biPercentA, setBiPercentA] = useState<number>(28.8);
+  const [downPercentA, setDownPercentA] = useState<number>(STANDARD_INSTALLMENT_PLAN.DOWN_PAYMENT_PERCENT);
+  const [biPercentA, setBiPercentA] = useState<number>(STANDARD_INSTALLMENT_PLAN.BIANNUAL_PERCENT);
 
   // Path B Installment State
   const [yearsB, setYearsB] = useState<number>(1);
   const [totalPaymentB, setTotalPaymentB] = useState<number>(initPriceNum);
-  const [downPercentB, setDownPercentB] = useState<number>(25);
-  const [biPercentB, setBiPercentB] = useState<number>(28.8);
+  const [downPercentB, setDownPercentB] = useState<number>(STANDARD_INSTALLMENT_PLAN.DOWN_PAYMENT_PERCENT);
+  const [biPercentB, setBiPercentB] = useState<number>(STANDARD_INSTALLMENT_PLAN.BIANNUAL_PERCENT);
 
   // Set Payment Plan Installment Percentages (v2)
-  const [setPlanDownPercent, setSetPlanDownPercent] = useState<number>(25);
-  const [setPlanBiPercent, setSetPlanBiPercent] = useState<number>(28.8);
+  const [setPlanDownPercent, setSetPlanDownPercent] = useState<number>(STANDARD_INSTALLMENT_PLAN.DOWN_PAYMENT_PERCENT);
+  const [setPlanBiPercent, setSetPlanBiPercent] = useState<number>(STANDARD_INSTALLMENT_PLAN.BIANNUAL_PERCENT);
 
   const monthlyPercentA = Number((100 - downPercentA - biPercentA - 8).toFixed(2));
   const isInvalidA = downPercentA < 10 || biPercentA < 0 || downPercentA + biPercentA + 8 > 100 || monthlyPercentA <= 0;
@@ -3298,7 +3298,7 @@ function CustomersPageContent() {
                       </span>
                     ) : (
                       <span className="text-[9px] text-slate-400 font-medium flex items-center gap-0.5">
-                        <Lock className="w-2.5 h-2.5" /> Fixed (25% / 28.8% / 8%)
+                        <Lock className="w-2.5 h-2.5" /> Fixed ({STANDARD_INSTALLMENT_PLAN.DOWN_PAYMENT_PERCENT}% / {STANDARD_INSTALLMENT_PLAN.BIANNUAL_PERCENT}% / {STANDARD_INSTALLMENT_PLAN.POSSESSION_PERCENT}%)
                       </span>
                     )}
                   </div>
@@ -3343,7 +3343,7 @@ function CustomersPageContent() {
                         <input
                           type="text"
                           disabled
-                          value="8%"
+                          value={`${STANDARD_INSTALLMENT_PLAN.POSSESSION_PERCENT}%`}
                           className="w-full px-2.5 py-1.5 font-mono text-xs font-bold rounded-lg border border-slate-200 bg-slate-100 text-slate-700 cursor-not-allowed"
                         />
                       </div>
@@ -3351,16 +3351,16 @@ function CustomersPageContent() {
                   ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                       <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-mono text-[11px]">
-                        Down: <strong>25%</strong>
+                        Down: <strong>{STANDARD_INSTALLMENT_PLAN.DOWN_PAYMENT_PERCENT}%</strong>
                       </div>
                       <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-mono text-[11px]">
-                        Bi-Annual: <strong>28.8%</strong>
+                        Bi-Annual: <strong>{STANDARD_INSTALLMENT_PLAN.BIANNUAL_PERCENT}%</strong>
                       </div>
                       <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-mono text-[11px]">
-                        Monthly: <strong>38.2%</strong>
+                        Monthly: <strong>{STANDARD_INSTALLMENT_PLAN.MONTHLY_PERCENT}%</strong>
                       </div>
                       <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-mono text-[11px]">
-                        Possession: <strong>8%</strong>
+                        Possession: <strong>{STANDARD_INSTALLMENT_PLAN.POSSESSION_PERCENT}%</strong>
                       </div>
                     </div>
                   )}
@@ -4308,7 +4308,7 @@ function CustomersPageContent() {
                         </span>
                       ) : (
                         <span className="text-[9px] text-slate-400 font-medium flex items-center gap-0.5">
-                          <Lock className="w-2.5 h-2.5" /> Fixed (25% / 28.8% / 8%)
+                          <Lock className="w-2.5 h-2.5" /> Fixed ({STANDARD_INSTALLMENT_PLAN.DOWN_PAYMENT_PERCENT}% / {STANDARD_INSTALLMENT_PLAN.BIANNUAL_PERCENT}% / {STANDARD_INSTALLMENT_PLAN.POSSESSION_PERCENT}%)
                         </span>
                       )}
                     </div>
@@ -4353,7 +4353,7 @@ function CustomersPageContent() {
                           <input
                             type="text"
                             disabled
-                            value="8%"
+                            value={`${STANDARD_INSTALLMENT_PLAN.POSSESSION_PERCENT}%`}
                             className="w-full px-2.5 py-1.5 font-mono text-xs font-bold rounded-lg border border-slate-200 bg-slate-100 text-slate-700 cursor-not-allowed"
                           />
                         </div>
@@ -4361,16 +4361,16 @@ function CustomersPageContent() {
                     ) : (
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                         <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-mono text-[11px]">
-                          Down: <strong>25%</strong>
+                          Down: <strong>{STANDARD_INSTALLMENT_PLAN.DOWN_PAYMENT_PERCENT}%</strong>
                         </div>
                         <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-mono text-[11px]">
-                          Bi-Annual: <strong>28.8%</strong>
+                          Bi-Annual: <strong>{STANDARD_INSTALLMENT_PLAN.BIANNUAL_PERCENT}%</strong>
                         </div>
                         <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-mono text-[11px]">
-                          Monthly: <strong>38.2%</strong>
+                          Monthly: <strong>{STANDARD_INSTALLMENT_PLAN.MONTHLY_PERCENT}%</strong>
                         </div>
                         <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-mono text-[11px]">
-                          Possession: <strong>8%</strong>
+                          Possession: <strong>{STANDARD_INSTALLMENT_PLAN.POSSESSION_PERCENT}%</strong>
                         </div>
                       </div>
                     )}

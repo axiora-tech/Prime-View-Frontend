@@ -1,4 +1,6 @@
 import { sortLedgerBills } from './ledgerSort';
+import { STANDARD_INSTALLMENT_PLAN } from '../constants/installmentPlan';
+export { STANDARD_INSTALLMENT_PLAN };
 
 export interface FrontendScheduleRow {
   seq: number;
@@ -157,11 +159,11 @@ export function generateFrontendScheduleResult(options: GenerateFrontendSchedule
   // v2 configurable generator
   const downBp = options.downPaymentBp !== undefined
     ? options.downPaymentBp
-    : Math.round((options.downPaymentPercent ?? 25) * 100);
+    : Math.round((options.downPaymentPercent ?? STANDARD_INSTALLMENT_PLAN.DOWN_PAYMENT_PERCENT) * 100);
   const biBp = options.biannualBp !== undefined
     ? options.biannualBp
-    : Math.round((options.biannualPercent ?? 28.8) * 100);
-  const possBp = 800; // 8% fixed
+    : Math.round((options.biannualPercent ?? STANDARD_INSTALLMENT_PLAN.BIANNUAL_PERCENT) * 100);
+  const possBp = STANDARD_INSTALLMENT_PLAN.POSSESSION_BP;
   const monthlyBp = 10000 - downBp - biBp - possBp;
 
   const downpaymentPaisa = Math.floor((pricePaisa * downBp) / 10000);
