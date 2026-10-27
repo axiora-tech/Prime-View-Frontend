@@ -13,6 +13,7 @@ export const MODULE_REGISTRY: readonly ModuleRegistryItem[] = [
   { key: 'can_view_sales_history', label: 'View Sales History', moduleId: 'sales' },
   { key: 'can_edit_content', label: 'Edit Website Plans & Events (CMS)', moduleId: 'content' },
   { key: 'can_verify_receipts', label: 'Receipt Verification Authority', moduleId: 'receipts' },
+  { key: 'can_issue_manual_receipts', label: 'Manual Receipts Authority', moduleId: 'manual_receipts' },
   { key: 'can_view_inventory', label: 'View Inventory Overview', moduleId: 'inventory' },
   { key: 'can_view_master_plan', label: 'View Master Plan', moduleId: 'master_plan' },
 ] as const;

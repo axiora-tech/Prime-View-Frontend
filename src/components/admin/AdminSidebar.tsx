@@ -16,6 +16,7 @@ import {
   FileEdit,
   ScrollText,
   FileCheck,
+  FileText,
   X,
   ArrowRight,
   Inbox,
@@ -103,6 +104,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
 
   // Box 5: Receipt Verification
   const canVerifyReceipts = isSessionLoading || isSuper || Boolean(currentSession?.permissions?.can_verify_receipts);
+
+  // Box 5b: Manual Receipts
+  const canManualReceipts = isSessionLoading || isSuper || Boolean(currentSession?.permissions?.can_issue_manual_receipts || currentSession?.permissions?.can_verify_receipts);
 
   // Box 6: View Inventory Overview
   const canViewInventory = isSessionLoading || isSuper || Boolean(currentSession?.permissions?.can_view_inventory);
@@ -202,6 +206,15 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
       activeColor: 'bg-purple-50 text-purple-950 border-purple-600',
       active: pathname === '/admin/receipts',
       visible: canVerifyReceipts,
+    },
+    {
+      label: 'Manual Receipts',
+      href: '/admin/manual-receipts',
+      icon: FileText,
+      iconColor: 'text-teal-600',
+      activeColor: 'bg-teal-50 text-teal-950 border-teal-600',
+      active: pathname.startsWith('/admin/manual-receipts'),
+      visible: canManualReceipts,
     },
     {
       label: 'Content CMS',

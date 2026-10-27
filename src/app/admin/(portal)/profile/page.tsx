@@ -389,6 +389,7 @@ export default function AdminProfilePage() {
     { key: 'can_create_customer', label: 'Member Registration' },
     { key: 'can_view_customers', label: 'Member Directory Access' },
     { key: 'can_verify_receipts', label: 'Payment Slip Verification' },
+    { key: 'can_issue_manual_receipts', label: 'Manual Receipts Authority' },
     { key: 'can_edit_content', label: 'Public Content CMS' },
     { key: 'can_view_sales_history', label: 'Sales Ledger Inspection' },
     { key: 'can_view_inventory', label: 'Inventory Overview Access' },

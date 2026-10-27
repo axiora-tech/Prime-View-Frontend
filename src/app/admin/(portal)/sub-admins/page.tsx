@@ -132,6 +132,11 @@ const STANDALONE_PERMISSIONS = [
     description: 'Inspect, verify, approve, or reject customer bank deposit slips.',
   },
   {
+    key: 'can_issue_manual_receipts',
+    label: 'Manual Receipts Authority',
+    description: 'Issue standalone manual payment receipts and manage manual receipt ledger.',
+  },
+  {
     key: 'can_view_inventory',
     label: 'View Inventory Overview',
     description: 'Access the inventory dashboard and sector availability reports.',
@@ -173,6 +178,11 @@ const STAFF_MODULES = [
     id: 'receipts',
     label: 'Receipt Verification',
     keys: ['can_verify_receipts'],
+  },
+  {
+    id: 'manual_receipts',
+    label: 'Manual Receipts Authority',
+    keys: ['can_issue_manual_receipts'],
   },
   {
     id: 'inventory',

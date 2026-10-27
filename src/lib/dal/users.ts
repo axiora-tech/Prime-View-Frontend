@@ -16,6 +16,7 @@ export interface CreateSubAdminInput {
     can_view_sales_history?: boolean;
     can_edit_content?: boolean;
     can_verify_receipts?: boolean;
+    can_issue_manual_receipts?: boolean;
     can_view_inventory?: boolean;
     can_view_master_plan?: boolean;
   };
@@ -36,6 +37,7 @@ export interface UpdateSubAdminInput {
     can_view_sales_history?: boolean;
     can_edit_content?: boolean;
     can_verify_receipts?: boolean;
+    can_issue_manual_receipts?: boolean;
     can_view_inventory?: boolean;
     can_view_master_plan?: boolean;
   };
