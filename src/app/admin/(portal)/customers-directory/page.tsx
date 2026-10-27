@@ -2,23 +2,23 @@
 
 import React, { useEffect, useState, useCallback, Suspense, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { 
-  Users, 
-  Search, 
-  ShieldAlert, 
-  ShieldCheck, 
-  AlertTriangle, 
-  CheckCircle2, 
-  X, 
-  Phone, 
-  Mail, 
-  MapPin, 
-  KeyRound, 
-  RotateCcw, 
-  Ban, 
-  Building2, 
-  Eye, 
-  Calendar, 
+import {
+  Users,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  AlertTriangle,
+  CheckCircle2,
+  X,
+  Phone,
+  Mail,
+  MapPin,
+  KeyRound,
+  RotateCcw,
+  Ban,
+  Building2,
+  Eye,
+  Calendar,
   CreditCard,
   Layers,
   Lock,
@@ -35,13 +35,13 @@ import {
 } from 'lucide-react';
 import { getActiveAdminSession } from '@/lib/dal/adminAuth';
 import { AdminTableSkeleton } from '@/components/ui/skeleton';
-import { 
-  getCustomersDirectory, 
+import {
+  getCustomersDirectory,
   getAdminCustomerById,
-  assignCustomerStrike, 
-  toggleCustomerSuspension, 
-  resetCustomerPassword, 
-  issuePortalCredentials, 
+  assignCustomerStrike,
+  toggleCustomerSuspension,
+  resetCustomerPassword,
+  issuePortalCredentials,
   deleteCustomer,
   CustomerDirectoryEntry,
   CustomerDirectoryPlot
@@ -354,21 +354,16 @@ function CustomersDirectoryContent() {
   }, []);
 
   useEffect(() => {
-    const trimmed = searchInput.trim();
-    if (trimmed.length === 1) {
-      // Suppress single character search to avoid firing per keystroke
-      return;
-    }
     const t = setTimeout(() => {
-      if (search !== trimmed) {
-        setSearch(trimmed);
+      if (search !== searchInput) {
+        setSearch(searchInput);
         setPage(1);
         const s = session || getActiveAdminSession();
         if (s) {
-          loadData(s, 1, trimmed, statusFilterRef.current, false);
+          loadData(s, 1, searchInput, statusFilterRef.current, false);
         }
       }
-    }, 300);
+    }, 250);
     return () => clearTimeout(t);
   }, [searchInput, search, session, loadData]);
 
@@ -383,44 +378,18 @@ function CustomersDirectoryContent() {
     loadData(cur, page, search, statusFilter, false);
 
     const isFiltered = search !== '' || statusFilter !== 'all';
-    
-    // Auto-refresh customer directory every 30 seconds (only if not filtered) using Lane 2 with jitter & visibility awareness
-    if (!isFiltered) {
-      let timer: any = null;
-      let inFlight = false;
-      let aborted = false;
 
-      const runPoll = async () => {
-        if (inFlight || aborted) return;
-        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    // Auto-refresh customer directory every 30 seconds (only if not filtered) using Lane 2
+    if (!isFiltered) {
+      const intervalId = setInterval(() => {
         const latestSession = getActiveAdminSession();
         if (latestSession && reqIdRef.current) {
-          inFlight = true;
-          try {
-            await loadData(latestSession, page, search, statusFilter, true);
-          } finally {
-            inFlight = false;
-          }
+          loadData(latestSession, page, search, statusFilter, true);
         }
-      };
-
-      const schedule = () => {
-        if (aborted) return;
-        const jitter = Math.floor(Math.random() * 4000) - 2000;
-        timer = setTimeout(async () => {
-          await runPoll();
-          schedule();
-        }, 30000 + jitter);
-      };
-
-      schedule();
-
-      return () => {
-        aborted = true;
-        if (timer) clearTimeout(timer);
-      };
+      }, 30000);
+      return () => clearInterval(intervalId);
     }
-  }, [router, loadData, page, search, statusFilter]);
+  }, [router, loadData, page]);
 
   // Flash feedback auto-clear (8s)
   useEffect(() => {
@@ -691,11 +660,10 @@ function CustomersDirectoryContent() {
             id="filter-all"
             type="button"
             onClick={() => handleStatusFilterChange('all')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${
-              statusFilter === 'all'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'all'
                 ? 'bg-slate-900 text-white border-slate-900'
                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-            }`}
+              }`}
           >
             All Members
           </button>
@@ -703,11 +671,10 @@ function CustomersDirectoryContent() {
             id="filter-needs-reg"
             type="button"
             onClick={() => handleStatusFilterChange('needs_registration')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${
-              statusFilter === 'needs_registration'
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'needs_registration'
                 ? 'bg-amber-600 text-white border-amber-600'
                 : 'bg-white text-amber-800 border-amber-200 hover:bg-amber-50'
-            }`}
+              }`}
           >
             Needs Registration
           </button>
@@ -715,11 +682,10 @@ function CustomersDirectoryContent() {
             id="filter-active"
             type="button"
             onClick={() => handleStatusFilterChange('active')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${
-              statusFilter === 'active'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'active'
                 ? 'bg-emerald-700 text-white border-emerald-700'
                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-            }`}
+              }`}
           >
             Active
           </button>
@@ -727,11 +693,10 @@ function CustomersDirectoryContent() {
             id="filter-suspended"
             type="button"
             onClick={() => handleStatusFilterChange('suspended')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${
-              statusFilter === 'suspended'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'suspended'
                 ? 'bg-rose-700 text-white border-rose-700'
                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-            }`}
+              }`}
           >
             Suspended
           </button>
@@ -739,11 +704,10 @@ function CustomersDirectoryContent() {
             id="filter-strikes"
             type="button"
             onClick={() => handleStatusFilterChange('strikes')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${
-              statusFilter === 'strikes'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'strikes'
                 ? 'bg-amber-600 text-white border-amber-600'
                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-            }`}
+              }`}
           >
             Has Strikes
           </button>
@@ -864,11 +828,10 @@ function CustomersDirectoryContent() {
                         return (
                           <div
                             key={p.bookingId || p.plotId}
-                            className={`flex items-center justify-between gap-2 p-2 rounded-lg border transition-all ${
-                              isHeld
+                            className={`flex items-center justify-between gap-2 p-2 rounded-lg border transition-all ${isHeld
                                 ? 'bg-amber-50/80 border-amber-200'
                                 : 'bg-indigo-50/50 border-indigo-100 hover:border-indigo-200'
-                            }`}
+                              }`}
                           >
                             <div className="flex items-center gap-1.5 min-w-0">
                               <Building2 className={`w-3.5 h-3.5 ${isHeld ? 'text-amber-600' : 'text-indigo-600'} shrink-0`} />
@@ -964,11 +927,10 @@ function CustomersDirectoryContent() {
                     </span>
                   ) : (
                     <span
-                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                        isSuspended
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${isSuspended
                           ? 'bg-rose-100 text-rose-800 border-rose-300'
                           : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                      }`}
+                        }`}
                     >
                       {isSuspended ? (
                         <Ban className="w-3 h-3 text-rose-600" />
@@ -1035,11 +997,10 @@ function CustomersDirectoryContent() {
                       setSuspensionReason('');
                     }}
                     title={isSuspended ? 'Reactivate Customer Portal' : 'Suspend Customer Portal'}
-                    className={`p-2 rounded-lg transition-colors min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer ${
-                      isSuspended
+                    className={`p-2 rounded-lg transition-colors min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer ${isSuspended
                         ? 'text-emerald-700 hover:bg-emerald-50'
                         : 'text-slate-600 hover:text-rose-700 hover:bg-rose-50'
-                    }`}
+                      }`}
                   >
                     {isSuspended ? <RotateCcw className="w-4 h-4" /> : <Ban className="w-4 h-4" />}
                   </button>
@@ -1105,332 +1066,329 @@ function CustomersDirectoryContent() {
                 </tr>
               ))
             ) : customers.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-slate-400">
-                    No customers found matching the search or filter criteria.
-                  </td>
-                </tr>
-              ) : (
-                pageRows.map((c) => {
-                  const hasStrikes = c.strikeCount > 0;
-                  const isSuspended = c.accountStatus === 'suspended';
+              <tr>
+                <td colSpan={5} className="py-12 text-center text-slate-400">
+                  No customers found matching the search or filter criteria.
+                </td>
+              </tr>
+            ) : (
+              pageRows.map((c) => {
+                const hasStrikes = c.strikeCount > 0;
+                const isSuspended = c.accountStatus === 'suspended';
 
-                  return (
-                    <tr key={c.id} className="hover:bg-slate-50/80 transition-colors">
-                      {/* Member Info */}
-                      <td className="py-3.5 px-4 min-w-[220px]">
-                        <div className="flex items-center gap-3">
-                          {(() => {
-                            const memberAvatar = c.applicantPhotoUrl || null;
-                            if (memberAvatar) {
-                              return (
-                                <div className="w-10 h-10 rounded-xl overflow-hidden border border-slate-200/90 shadow-xs shrink-0 ring-1 ring-slate-900/5 bg-white">
-                                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                                  <img
-                                    src={memberAvatar}
-                                    alt={c.fullName}
-                                    className="w-full h-full object-cover"
-                                  />
-                                </div>
-                              );
-                            }
+                return (
+                  <tr key={c.id} className="hover:bg-slate-50/80 transition-colors">
+                    {/* Member Info */}
+                    <td className="py-3.5 px-4 min-w-[220px]">
+                      <div className="flex items-center gap-3">
+                        {(() => {
+                          const memberAvatar = c.applicantPhotoUrl || null;
+                          if (memberAvatar) {
                             return (
-                              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-800 to-slate-900 text-[#D4AF37] font-bold flex items-center justify-center text-xs shrink-0 shadow-xs border border-emerald-700/50">
-                                {c.fullName.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()}
+                              <div className="w-10 h-10 rounded-xl overflow-hidden border border-slate-200/90 shadow-xs shrink-0 ring-1 ring-slate-900/5 bg-white">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={memberAvatar}
+                                  alt={c.fullName}
+                                  className="w-full h-full object-cover"
+                                />
                               </div>
                             );
-                          })()}
-                          <div className="min-w-0 flex-1">
-                            <div className="font-bold text-slate-900 text-[13px] flex items-center gap-1.5 whitespace-nowrap">
-                              <span>{c.fullName}</span>
-                              {c.registrationStatus === 'minimal' && (
-                                <span className="px-1.5 py-0.5 rounded-sm bg-amber-100 text-amber-900 text-[10px] font-bold border border-amber-300 shrink-0">
-                                  NEEDS REG
-                                </span>
-                              )}
-                              {isSuspended && (
-                                <span className="px-1.5 py-0.5 rounded-sm bg-rose-100 text-rose-800 text-[10px] font-bold shrink-0">
-                                  SUSPENDED
-                                </span>
-                              )}
+                          }
+                          return (
+                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-800 to-slate-900 text-[#D4AF37] font-bold flex items-center justify-center text-xs shrink-0 shadow-xs border border-emerald-700/50">
+                              {c.fullName.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()}
                             </div>
-                            {c.registrationStatus === 'minimal' ? (
-                              <div className="text-[11px] font-mono text-amber-700 font-bold whitespace-nowrap mt-0.5">
-                                PENDING REGISTRATION
-                              </div>
-                            ) : (
-                              <div className="text-[11px] font-mono text-emerald-800 font-semibold whitespace-nowrap mt-0.5">
-                                {c.membershipNo}
-                              </div>
+                          );
+                        })()}
+                        <div className="min-w-0 flex-1">
+                          <div className="font-bold text-slate-900 text-[13px] flex items-center gap-1.5 whitespace-nowrap">
+                            <span>{c.fullName}</span>
+                            {c.registrationStatus === 'minimal' && (
+                              <span className="px-1.5 py-0.5 rounded-sm bg-amber-100 text-amber-900 text-[10px] font-bold border border-amber-300 shrink-0">
+                                NEEDS REG
+                              </span>
                             )}
-                            {c.city && (
-                              <div className="text-[10px] text-slate-500 font-medium whitespace-nowrap mt-0.5">
-                                City: {c.city}
-                              </div>
-                            )}
-                            {c.fatherOrHusbandName && (
-                              <div className="text-[10px] text-slate-400 whitespace-nowrap mt-0.5">
-                                S/O, D/O: {c.fatherOrHusbandName}
-                              </div>
+                            {isSuspended && (
+                              <span className="px-1.5 py-0.5 rounded-sm bg-rose-100 text-rose-800 text-[10px] font-bold shrink-0">
+                                SUSPENDED
+                              </span>
                             )}
                           </div>
+                          {c.registrationStatus === 'minimal' ? (
+                            <div className="text-[11px] font-mono text-amber-700 font-bold whitespace-nowrap mt-0.5">
+                              PENDING REGISTRATION
+                            </div>
+                          ) : (
+                            <div className="text-[11px] font-mono text-emerald-800 font-semibold whitespace-nowrap mt-0.5">
+                              {c.membershipNo}
+                            </div>
+                          )}
+                          {c.city && (
+                            <div className="text-[10px] text-slate-500 font-medium whitespace-nowrap mt-0.5">
+                              City: {c.city}
+                            </div>
+                          )}
+                          {c.fatherOrHusbandName && (
+                            <div className="text-[10px] text-slate-400 whitespace-nowrap mt-0.5">
+                              S/O, D/O: {c.fatherOrHusbandName}
+                            </div>
+                          )}
                         </div>
-                      </td>
+                      </div>
+                    </td>
 
-                      {/* Contact Details */}
-                      <td className="py-3.5 px-4 space-y-0.5">
-                        <div className="flex items-center gap-1.5 text-slate-700 font-mono text-[11px]">
-                          <Phone className="w-3 h-3 text-slate-400 shrink-0" />
-                          <span>{c.phone || 'Pending'}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 text-slate-500 text-[11px]">
-                          <Mail className="w-3 h-3 text-slate-400 shrink-0" />
-                          <span className="truncate max-w-[140px]">{c.email || 'Pending'}</span>
-                        </div>
-                        <div className="text-[10px] font-mono text-slate-400">
-                          CNIC: {c.cnic}
-                        </div>
-                      </td>
+                    {/* Contact Details */}
+                    <td className="py-3.5 px-4 space-y-0.5">
+                      <div className="flex items-center gap-1.5 text-slate-700 font-mono text-[11px]">
+                        <Phone className="w-3 h-3 text-slate-400 shrink-0" />
+                        <span>{c.phone || 'Pending'}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-slate-500 text-[11px]">
+                        <Mail className="w-3 h-3 text-slate-400 shrink-0" />
+                        <span className="truncate max-w-[140px]">{c.email || 'Pending'}</span>
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-400">
+                        CNIC: {c.cnic}
+                      </div>
+                    </td>
 
-                      {/* Allotted Properties */}
-                      <td className="py-3.5 px-4">
-                        {c.plots.length === 0 ? (
-                          <span className="text-[11px] text-slate-400 italic">No plots attached</span>
-                        ) : (
-                          <div className="flex flex-col gap-1.5 min-w-[280px] max-w-sm">
-                            {c.plots.map((p) => {
-                              const isHeld = p.hasPaymentPlan === false || (p.billsCount !== undefined && p.billsCount === 0);
-                              return (
-                                <div
-                                  key={p.bookingId || p.plotId}
-                                  className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border transition-all ${
-                                    isHeld
-                                      ? 'bg-amber-50/80 border-amber-200 hover:border-amber-300'
-                                      : 'bg-indigo-50/50 border-indigo-100 hover:border-indigo-200'
+                    {/* Allotted Properties */}
+                    <td className="py-3.5 px-4">
+                      {c.plots.length === 0 ? (
+                        <span className="text-[11px] text-slate-400 italic">No plots attached</span>
+                      ) : (
+                        <div className="flex flex-col gap-1.5 min-w-[280px] max-w-sm">
+                          {c.plots.map((p) => {
+                            const isHeld = p.hasPaymentPlan === false || (p.billsCount !== undefined && p.billsCount === 0);
+                            return (
+                              <div
+                                key={p.bookingId || p.plotId}
+                                className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border transition-all ${isHeld
+                                    ? 'bg-amber-50/80 border-amber-200 hover:border-amber-300'
+                                    : 'bg-indigo-50/50 border-indigo-100 hover:border-indigo-200'
                                   }`}
-                                >
-                                  <div className="flex items-center gap-1.5 min-w-0">
-                                    <Building2 className={`w-3.5 h-3.5 ${isHeld ? 'text-amber-600' : 'text-indigo-600'} shrink-0`} />
-                                    <span className="font-semibold text-[11px] text-slate-800 truncate">
-                                      {p.blockName}: {p.plotNumber}
+                              >
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <Building2 className={`w-3.5 h-3.5 ${isHeld ? 'text-amber-600' : 'text-indigo-600'} shrink-0`} />
+                                  <span className="font-semibold text-[11px] text-slate-800 truncate">
+                                    {p.blockName}: {p.plotNumber}
+                                  </span>
+                                  <span className={`text-[10px] shrink-0 ${isHeld ? 'text-amber-700' : 'text-indigo-600/80'}`}>
+                                    ({p.size})
+                                  </span>
+                                  {isHeld ? (
+                                    <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-200 text-amber-950 uppercase shrink-0">
+                                      Held
                                     </span>
-                                    <span className={`text-[10px] shrink-0 ${isHeld ? 'text-amber-700' : 'text-indigo-600/80'}`}>
-                                      ({p.size})
+                                  ) : (
+                                    <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-100 text-indigo-900 uppercase shrink-0">
+                                      Active
                                     </span>
-                                    {isHeld ? (
-                                      <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-200 text-amber-950 uppercase shrink-0">
-                                        Held
-                                      </span>
-                                    ) : (
-                                      <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-100 text-indigo-900 uppercase shrink-0">
-                                        Active
-                                      </span>
-                                    )}
-                                  </div>
+                                  )}
+                                </div>
 
-                                  {/* Dedicated payment button per plot */}
-                                  <div className="shrink-0 flex items-center gap-1.5">
-                                    {isHeld ? (
-                                      c.registrationStatus === 'minimal' ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => openCompleteRegistration(c, p.plotId || (p as any).id)}
-                                          title="Complete registration to configure payment plan"
-                                          className="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-600 hover:bg-amber-700 text-white rounded font-bold text-[10px] shadow-xs cursor-pointer transition-colors whitespace-nowrap"
-                                        >
-                                          <CreditCard className="w-2.5 h-2.5" />
-                                          <span>Set payment plan</span>
-                                        </button>
-                                      ) : (isSuperAdmin || ((hasCustomerAccess || Boolean(session?.permissions?.can_book)) && Array.isArray(session?.assignedBlocks) && session.assignedBlocks.includes(p.blockId))) ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => openSetPaymentPlan(c, p.plotId || (p as any).id)}
-                                          title="Set Payment Plan"
-                                          className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded font-bold text-[10px] shadow-xs cursor-pointer transition-colors whitespace-nowrap"
-                                        >
-                                          <CreditCard className="w-2.5 h-2.5" />
-                                          <span>Set payment plan</span>
-                                        </button>
-                                      ) : (
-                                        <span
-                                          title="Only Super Admin or authorized Sub-Admin can assign payment plans"
-                                          className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded font-medium text-[9px] border border-slate-200"
-                                        >
-                                          <Clock className="w-2.5 h-2.5 text-slate-400" />
-                                          <span>Plan Pending</span>
-                                        </span>
-                                      )
-                                    ) : (
+                                {/* Dedicated payment button per plot */}
+                                <div className="shrink-0 flex items-center gap-1.5">
+                                  {isHeld ? (
+                                    c.registrationStatus === 'minimal' ? (
                                       <button
                                         type="button"
-                                        onClick={() => openDossierWithPlot(c, p.plotId || (p as any).id)}
-                                        title="View payment plan and schedule details"
-                                        className="inline-flex items-center gap-1 px-2 py-0.5 bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 hover:border-indigo-300 rounded font-bold text-[10px] shadow-xs cursor-pointer transition-colors whitespace-nowrap"
+                                        onClick={() => openCompleteRegistration(c, p.plotId || (p as any).id)}
+                                        title="Complete registration to configure payment plan"
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-600 hover:bg-amber-700 text-white rounded font-bold text-[10px] shadow-xs cursor-pointer transition-colors whitespace-nowrap"
                                       >
-                                        <FileText className="w-2.5 h-2.5 text-indigo-600" />
-                                        <span>View payment plan</span>
+                                        <CreditCard className="w-2.5 h-2.5" />
+                                        <span>Set payment plan</span>
                                       </button>
-                                    )}
-                                  </div>
+                                    ) : (isSuperAdmin || ((hasCustomerAccess || Boolean(session?.permissions?.can_book)) && Array.isArray(session?.assignedBlocks) && session.assignedBlocks.includes(p.blockId))) ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => openSetPaymentPlan(c, p.plotId || (p as any).id)}
+                                        title="Set Payment Plan"
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded font-bold text-[10px] shadow-xs cursor-pointer transition-colors whitespace-nowrap"
+                                      >
+                                        <CreditCard className="w-2.5 h-2.5" />
+                                        <span>Set payment plan</span>
+                                      </button>
+                                    ) : (
+                                      <span
+                                        title="Only Super Admin or authorized Sub-Admin can assign payment plans"
+                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded font-medium text-[9px] border border-slate-200"
+                                      >
+                                        <Clock className="w-2.5 h-2.5 text-slate-400" />
+                                        <span>Plan Pending</span>
+                                      </span>
+                                    )
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => openDossierWithPlot(c, p.plotId || (p as any).id)}
+                                      title="View payment plan and schedule details"
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 hover:border-indigo-300 rounded font-bold text-[10px] shadow-xs cursor-pointer transition-colors whitespace-nowrap"
+                                    >
+                                      <FileText className="w-2.5 h-2.5 text-indigo-600" />
+                                      <span>View payment plan</span>
+                                    </button>
+                                  )}
                                 </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Compliance Status & Strikes */}
-                      <td className="py-3.5 px-4">
-                        <div className="flex flex-col items-start gap-1">
-                          {c.registrationStatus === 'minimal' ? (
-                            hasCustomerAccess ? (
-                              <button
-                                type="button"
-                                onClick={() => openCompleteRegistration(c, c.plots?.[0]?.plotId || (c.plots?.[0] as any)?.id)}
-                                title="Needs registration — Click to Complete Registration"
-                                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 transition-colors cursor-pointer"
-                              >
-                                <AlertTriangle className="w-3 h-3 text-amber-700" />
-                                <span>Needs registration</span>
-                              </button>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-950 border border-amber-300">
-                                <AlertTriangle className="w-3 h-3 text-amber-700" />
-                                <span>Needs registration</span>
-                              </span>
-                            )
-                          ) : !c.credentialsPending ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                              <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                              <span>Portal issued</span>
-                            </span>
-                          ) : (
-                            <span
-                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                                isSuspended
-                                  ? 'bg-rose-100 text-rose-800 border-rose-300'
-                                  : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                              }`}
-                            >
-                              {isSuspended ? (
-                                <Ban className="w-3 h-3 text-rose-600" />
-                              ) : (
-                                <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                              )}
-                              <span className="capitalize">{c.accountStatus}</span>
-                            </span>
-                          )}
-
-                          {c.credentialsPending && c.registrationStatus !== 'minimal' && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">
-                              <KeyRound className="w-3 h-3 text-amber-700" />
-                              <span>Credentials Pending</span>
-                            </span>
-                          )}
-
-                          {hasStrikes ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-300 text-[10px] font-bold max-w-[200px]" title={c.strikeHistory?.[0]?.reason}>
-                              <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
-                              <span className="truncate">{c.strikeHistory?.[0]?.reason || `${c.strikeCount} Strike${c.strikeCount > 1 ? 's' : ''}`}</span>
-                            </span>
-                          ) : (
-                            <span className="text-[10px] text-slate-400">Clean Record</span>
-                          )}
+                              </div>
+                            );
+                          })}
                         </div>
-                      </td>
+                      )}
+                    </td>
 
-                      {/* Action Buttons */}
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="inline-flex items-center gap-1">
-                          {c.registrationStatus === 'minimal' && hasCustomerAccess && (
+                    {/* Compliance Status & Strikes */}
+                    <td className="py-3.5 px-4">
+                      <div className="flex flex-col items-start gap-1">
+                        {c.registrationStatus === 'minimal' ? (
+                          hasCustomerAccess ? (
                             <button
+                              type="button"
                               onClick={() => openCompleteRegistration(c, c.plots?.[0]?.plotId || (c.plots?.[0] as any)?.id)}
-                              title="Complete Member Registration"
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-xs shadow-xs transition-colors cursor-pointer mr-1"
+                              title="Needs registration — Click to Complete Registration"
+                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 transition-colors cursor-pointer"
                             >
-                              <UserCheck className="w-3.5 h-3.5" />
-                              <span>Complete Registration</span>
+                              <AlertTriangle className="w-3 h-3 text-amber-700" />
+                              <span>Needs registration</span>
                             </button>
-                          )}
-
-
-                          <button
-                            onClick={() => setDossierCustomer(c)}
-                            title="View Full Customer Dossier"
-                            className="p-1.5 text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors"
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-950 border border-amber-300">
+                              <AlertTriangle className="w-3 h-3 text-amber-700" />
+                              <span>Needs registration</span>
+                            </span>
+                          )
+                        ) : !c.credentialsPending ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                            <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                            <span>Portal issued</span>
+                          </span>
+                        ) : (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${isSuspended
+                                ? 'bg-rose-100 text-rose-800 border-rose-300'
+                                : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              }`}
                           >
-                            <Eye className="w-4 h-4" />
-                          </button>
+                            {isSuspended ? (
+                              <Ban className="w-3 h-3 text-rose-600" />
+                            ) : (
+                              <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                            )}
+                            <span className="capitalize">{c.accountStatus}</span>
+                          </span>
+                        )}
 
+                        {c.credentialsPending && c.registrationStatus !== 'minimal' && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">
+                            <KeyRound className="w-3 h-3 text-amber-700" />
+                            <span>Credentials Pending</span>
+                          </span>
+                        )}
+
+                        {hasStrikes ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-300 text-[10px] font-bold max-w-[200px]" title={c.strikeHistory?.[0]?.reason}>
+                            <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                            <span className="truncate">{c.strikeHistory?.[0]?.reason || `${c.strikeCount} Strike${c.strikeCount > 1 ? 's' : ''}`}</span>
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-slate-400">Clean Record</span>
+                        )}
+                      </div>
+                    </td>
+
+                    {/* Action Buttons */}
+                    <td className="py-3.5 px-4 text-right">
+                      <div className="inline-flex items-center gap-1">
+                        {c.registrationStatus === 'minimal' && hasCustomerAccess && (
                           <button
-                            onClick={() => {
-                              setStrikeCustomer(c);
-                              setStrikeReason('');
-                            }}
-                            title="Assign Compliance Strike"
-                            className="p-1.5 text-slate-600 hover:text-amber-700 hover:bg-amber-50 rounded-lg transition-colors"
+                            onClick={() => openCompleteRegistration(c, c.plots?.[0]?.plotId || (c.plots?.[0] as any)?.id)}
+                            title="Complete Member Registration"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-xs shadow-xs transition-colors cursor-pointer mr-1"
                           >
-                            <ShieldAlert className="w-4 h-4" />
+                            <UserCheck className="w-3.5 h-3.5" />
+                            <span>Complete Registration</span>
                           </button>
+                        )}
 
-                          <button
-                            onClick={() => {
-                              setSuspensionCustomer(c);
-                              setSuspensionReason('');
-                            }}
-                            title={isSuspended ? 'Reactivate Customer Portal' : 'Suspend Customer Portal'}
-                            className={`p-1.5 rounded-lg transition-colors ${
-                              isSuspended
-                                ? 'text-emerald-700 hover:bg-emerald-50'
-                                : 'text-slate-600 hover:text-rose-700 hover:bg-rose-50'
+
+                        <button
+                          onClick={() => setDossierCustomer(c)}
+                          title="View Full Customer Dossier"
+                          className="p-1.5 text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          onClick={() => {
+                            setStrikeCustomer(c);
+                            setStrikeReason('');
+                          }}
+                          title="Assign Compliance Strike"
+                          className="p-1.5 text-slate-600 hover:text-amber-700 hover:bg-amber-50 rounded-lg transition-colors"
+                        >
+                          <ShieldAlert className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          onClick={() => {
+                            setSuspensionCustomer(c);
+                            setSuspensionReason('');
+                          }}
+                          title={isSuspended ? 'Reactivate Customer Portal' : 'Suspend Customer Portal'}
+                          className={`p-1.5 rounded-lg transition-colors ${isSuspended
+                              ? 'text-emerald-700 hover:bg-emerald-50'
+                              : 'text-slate-600 hover:text-rose-700 hover:bg-rose-50'
                             }`}
-                          >
-                            {isSuspended ? <RotateCcw className="w-4 h-4" /> : <Ban className="w-4 h-4" />}
-                          </button>
+                        >
+                          {isSuspended ? <RotateCcw className="w-4 h-4" /> : <Ban className="w-4 h-4" />}
+                        </button>
 
-                          {c.registrationStatus !== 'minimal' && Boolean(c.membershipNo && c.membershipNo !== 'PENDING') && c.credentialsPending && canIssueCredentials && (
-                            <button
-                              onClick={() => handleIssueCredentials(c)}
-                              title="Issue Customer Portal Credentials"
-                              className="p-1.5 text-amber-700 hover:text-amber-900 hover:bg-amber-100 rounded-lg transition-colors font-bold"
-                            >
-                              <KeyRound className="w-4 h-4 text-amber-700" />
-                            </button>
-                          )}
-
+                        {c.registrationStatus !== 'minimal' && Boolean(c.membershipNo && c.membershipNo !== 'PENDING') && c.credentialsPending && canIssueCredentials && (
                           <button
-                            onClick={() => handleResetPassword(c)}
-                            title="Reset Portal Password"
-                            className="p-1.5 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                            onClick={() => handleIssueCredentials(c)}
+                            title="Issue Customer Portal Credentials"
+                            className="p-1.5 text-amber-700 hover:text-amber-900 hover:bg-amber-100 rounded-lg transition-colors font-bold"
                           >
-                            <KeyRound className="w-4 h-4" />
+                            <KeyRound className="w-4 h-4 text-amber-700" />
                           </button>
+                        )}
 
-                          {session?.role === 'super_admin' && (
-                            <button
-                              onClick={() => {
-                                setDeleteCustomerTarget(c);
-                                setDeleteConfirmInput('');
-                              }}
-                              title="Delete Member"
-                              className="p-1.5 text-slate-400 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
+                        <button
+                          onClick={() => handleResetPassword(c)}
+                          title="Reset Portal Password"
+                          className="p-1.5 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                        >
+                          <KeyRound className="w-4 h-4" />
+                        </button>
+
+                        {session?.role === 'super_admin' && (
+                          <button
+                            onClick={() => {
+                              setDeleteCustomerTarget(c);
+                              setDeleteConfirmInput('');
+                            }}
+                            title="Delete Member"
+                            className="p-1.5 text-slate-400 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
         </AdminTableShell>
       </div>
 
       {/* ── MODAL: CUSTOMER DOSSIER ── */}
       {dossierCustomer && (
-        <div 
+        <div
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-hidden"
           onClick={(e) => {
             if (e.target === e.currentTarget) setDossierCustomer(null);
@@ -1538,9 +1496,8 @@ function CustomersDirectoryContent() {
                     return (
                       <div
                         key={p.bookingId}
-                        className={`p-3.5 sm:p-4 rounded-xl border space-y-3 transition-all ${
-                          isHeld ? 'bg-amber-50/70 border-amber-300 shadow-xs' : 'bg-white border-slate-200 shadow-xs'
-                        }`}
+                        className={`p-3.5 sm:p-4 rounded-xl border space-y-3 transition-all ${isHeld ? 'bg-amber-50/70 border-amber-300 shadow-xs' : 'bg-white border-slate-200 shadow-xs'
+                          }`}
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="space-y-1">
@@ -1718,13 +1675,12 @@ function CustomersDirectoryContent() {
                                             </td>
                                             <td className="py-1.5 px-2.5 text-center">
                                               <span
-                                                className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
-                                                  isPaid
+                                                className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${isPaid
                                                     ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                                                     : isOverdue
-                                                    ? 'bg-rose-100 text-rose-800 border border-rose-300'
-                                                    : 'bg-amber-100 text-amber-900 border border-amber-300'
-                                                }`}
+                                                      ? 'bg-rose-100 text-rose-800 border border-rose-300'
+                                                      : 'bg-amber-100 text-amber-900 border border-amber-300'
+                                                  }`}
                                               >
                                                 {pay.status || 'pending'}
                                               </span>
@@ -1940,9 +1896,8 @@ function CustomersDirectoryContent() {
       {suspensionCustomer && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden max-h-[100dvh] overflow-y-auto">
-            <div className={`p-5 border-b border-slate-100 flex items-center justify-between ${
-              suspensionCustomer.accountStatus === 'suspended' ? 'bg-emerald-50/50 text-emerald-900' : 'bg-rose-50/50 text-rose-900'
-            }`}>
+            <div className={`p-5 border-b border-slate-100 flex items-center justify-between ${suspensionCustomer.accountStatus === 'suspended' ? 'bg-emerald-50/50 text-emerald-900' : 'bg-rose-50/50 text-rose-900'
+              }`}>
               <div className="flex items-center gap-2.5 font-bold">
                 {suspensionCustomer.accountStatus === 'suspended' ? (
                   <RotateCcw className="w-5 h-5 text-emerald-600" />
@@ -2005,11 +1960,10 @@ function CustomersDirectoryContent() {
                 <button
                   type="submit"
                   disabled={suspensionSubmitting}
-                  className={`px-4 py-1.5 rounded-xl font-bold text-white transition-colors min-w-[160px] flex items-center justify-center gap-1.5 ${
-                    suspensionCustomer.accountStatus === 'suspended'
+                  className={`px-4 py-1.5 rounded-xl font-bold text-white transition-colors min-w-[160px] flex items-center justify-center gap-1.5 ${suspensionCustomer.accountStatus === 'suspended'
                       ? 'bg-emerald-700 hover:bg-emerald-800'
                       : 'bg-rose-600 hover:bg-rose-700'
-                  }`}
+                    }`}
                 >
                   {suspensionSubmitting ? (
                     <>

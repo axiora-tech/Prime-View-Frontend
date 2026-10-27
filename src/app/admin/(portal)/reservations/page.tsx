@@ -297,61 +297,16 @@ export default function ReservationsPage() {
     };
   }, [session, loadData]);
 
-  // Search input debounce (300ms, min length 2, or empty to clear)
+  // Auto-refresh via polling using Lane 2
   useEffect(() => {
-    const trimmed = searchInput.trim();
-    if (trimmed.length === 1) {
-      // Suppress 1-character search queries
-      return;
-    }
-    const t = setTimeout(() => {
-      if (search !== trimmed) {
-        setSearch(trimmed);
-        setPage(1);
-        const s = session || getActiveAdminSession();
-        if (s) {
-          loadData(s, 1, trimmed, blockRef.current, tabRef.current, false);
-        }
-      }
-    }, 300);
-    return () => clearTimeout(t);
-  }, [searchInput, search, session, loadData]);
-
-  // Auto-refresh via polling using Lane 2 with jitter & tab-visibility awareness
-  useEffect(() => {
-    let timer: any = null;
-    let inFlight = false;
-    let aborted = false;
-
-    const runPoll = async () => {
-      if (inFlight || aborted) return;
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    const intervalId = setInterval(() => {
       const s = getActiveAdminSession();
       if (s && searchRef.current === '' && blockRef.current === 'all' && tabRef.current === 'active') {
-        inFlight = true;
-        try {
-          await loadData(s, pageRef.current, searchRef.current, blockRef.current, tabRef.current, true);
-        } finally {
-          inFlight = false;
-        }
+        loadData(s, pageRef.current, searchRef.current, blockRef.current, tabRef.current, true);
       }
-    };
+    }, 30000);
 
-    const schedule = () => {
-      if (aborted) return;
-      const jitter = Math.floor(Math.random() * 4000) - 2000;
-      timer = setTimeout(async () => {
-        await runPoll();
-        schedule();
-      }, 30000 + jitter);
-    };
-
-    schedule();
-
-    return () => {
-      aborted = true;
-      if (timer) clearTimeout(timer);
-    };
+    return () => clearInterval(intervalId);
   }, [loadData]);
 
   const handleConfirmBooking = (r: Reservation) => {
@@ -489,8 +444,8 @@ export default function ReservationsPage() {
             type="button"
             onClick={() => handleTabChange('active')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${activeTab === 'active'
-                ? 'bg-amber-500 text-amber-950 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-amber-500 text-amber-950 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
               }`}
           >
             <span>Active Reservations</span>
@@ -501,8 +456,8 @@ export default function ReservationsPage() {
             type="button"
             onClick={() => handleTabChange('history')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${activeTab === 'history'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-indigo-600 text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
               }`}
           >
             <History className="w-3.5 h-3.5" />
@@ -604,8 +559,8 @@ export default function ReservationsPage() {
                 <div
                   key={r.id}
                   className={`p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors w-full max-w-full overflow-hidden ${isConflict
-                      ? 'bg-amber-50/50 hover:bg-amber-50/80 border-l-4 border-l-amber-500'
-                      : 'hover:bg-slate-50/80'
+                    ? 'bg-amber-50/50 hover:bg-amber-50/80 border-l-4 border-l-amber-500'
+                    : 'hover:bg-slate-50/80'
                     }`}
                 >
                   {/* Left Specs */}
@@ -638,16 +593,16 @@ export default function ReservationsPage() {
                       )}
                       <span
                         className={`text-[9px] uppercase font-mono font-bold px-2.5 py-0.5 rounded-full border ${r.status === 'active'
-                            ? 'bg-amber-100 text-amber-900 border-amber-300'
-                            : r.status === 'confirmed'
-                              ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                              : r.status === 'cancelled'
-                                ? 'bg-rose-100 text-rose-800 border-rose-300'
-                                : r.status === 'superseded'
-                                  ? 'bg-orange-100 text-orange-900 border-orange-300'
-                                  : r.status === 'expired'
-                                    ? 'bg-slate-100 text-slate-700 border-slate-300'
-                                    : 'bg-slate-100 text-slate-700 border-slate-300'
+                          ? 'bg-amber-100 text-amber-900 border-amber-300'
+                          : r.status === 'confirmed'
+                            ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                            : r.status === 'cancelled'
+                              ? 'bg-rose-100 text-rose-800 border-rose-300'
+                              : r.status === 'superseded'
+                                ? 'bg-orange-100 text-orange-900 border-orange-300'
+                                : r.status === 'expired'
+                                  ? 'bg-slate-100 text-slate-700 border-slate-300'
+                                  : 'bg-slate-100 text-slate-700 border-slate-300'
                           }`}
                       >
                         {r.status === 'cancelled' ? 'Released' : r.status}
@@ -680,10 +635,10 @@ export default function ReservationsPage() {
                           <>
                             <span>•</span>
                             <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${hold.isExpired
-                                ? 'bg-rose-100 text-rose-800 border-rose-300'
-                                : hold.isUrgent
-                                  ? 'bg-amber-100 text-amber-900 border-amber-300'
-                                  : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              ? 'bg-rose-100 text-rose-800 border-rose-300'
+                              : hold.isUrgent
+                                ? 'bg-amber-100 text-amber-900 border-amber-300'
+                                : 'bg-emerald-50 text-emerald-800 border-emerald-200'
                               }`}>
                               <Clock className="w-3 h-3" />
                               <span>{hold.text}</span>
@@ -736,10 +691,10 @@ export default function ReservationsPage() {
                         onClick={() => handleReleaseReservation(r)}
                         disabled={actingResId === r.id}
                         className={`px-3 py-2 font-bold text-xs rounded-xl border transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs ${actingResId === r.id
-                            ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
-                            : r.reservedByAdminId === session.adminId || session.role === 'super_admin'
-                              ? 'bg-white hover:bg-rose-50 active:bg-rose-100 text-slate-700 hover:text-rose-700 border-slate-200 hover:border-rose-300'
-                              : 'bg-slate-50 text-slate-400 border-slate-200'
+                          ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                          : r.reservedByAdminId === session.adminId || session.role === 'super_admin'
+                            ? 'bg-white hover:bg-rose-50 active:bg-rose-100 text-slate-700 hover:text-rose-700 border-slate-200 hover:border-rose-300'
+                            : 'bg-slate-50 text-slate-400 border-slate-200'
                           }`}
                         title={
                           r.reservedByAdminId === session.adminId
@@ -764,8 +719,8 @@ export default function ReservationsPage() {
                       <Link
                         href={`/admin/master-plan/${r.blockId}?focusPlot=${r.plotId}`}
                         className={`px-3.5 py-2 font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer ${isConflict
-                            ? 'bg-rose-600 hover:bg-rose-700 text-white'
-                            : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                          ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                          : 'bg-emerald-600 hover:bg-emerald-700 text-white'
                           }`}
                         title="View and focus plot on Master Plan map"
                       >

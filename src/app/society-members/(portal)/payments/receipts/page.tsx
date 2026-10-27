@@ -18,7 +18,6 @@ import {
 } from '@/lib/dal/receipts';
 import { getActiveSession } from '@/lib/dal/auth';
 import { runLane1, runLane2 } from '@/lib/requestLanes';
-import { useSmartPolling } from '@/lib/hooks/useSmartPolling';
 import { compressAndEncodeReceipt } from '@/lib/utils/imageCompression';
 import { toSafeErrorMessage } from '@/lib/safeError';
 import {
@@ -170,14 +169,13 @@ function SubmittedReceiptsContent() {
     loadReceiptsData(false);
   }, [fetchProfile, fetchPlots, fetchPayments, loadReceiptsData]);
 
-  // Real-time 30-second background refresh via Smart Polling (jitter + tab-visibility pausing)
-  useSmartPolling({
-    intervalMs: 30000,
-    jitterRangeMs: 4000,
-    onPoll: async () => {
-      await loadReceiptsData(true);
-    },
-  });
+  // Real-time 30-second background refresh via Lane 2
+  useEffect(() => {
+    const intervalId = setInterval(() => {
+      loadReceiptsData(true);
+    }, 30000);
+    return () => clearInterval(intervalId);
+  }, [loadReceiptsData]);
 
   // Mark receipts as opened to clear unread badge in sidebar
   useEffect(() => {
@@ -497,9 +495,9 @@ function SubmittedReceiptsContent() {
 
     const targetItem = replacesReceipt
       ? sched?.schedule?.find((item: any) =>
-          (replacesReceipt.paymentRecordId && item.id === replacesReceipt.paymentRecordId) ||
-          (item.feeType === replacesReceipt.feeType && item.installmentNumber === replacesReceipt.installmentNumber)
-        )
+        (replacesReceipt.paymentRecordId && item.id === replacesReceipt.paymentRecordId) ||
+        (item.feeType === replacesReceipt.feeType && item.installmentNumber === replacesReceipt.installmentNumber)
+      )
       : getNextUnpaidBill(sched);
 
     const billAmount = targetItem ? Number(targetItem.amount) : (replacesReceipt ? Number(replacesReceipt.amount) : 0);
@@ -547,12 +545,12 @@ function SubmittedReceiptsContent() {
     const isReuploadBiannual = replacesReceipt && isBiannualReceiptItem(replacesReceipt);
     const uploadBillLabel = replacesReceipt
       ? (isReuploadBiannual
-          ? `Bi-Annual #${replacesReceipt.installmentNumber || 1}`
-          : replacesReceipt.feeType === 'plot_downpayment'
+        ? `Bi-Annual #${replacesReceipt.installmentNumber || 1}`
+        : replacesReceipt.feeType === 'plot_downpayment'
           ? 'Down Payment'
           : replacesReceipt.feeType === 'plot_possession'
-          ? 'Possession'
-          : `Installment #${replacesReceipt.installmentNumber || 1}`)
+            ? 'Possession'
+            : `Installment #${replacesReceipt.installmentNumber || 1}`)
       : (formFeeType === 'plot_biannual' ? `Bi-Annual #${formInstallmentNo}` : `Installment #${formInstallmentNo}`);
 
     let compressedDataUrl = formFileUrl;
@@ -963,10 +961,10 @@ function SubmittedReceiptsContent() {
                                 {(sub as any).paymentKind === 'balloon'
                                   ? 'Balloon Payment'
                                   : isBiannualReceiptItem(sub)
-                                  ? `Bi-Annual #${sub.installmentNumber || 1}`
-                                  : sub.paymentType === 'installment'
-                                  ? `Installment #${sub.installmentNumber || 1}`
-                                  : 'Full Payment Settlement'}
+                                    ? `Bi-Annual #${sub.installmentNumber || 1}`
+                                    : sub.paymentType === 'installment'
+                                      ? `Installment #${sub.installmentNumber || 1}`
+                                      : 'Full Payment Settlement'}
                               </span>
 
                               <span className="text-xs text-[#6B7462]">&bull;</span>
@@ -1199,9 +1197,8 @@ function SubmittedReceiptsContent() {
                   value={formPlotId}
                   disabled={isPlotFixed}
                   onChange={(e) => handlePlotSelectionChange(e.target.value)}
-                  className={`w-full px-3.5 py-2.5 text-xs sm:text-sm border border-black/10 rounded-xl bg-white text-[#151914] ${
-                    isPlotFixed ? 'bg-[#FAF9F7] text-[#4A5347] cursor-not-allowed' : 'focus:ring-2 focus:ring-[#43612B] cursor-pointer'
-                  }`}
+                  className={`w-full px-3.5 py-2.5 text-xs sm:text-sm border border-black/10 rounded-xl bg-white text-[#151914] ${isPlotFixed ? 'bg-[#FAF9F7] text-[#4A5347] cursor-not-allowed' : 'focus:ring-2 focus:ring-[#43612B] cursor-pointer'
+                    }`}
                   required
                 >
                   {availablePlotOptions.map((opt) => (
@@ -1264,11 +1261,10 @@ function SubmittedReceiptsContent() {
                             setFormAmount(String(outstanding));
                           }
                         }}
-                        className={`py-2 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
-                          formPaymentKind === 'regular'
+                        className={`py-2 text-xs font-bold rounded-xl border transition-all cursor-pointer ${formPaymentKind === 'regular'
                             ? 'bg-[#43612B] text-white border-[#43612B]'
                             : 'bg-white text-[#4A5347] border-black/10 hover:bg-black/5'
-                        }`}
+                          }`}
                       >
                         Regular
                       </button>
@@ -1278,11 +1274,10 @@ function SubmittedReceiptsContent() {
                           setFormPaymentKind('balloon');
                           setBalloonError(null);
                         }}
-                        className={`py-2 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
-                          formPaymentKind === 'balloon'
+                        className={`py-2 text-xs font-bold rounded-xl border transition-all cursor-pointer ${formPaymentKind === 'balloon'
                             ? 'bg-[#43612B] text-white border-[#43612B]'
                             : 'bg-white text-[#4A5347] border-black/10 hover:bg-black/5'
-                        }`}
+                          }`}
                       >
                         Balloon / Bulk
                       </button>
@@ -1298,14 +1293,14 @@ function SubmittedReceiptsContent() {
                     {formPaymentType === 'one_time'
                       ? 'Reference'
                       : replacesReceipt
-                      ? 'Target Bill'
-                      : formFeeType === 'plot_downpayment'
-                      ? 'Down Payment Bill'
-                      : formFeeType === 'plot_possession'
-                      ? 'Possession Bill'
-                      : isBiannualReceiptItem({ feeType: formFeeType })
-                      ? 'Bi-Annual Bill'
-                      : 'Monthly Installment Bill'}
+                        ? 'Target Bill'
+                        : formFeeType === 'plot_downpayment'
+                          ? 'Down Payment Bill'
+                          : formFeeType === 'plot_possession'
+                            ? 'Possession Bill'
+                            : isBiannualReceiptItem({ feeType: formFeeType })
+                              ? 'Bi-Annual Bill'
+                              : 'Monthly Installment Bill'}
                   </label>
                   <input
                     type="text"
@@ -1372,17 +1367,16 @@ function SubmittedReceiptsContent() {
                     nextBill.feeType === 'plot_downpayment'
                       ? 'Down Payment'
                       : nextBill.feeType === 'plot_possession'
-                      ? 'Possession'
-                      : isBiannualReceiptItem(nextBill)
-                      ? `Bi-Annual #${getResolvedReceiptInstallmentNo(nextBill, sched)}`
-                      : `Monthly #${nextBill.installmentNumber || 1}`;
+                        ? 'Possession'
+                        : isBiannualReceiptItem(nextBill)
+                          ? `Bi-Annual #${getResolvedReceiptInstallmentNo(nextBill, sched)}`
+                          : `Monthly #${nextBill.installmentNumber || 1}`;
 
                   return (
-                    <div className={`sm:col-span-2 p-3.5 rounded-2xl border text-xs ${
-                      isPartial
+                    <div className={`sm:col-span-2 p-3.5 rounded-2xl border text-xs ${isPartial
                         ? 'bg-amber-50/70 border-amber-200 text-amber-950'
                         : 'bg-[#FAF9F5] border-[#43612B]/20 text-[#151914]'
-                    }`}>
+                      }`}>
                       <div className="flex items-center justify-between font-bold">
                         <span className="text-xs sm:text-sm">
                           Target Bill: {billLabel}
@@ -1422,9 +1416,9 @@ function SubmittedReceiptsContent() {
                   const sched = schedules.find((s) => s.plotId === formPlotId);
                   const targetItem = replacesReceipt
                     ? sched?.schedule?.find((item: any) =>
-                        (replacesReceipt.paymentRecordId && item.id === replacesReceipt.paymentRecordId) ||
-                        (item.feeType === replacesReceipt.feeType && item.installmentNumber === replacesReceipt.installmentNumber)
-                      )
+                      (replacesReceipt.paymentRecordId && item.id === replacesReceipt.paymentRecordId) ||
+                      (item.feeType === replacesReceipt.feeType && item.installmentNumber === replacesReceipt.installmentNumber)
+                    )
                     : getNextUnpaidBill(sched);
 
                   const billAmount = targetItem ? Number(targetItem.amount) : (replacesReceipt ? Number(replacesReceipt.amount) : 0);
@@ -1472,11 +1466,10 @@ function SubmittedReceiptsContent() {
                         if (balloonError) setBalloonError(null);
                       }}
                       placeholder="0"
-                      className={`w-full px-3.5 py-2.5 text-xs sm:text-sm border rounded-xl font-bold ${
-                        formPaymentType === 'one_time' || formPaymentKind === 'regular'
+                      className={`w-full px-3.5 py-2.5 text-xs sm:text-sm border rounded-xl font-bold ${formPaymentType === 'one_time' || formPaymentKind === 'regular'
                           ? 'bg-[#FAF9F7] text-[#43612B] border-black/10 cursor-not-allowed'
                           : 'bg-white text-[#151914] border-black/10 focus:ring-2 focus:ring-[#43612B]'
-                      }`}
+                        }`}
                     />
                     {(formPaymentType === 'one_time' || formPaymentKind === 'regular') && (
                       <span className="absolute right-3 top-2.5 text-[10px] font-bold text-[#6B7462] flex items-center gap-1">

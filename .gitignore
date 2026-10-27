@@ -37,8 +37,7 @@ yarn-error.log*
 _source-export/
 
 # docs
-docs/*
-!docs/frontend-performance-and-limits.md
+docs/
 
 # IDE & Editor folders
 .vscode/

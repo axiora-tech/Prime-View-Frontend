@@ -27,7 +27,6 @@ import { ReceiptSubmission } from '@/lib/mock/types';
 import { getCustomerReceipts } from '@/lib/dal/receipts';
 import { runLane1, runLane2 } from '@/lib/requestLanes';
 import { warmMemberCache } from '@/lib/dal/cacheWarmer';
-import { useSmartPolling } from '@/lib/hooks/useSmartPolling';
 
 export default function MemberDashboardPage() {
   const { profile, plots, schedules, fetchDashboardData, isLoading, openTermsModal, fetchError } = useMemberStore();
@@ -57,15 +56,14 @@ export default function MemberDashboardPage() {
     }
   }, [fetchDashboardData, loadReceipts, profile?.id]);
 
-  // Real-time 30-second background refresh via Smart Polling (jitter + tab-visibility pausing)
-  useSmartPolling({
-    intervalMs: 30000,
-    jitterRangeMs: 4000,
-    onPoll: async () => {
-      await fetchDashboardData(true);
-      await loadReceipts(true);
-    },
-  });
+  // Real-time 30-second background refresh via Lane 2
+  useEffect(() => {
+    const intervalId = setInterval(() => {
+      fetchDashboardData(true);
+      loadReceipts(true);
+    }, 30000);
+    return () => clearInterval(intervalId);
+  }, [fetchDashboardData, loadReceipts]);
 
   // A declined or cancelled receipt that has not been paid again still shows, with its reason.
   // The member dashboard hides an old declined or cancelled receipt only after a newer verified receipt covers the same bill.
@@ -288,10 +286,10 @@ export default function MemberDashboardPage() {
             (r as any).paymentKind === 'balloon'
               ? 'Balloon Payment'
               : isDeclinedBiannual
-              ? `Bi-Annual #${r.installmentNumber ?? 1}`
-              : r.paymentType === 'installment'
-              ? `Installment #${r.installmentNumber ?? 1}`
-              : 'Full Payment';
+                ? `Bi-Annual #${r.installmentNumber ?? 1}`
+                : r.paymentType === 'installment'
+                  ? `Installment #${r.installmentNumber ?? 1}`
+                  : 'Full Payment';
           const amountLabel = formatPKR(r.amount);
 
           return (
@@ -347,19 +345,17 @@ export default function MemberDashboardPage() {
         {/* ── Upcoming Installment Payment Alert Banner ── */}
         {upcomingAlert && (
           <div
-            className={`rounded-2xl p-3.5 sm:p-5 border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 shadow-sm transition-all ${
-              upcomingAlert.isOverdue
+            className={`rounded-2xl p-3.5 sm:p-5 border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 shadow-sm transition-all ${upcomingAlert.isOverdue
                 ? 'bg-rose-50/90 border-rose-200 text-rose-950'
                 : 'bg-[#FAF9F5] border-[#43612B]/30 text-[#151914]'
-            }`}
+              }`}
           >
             <div className="flex items-start gap-3">
               <div
-                className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
-                  upcomingAlert.isOverdue
+                className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${upcomingAlert.isOverdue
                     ? 'bg-rose-100 text-rose-700'
                     : 'bg-[#EAF0E7] text-[#43612B]'
-                }`}
+                  }`}
               >
                 {upcomingAlert.isOverdue ? (
                   <AlertCircle className="w-5 h-5" />
@@ -370,19 +366,18 @@ export default function MemberDashboardPage() {
               <div className="space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span
-                    className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${
-                      upcomingAlert.isOverdue
+                    className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${upcomingAlert.isOverdue
                         ? 'bg-rose-200 text-rose-800'
                         : 'bg-[#43612B] text-white'
-                    }`}
+                      }`}
                   >
                     {upcomingAlert.feeType === 'plot_downpayment'
                       ? (upcomingAlert.isOverdue ? 'Overdue Down Payment Alert' : 'Upcoming Down Payment Alert')
                       : upcomingAlert.feeType === 'plot_possession'
-                      ? (upcomingAlert.isOverdue ? 'Overdue Possession Alert' : 'Upcoming Possession Alert')
-                      : upcomingAlert.feeType === 'plot_biannual' || String(upcomingAlert.feeType || '').toLowerCase().includes('biannual')
-                      ? (upcomingAlert.isOverdue ? 'Overdue Bi-Annual Alert' : 'Upcoming Bi-Annual Alert')
-                      : (upcomingAlert.isOverdue ? 'Overdue Monthly Installment Alert' : 'Upcoming Monthly Installment Alert')}
+                        ? (upcomingAlert.isOverdue ? 'Overdue Possession Alert' : 'Upcoming Possession Alert')
+                        : upcomingAlert.feeType === 'plot_biannual' || String(upcomingAlert.feeType || '').toLowerCase().includes('biannual')
+                          ? (upcomingAlert.isOverdue ? 'Overdue Bi-Annual Alert' : 'Upcoming Bi-Annual Alert')
+                          : (upcomingAlert.isOverdue ? 'Overdue Monthly Installment Alert' : 'Upcoming Monthly Installment Alert')}
                   </span>
                   {upcomingAlert.isPartiallyPaid && (
                     <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-300">
@@ -395,10 +390,10 @@ export default function MemberDashboardPage() {
                   {upcomingAlert.feeType === 'plot_downpayment'
                     ? 'Down payment'
                     : upcomingAlert.feeType === 'plot_possession'
-                    ? 'Possession fee'
-                    : upcomingAlert.feeType === 'plot_biannual' || String(upcomingAlert.feeType || '').toLowerCase().includes('biannual')
-                    ? `Bi-Annual #${upcomingAlert.displayNumber}`
-                    : `Monthly #${upcomingAlert.displayNumber}`}{' '}
+                      ? 'Possession fee'
+                      : upcomingAlert.feeType === 'plot_biannual' || String(upcomingAlert.feeType || '').toLowerCase().includes('biannual')
+                        ? `Bi-Annual #${upcomingAlert.displayNumber}`
+                        : `Monthly #${upcomingAlert.displayNumber}`}{' '}
                   {upcomingAlert.isPartiallyPaid ? (
                     <>
                       has a remaining balance of <strong className="text-[#151914]">{formatPKR(upcomingAlert.amount)}</strong> due ({formatPKR(upcomingAlert.paidAmount || 0)} of {formatPKR(upcomingAlert.totalAmount || 0)} paid)
@@ -416,11 +411,10 @@ export default function MemberDashboardPage() {
 
             <Link
               href={`/society-members/payments?plot=${upcomingAlert.plotId}`}
-              className={`w-full sm:w-auto min-h-[44px] justify-center shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs ${
-                upcomingAlert.isOverdue
+              className={`w-full sm:w-auto min-h-[44px] justify-center shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs ${upcomingAlert.isOverdue
                   ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-rose-600/20'
                   : 'bg-[#43612B] hover:bg-[#365222] text-white shadow-[#43612B]/20'
-              }`}
+                }`}
             >
               <span>Upload Receipt / Pay</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -466,8 +460,8 @@ export default function MemberDashboardPage() {
               hasOverdue
                 ? 'Action Required'
                 : upcomingCount > 0
-                ? `${upcomingCount} pending`
-                : 'All up to date'
+                  ? `${upcomingCount} pending`
+                  : 'All up to date'
             }
             icon={Calendar}
             badge={{

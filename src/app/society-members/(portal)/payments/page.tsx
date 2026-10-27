@@ -16,7 +16,6 @@ import {
   DISALLOWED_EXECUTABLE_MESSAGE,
 } from '@/lib/dal/receipts';
 import { runLane1, runLane2 } from '@/lib/requestLanes';
-import { useSmartPolling } from '@/lib/hooks/useSmartPolling';
 import { ReceiptSubmission } from '@/lib/mock/types';
 import { getActiveSession } from '@/lib/dal/auth';
 import { toSafeErrorMessage } from '@/lib/safeError';
@@ -312,16 +311,35 @@ function PaymentsContent() {
     loadReceipts();
   }, [loadReceipts]);
 
-  // Real-time 30-second background refresh via Smart Polling (jitter + tab-visibility pausing)
-  useSmartPolling({
-    intervalMs: 30000,
-    jitterRangeMs: 4000,
-    onPoll: async () => {
-      await fetchPayments(undefined, true);
-      await fetchPlots(true);
-      await loadReceipts(true);
-    },
-  });
+  // Real-time 30-second background refresh via Lane 2
+  useEffect(() => {
+    const intervalId = setInterval(() => {
+      fetchPayments(undefined, true);
+      fetchPlots(true);
+      loadReceipts(true);
+    }, 30000);
+    return () => clearInterval(intervalId);
+  }, [fetchPayments, fetchPlots, loadReceipts]);
+
+  // Visibilitychange listener for instant sync with 30s throttle
+  useEffect(() => {
+    let lastRefreshTime = Date.now();
+
+    const handleSyncRefresh = () => {
+      if (document.visibilityState === 'visible') {
+        const now = Date.now();
+        if (now - lastRefreshTime > 30000) {
+          lastRefreshTime = now;
+          fetchPayments(undefined, true);
+          loadReceipts(true);
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', handleSyncRefresh);
+    return () => {
+      document.removeEventListener('visibilitychange', handleSyncRefresh);
+    };
+  }, [fetchPayments, loadReceipts]);
 
   useEffect(() => {
     if (schedules.length > 0) {
@@ -791,12 +809,12 @@ function PaymentsContent() {
                 prev.map((r) =>
                   r.id === tempReceiptId
                     ? {
-                        ...r,
-                        status: 'rejected' as const,
-                        rejectionReason: errMsg,
-                        canRetry: true,
-                        _rawFile: fileToUpload,
-                      }
+                      ...r,
+                      status: 'rejected' as const,
+                      rejectionReason: errMsg,
+                      canRetry: true,
+                      _rawFile: fileToUpload,
+                    }
                     : r
                 )
               );
@@ -823,12 +841,12 @@ function PaymentsContent() {
           prev.map((r) =>
             r.id === tempReceiptId
               ? {
-                  ...r,
-                  status: 'rejected' as const,
-                  rejectionReason: errMsg,
-                  canRetry: true,
-                  _rawFile: fileToUpload,
-                }
+                ...r,
+                status: 'rejected' as const,
+                rejectionReason: errMsg,
+                canRetry: true,
+                _rawFile: fileToUpload,
+              }
               : r
           )
         );
@@ -858,11 +876,10 @@ function PaymentsContent() {
               <button
                 type="button"
                 onClick={() => handleTabChange('installment')}
-                className={`w-full sm:w-auto min-h-[44px] justify-center px-4 sm:px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                  activeTab === 'installment'
+                className={`w-full sm:w-auto min-h-[44px] justify-center px-4 sm:px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${activeTab === 'installment'
                     ? 'bg-[#43612B] text-white shadow-[0_4px_16px_rgba(67,97,43,0.25)]'
                     : 'bg-white text-[#6B7462] hover:text-[#151914] border border-black/[0.08] hover:bg-black/5'
-                }`}
+                  }`}
               >
                 <Calendar className="w-4 h-4" />
                 <span>Installment</span>
@@ -871,11 +888,10 @@ function PaymentsContent() {
               <button
                 type="button"
                 onClick={() => handleTabChange('one_time')}
-                className={`w-full sm:w-auto min-h-[44px] justify-center px-4 sm:px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                  activeTab === 'one_time'
+                className={`w-full sm:w-auto min-h-[44px] justify-center px-4 sm:px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${activeTab === 'one_time'
                     ? 'bg-[#43612B] text-white shadow-[0_4px_16px_rgba(67,97,43,0.25)]'
                     : 'bg-white text-[#6B7462] hover:text-[#151914] border border-black/[0.08] hover:bg-black/5'
-                }`}
+                  }`}
               >
                 <Receipt className="w-4 h-4" />
                 <span>Full Payment</span>
@@ -1013,11 +1029,10 @@ function PaymentsContent() {
               <button
                 type="button"
                 onClick={() => handleTabChange('installment')}
-                className={`w-full sm:w-auto min-h-[44px] justify-center px-4 sm:px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                  activeTab === 'installment'
+                className={`w-full sm:w-auto min-h-[44px] justify-center px-4 sm:px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${activeTab === 'installment'
                     ? 'bg-[#43612B] text-white shadow-[0_4px_16px_rgba(67,97,43,0.25)]'
                     : 'bg-white text-[#6B7462] hover:text-[#151914] border border-black/[0.08] hover:bg-black/5'
-                }`}
+                  }`}
               >
                 <Calendar className="w-4 h-4" />
                 <span>Installment</span>
@@ -1026,11 +1041,10 @@ function PaymentsContent() {
               <button
                 type="button"
                 onClick={() => handleTabChange('one_time')}
-                className={`w-full sm:w-auto min-h-[44px] justify-center px-4 sm:px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                  activeTab === 'one_time'
+                className={`w-full sm:w-auto min-h-[44px] justify-center px-4 sm:px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${activeTab === 'one_time'
                     ? 'bg-[#43612B] text-white shadow-[0_4px_16px_rgba(67,97,43,0.25)]'
                     : 'bg-white text-[#6B7462] hover:text-[#151914] border border-black/[0.08] hover:bg-black/5'
-                }`}
+                  }`}
               >
                 <Receipt className="w-4 h-4" />
                 <span>Full Payment</span>
@@ -1040,19 +1054,17 @@ function PaymentsContent() {
             {/* ── Upcoming Installment Payment Alert (Only on Installment tab, below tab pills) ── */}
             {activeTab === 'installment' && upcomingAlert && (
               <div
-                className={`rounded-2xl p-3.5 sm:p-5 border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 shadow-sm transition-all ${
-                  upcomingAlert.isOverdue
+                className={`rounded-2xl p-3.5 sm:p-5 border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 shadow-sm transition-all ${upcomingAlert.isOverdue
                     ? 'bg-rose-50/90 border-rose-200 text-rose-950'
                     : 'bg-[#FAF9F5] border-[#43612B]/30 text-[#151914]'
-                }`}
+                  }`}
               >
                 <div className="flex items-start gap-3">
                   <div
-                    className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
-                      upcomingAlert.isOverdue
+                    className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${upcomingAlert.isOverdue
                         ? 'bg-rose-100 text-rose-700'
                         : 'bg-[#EAF0E7] text-[#43612B]'
-                    }`}
+                      }`}
                   >
                     {upcomingAlert.isOverdue ? (
                       <AlertCircle className="w-5 h-5" />
@@ -1063,19 +1075,18 @@ function PaymentsContent() {
                   <div className="space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span
-                        className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${
-                          upcomingAlert.isOverdue
+                        className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${upcomingAlert.isOverdue
                             ? 'bg-rose-200 text-rose-800'
                             : 'bg-[#43612B] text-white'
-                        }`}
+                          }`}
                       >
                         {upcomingAlert.feeType === 'plot_downpayment'
                           ? (upcomingAlert.isOverdue ? 'Overdue Down Payment Notice' : 'Upcoming Down Payment Alert')
                           : upcomingAlert.feeType === 'plot_possession'
-                          ? (upcomingAlert.isOverdue ? 'Overdue Possession Notice' : 'Upcoming Possession Alert')
-                          : upcomingAlert.feeType === 'plot_biannual' || String(upcomingAlert.feeType || '').toLowerCase().includes('biannual')
-                          ? (upcomingAlert.isOverdue ? 'Overdue Bi-Annual Notice' : 'Upcoming Bi-Annual Alert')
-                          : (upcomingAlert.isOverdue ? 'Overdue Monthly Installment Notice' : 'Upcoming Monthly Installment Alert')}
+                            ? (upcomingAlert.isOverdue ? 'Overdue Possession Notice' : 'Upcoming Possession Alert')
+                            : upcomingAlert.feeType === 'plot_biannual' || String(upcomingAlert.feeType || '').toLowerCase().includes('biannual')
+                              ? (upcomingAlert.isOverdue ? 'Overdue Bi-Annual Notice' : 'Upcoming Bi-Annual Alert')
+                              : (upcomingAlert.isOverdue ? 'Overdue Monthly Installment Notice' : 'Upcoming Monthly Installment Alert')}
                       </span>
                       {upcomingAlert.isPartiallyPaid && (
                         <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-300">
@@ -1088,10 +1099,10 @@ function PaymentsContent() {
                       {upcomingAlert.feeType === 'plot_downpayment'
                         ? 'Down payment'
                         : upcomingAlert.feeType === 'plot_possession'
-                        ? 'Possession fee'
-                        : upcomingAlert.feeType === 'plot_biannual' || String(upcomingAlert.feeType || '').toLowerCase().includes('biannual')
-                        ? `Bi-Annual #${upcomingAlert.displayNumber}`
-                        : `Monthly #${upcomingAlert.displayNumber}`}{' '}
+                          ? 'Possession fee'
+                          : upcomingAlert.feeType === 'plot_biannual' || String(upcomingAlert.feeType || '').toLowerCase().includes('biannual')
+                            ? `Bi-Annual #${upcomingAlert.displayNumber}`
+                            : `Monthly #${upcomingAlert.displayNumber}`}{' '}
                       {upcomingAlert.isPartiallyPaid ? (
                         <>
                           has a remaining balance of <strong className="text-[#151914]">{formatPKR(upcomingAlert.amount)}</strong> due ({formatPKR(upcomingAlert.paidAmount || 0)} of {formatPKR(upcomingAlert.totalAmount || 0)} paid)
@@ -1116,11 +1127,10 @@ function PaymentsContent() {
                       upcomingAlert?.amount
                     )
                   }
-                  className={`w-full sm:w-auto min-h-[44px] justify-center shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer ${
-                    upcomingAlert.isOverdue
+                  className={`w-full sm:w-auto min-h-[44px] justify-center shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer ${upcomingAlert.isOverdue
                       ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-rose-600/20'
                       : 'bg-[#43612B] hover:bg-[#365222] text-white shadow-[#43612B]/20'
-                  }`}
+                    }`}
                 >
                   <Upload className="w-3.5 h-3.5" />
                   <span>
@@ -1128,10 +1138,10 @@ function PaymentsContent() {
                     {upcomingAlert.feeType === 'plot_downpayment'
                       ? 'Down Payment'
                       : upcomingAlert.feeType === 'plot_possession'
-                      ? 'Possession'
-                      : upcomingAlert.feeType === 'plot_biannual' || String(upcomingAlert.feeType || '').toLowerCase().includes('biannual')
-                      ? `Bi-Annual #${upcomingAlert.displayNumber}`
-                      : `Monthly #${upcomingAlert.displayNumber}`}
+                        ? 'Possession'
+                        : upcomingAlert.feeType === 'plot_biannual' || String(upcomingAlert.feeType || '').toLowerCase().includes('biannual')
+                          ? `Bi-Annual #${upcomingAlert.displayNumber}`
+                          : `Monthly #${upcomingAlert.displayNumber}`}
                   </span>
                 </button>
               </div>
@@ -1478,7 +1488,7 @@ function PaymentsContent() {
               </div>
             )}
 
-                      </div>
+          </div>
         )}
       </main>
 
@@ -1700,10 +1710,10 @@ function PaymentsContent() {
                           {currentNextBill?.feeType === 'plot_downpayment'
                             ? 'Down Payment Bill'
                             : currentNextBill?.feeType === 'plot_possession'
-                            ? 'Possession Bill'
-                            : isBiannualPaymentItem(currentNextBill)
-                            ? 'Bi-Annual Bill'
-                            : 'Monthly Installment Bill'}
+                              ? 'Possession Bill'
+                              : isBiannualPaymentItem(currentNextBill)
+                                ? 'Bi-Annual Bill'
+                                : 'Monthly Installment Bill'}
                         </label>
                         <span className="text-[10px] text-[#6B7462] flex items-center gap-1 font-medium">
                           <ShieldCheck className="w-3 h-3 text-[#43612B]" />
@@ -1741,11 +1751,10 @@ function PaymentsContent() {
                   const isPartial = Number(currentNextBill.paidAmount || 0) > 0 && Number(currentNextBill.paidAmount || 0) < Number(currentNextBill.amount || 0);
 
                   return (
-                    <div className={`sm:col-span-2 p-3.5 rounded-2xl border text-xs ${
-                      isPartial
+                    <div className={`sm:col-span-2 p-3.5 rounded-2xl border text-xs ${isPartial
                         ? 'bg-amber-50/70 border-amber-200 text-amber-950'
                         : 'bg-[#FAF9F5] border-[#43612B]/20 text-[#151914]'
-                    }`}>
+                      }`}>
                       <div className="flex items-center justify-between font-bold">
                         <span className="text-xs sm:text-sm">
                           Target Bill: {getBillLabel(currentNextBill, currentSched)}
@@ -1846,11 +1855,10 @@ function PaymentsContent() {
                               ? `Min: PKR ${currentUnpaidOnNextBill.toLocaleString()} • Max: PKR ${currentTotalStillOwed.toLocaleString()}`
                               : 'e.g. 50000'
                           }
-                          className={`w-full px-3.5 py-2.5 text-xs sm:text-sm border border-black/10 rounded-xl ${
-                            isAmountLocked
+                          className={`w-full px-3.5 py-2.5 text-xs sm:text-sm border border-black/10 rounded-xl ${isAmountLocked
                               ? 'pl-9 bg-black/5 text-[#6B7462] cursor-not-allowed font-mono font-bold'
                               : 'bg-white text-[#151914] focus:ring-2 focus:ring-[#43612B] font-mono'
-                          }`}
+                            }`}
                           required
                         />
                       </div>

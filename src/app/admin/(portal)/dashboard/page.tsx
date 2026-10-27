@@ -31,7 +31,6 @@ import type { TimeRange } from '@/components/admin/dashboard/InventoryOverviewCh
 
 import { runLane1, runLane2, enqueueLane2 } from '@/lib/requestLanes';
 import { warmAdminCache } from '@/lib/dal/cacheWarmer';
-import { useSmartPolling } from '@/lib/hooks/useSmartPolling';
 
 const InventoryOverviewChart = dynamic(
   () => import('@/components/admin/dashboard/InventoryOverviewChart'),
@@ -140,7 +139,7 @@ export default function AdminDashboardPage() {
 
       if (blockRes.ok) setBlocks((prev) => reconcileItems(prev, blockRes.blocks, (b) => b.id));
       if (resRes.ok) setReservations((prev) => reconcileItems(prev, resRes.reservations, (r) => r.id));
-      
+
       setCache(`/dashboard:${activeSession.adminId}`, {
         blocks: blockRes.ok ? blockRes.blocks : [],
         reservations: resRes.ok ? resRes.reservations : [],
@@ -166,7 +165,7 @@ export default function AdminDashboardPage() {
               setPendingRequestsCount(res.pendingCount);
             }
           })
-          .catch(() => {});
+          .catch(() => { });
       } else {
         getMyBookingRequests(s, { status: 'pending', pageSize: 1 })
           .then((res) => {
@@ -174,25 +173,25 @@ export default function AdminDashboardPage() {
               setPendingRequestsCount(res.pendingCount);
             }
           })
-          .catch(() => {});
+          .catch(() => { });
       }
     }
   }, [loadData, loadChartData]);
 
-  // Real-time sync via Smart Polling (30s interval with jitter, tab-visibility pausing)
-  useSmartPolling({
-    intervalMs: 30000,
-    jitterRangeMs: 4000,
-    onPoll: async () => {
+  // Real-time sync via Lane 2 30-second interval
+  useEffect(() => {
+    const intervalId = setInterval(() => {
       const s = getActiveAdminSession();
       if (s) {
-        await loadData(s, true);
+        loadData(s, true);
         if (s.role === 'super_admin') {
-          await loadChartData(s, chartRange, true);
+          loadChartData(s, chartRange, true);
         }
       }
-    },
-  });
+    }, 30000);
+
+    return () => clearInterval(intervalId);
+  }, [loadData, loadChartData, chartRange]);
 
   const isSuper = session?.role === 'super_admin';
   const canAccess = !session || isSuper || Boolean(session.permissions?.can_view_master_plan);
@@ -559,8 +558,8 @@ export default function AdminDashboardPage() {
                     <div
                       key={r.id}
                       className={`p-3.5 rounded-2xl border transition-colors ${r.hasDuplicateConflict
-                          ? 'bg-amber-50/90 border-amber-300'
-                          : 'bg-slate-50 border-slate-200 hover:bg-slate-100/70'
+                        ? 'bg-amber-50/90 border-amber-300'
+                        : 'bg-slate-50 border-slate-200 hover:bg-slate-100/70'
                         } flex items-center justify-between gap-3`}
                     >
                       <div className="flex-1 min-w-0">
