@@ -99,7 +99,7 @@ export default function ManualReceiptsPage() {
   const [plotNumber, setPlotNumber] = useState<string>('');
   const [blockName, setBlockName] = useState<string>('');
   const [plotSize, setPlotSize] = useState<string>('');
-  const [plotType, setPlotType] = useState<'Residential' | 'Commercial'>('Residential');
+  const [plotType, setPlotType] = useState<'Residential' | 'Commercial' | 'Farm Houses'>('Residential');
 
   // Categories
   const [paymentCategory, setPaymentCategory] = useState<string>('Installment');
@@ -1120,10 +1120,11 @@ export default function ManualReceiptsPage() {
                         >
                           <option value="Residential">Residential</option>
                           <option value="Commercial">Commercial</option>
+                          <option value="Farm Houses">Farm Houses</option>
                         </select>
                       )}
                     </div>
-                    <span className="shrink-0 text-slate-600 text-[10px] pl-1.5 self-center">(Residential / Commercial)</span>
+                    <span className="shrink-0 text-slate-600 text-[10px] pl-1.5 self-center">(Residential / Commercial / Farm Houses)</span>
                   </div>
                 </div>
               </div>

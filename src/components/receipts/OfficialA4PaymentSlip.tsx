@@ -248,7 +248,11 @@ export function buildSlipDataFromSubmission(
     fallbacks?.plotCategory ||
     ''
   ).toLowerCase().trim();
-  const plotCategory = rawCategory.includes('com') ? 'Commercial' : (rawCategory ? 'Residential' : 'Residential');
+  const plotCategory = rawCategory.includes('farm')
+    ? 'Farm Houses'
+    : rawCategory.includes('com')
+    ? 'Commercial'
+    : (rawCategory ? 'Residential' : 'Residential');
 
   const slipNumber =
     sub.slip?.slipNumber ||
@@ -495,6 +499,8 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
   const isPreviewMode = Boolean(slip.isPreview ?? isPreview);
   const qrDataUri = useSlipQrCode(isPreviewMode ? '' : slip.qrPayload);
   const isCommercial = slip.plotCategory === 'Commercial';
+  const isFarmHouse = slip.plotCategory === 'Farm Houses' || Boolean(slip.plotCategory?.toLowerCase().includes('farm'));
+  const plotTypeDisplay = isFarmHouse ? 'Farm Houses' : isCommercial ? 'Commercial' : (slip.plotCategory || 'Residential');
 
   const rawTarget = (slip.qrPayload || getSlipVerifyUrl(slip.slipNumber) || '').trim();
   const verifyAddress = rawTarget
@@ -757,9 +763,9 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
               />
               <FormUnderlineField
                 label="Plot Type"
-                value={isCommercial ? 'Commercial' : 'Residential'}
+                value={plotTypeDisplay}
                 labelWidth="65px"
-                rightSuffix="(Residential / Commercial)"
+                rightSuffix="(Residential / Commercial / Farm Houses)"
               />
             </div>
           </div>
