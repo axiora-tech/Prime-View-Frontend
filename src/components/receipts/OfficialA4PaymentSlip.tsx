@@ -153,6 +153,12 @@ export interface SlipRenderModel {
   isBookingCategory: boolean;
   isTransferFeeCategory: boolean;
   isDownPaymentCategory: boolean;
+  // Additive optional properties for manual receipts and previews:
+  isOtherCategory?: boolean;
+  otherCategoryLabel?: string;
+  dueDayText?: string;
+  receiptType?: 'manual' | 'normal' | string;
+  isPreview?: boolean;
   // Membership plan boxes:
   isFullPaymentPlan: boolean;
   isInstallmentsPlan: boolean;
@@ -463,6 +469,11 @@ export interface OfficialReceiptCopyProps {
   copyBadgeText?: 'ADMIN COPY (OFFICIAL VERIFIED RECEIPT)' | 'MEMBER COPY (OFFICIAL VERIFIED RECEIPT)' | string;
   copyBadgeTitle?: string;
   isReadOnly?: boolean;
+  dueDayText?: string;
+  isOtherCategory?: boolean;
+  otherCategoryLabel?: string;
+  receiptType?: string;
+  isPreview?: boolean;
 }
 
 /**
@@ -473,8 +484,15 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
   slip,
   copyBadgeText,
   copyBadgeTitle,
+  isReadOnly,
+  dueDayText,
+  isOtherCategory,
+  otherCategoryLabel,
+  receiptType,
+  isPreview,
 }) => {
-  const qrDataUri = useSlipQrCode(slip.qrPayload);
+  const isPreviewMode = Boolean(slip.isPreview ?? isPreview);
+  const qrDataUri = useSlipQrCode(isPreviewMode ? '' : slip.qrPayload);
   const isCommercial = slip.plotCategory === 'Commercial';
 
   const rawTarget = (slip.qrPayload || getSlipVerifyUrl(slip.slipNumber) || '').trim();
@@ -767,6 +785,12 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
                 <SlipCheckbox label="Booking" checked={slip.isBookingCategory} />
                 <SlipCheckbox label="Transfer Fee" checked={slip.isTransferFeeCategory} />
                 <SlipCheckbox label="Down Payment" checked={slip.isDownPaymentCategory} />
+                {Boolean(slip.isOtherCategory ?? isOtherCategory) && (
+                  <SlipCheckbox
+                    label={(slip.otherCategoryLabel || otherCategoryLabel) ? `Other: ${slip.otherCategoryLabel || otherCategoryLabel}` : 'Other'}
+                    checked={Boolean(slip.isOtherCategory ?? isOtherCategory)}
+                  />
+                )}
               </div>
             </div>
 
@@ -860,7 +884,7 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
             </div>
             <div className="border border-slate-400 rounded-md bg-white p-2 h-[120px] flex flex-col justify-center text-[9px] text-slate-700 leading-relaxed shadow-2xs">
               <ol className="list-decimal pl-3 space-y-1 font-medium">
-                <li>Please make sure to pay the installment before 05th day of each month.</li>
+                <li>Please make sure to pay the installment {slip.dueDayText || dueDayText || 'before 05th day of each month'}.</li>
                 <li>Don’t forget to receive the duly stamped receipt from the treasurer.</li>
                 <li>Keep the receipt in original with your plot file, which shall be demanded at time of dues clearance certificate.</li>
               </ol>
@@ -877,9 +901,15 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
               <span className="text-[8.5px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
                 Digital Signature
               </span>
-              <div className="border border-slate-300 rounded bg-slate-50 px-2 py-1.5 font-mono font-bold text-[10px] text-slate-900 select-all tracking-wider text-center break-all shadow-2xs w-full">
-                {slip.securityHash || '—'}
-              </div>
+              {isPreviewMode ? (
+                <div className="border border-amber-300 rounded bg-amber-50 px-2 py-1.5 font-mono font-bold text-[9px] text-amber-800 select-none tracking-wider text-center break-all shadow-2xs w-full">
+                  PREVIEW ONLY
+                </div>
+              ) : (
+                <div className="border border-slate-300 rounded bg-slate-50 px-2 py-1.5 font-mono font-bold text-[10px] text-slate-900 select-all tracking-wider text-center break-all shadow-2xs w-full">
+                  {slip.securityHash || '—'}
+                </div>
+              )}
             </div>
           </div>
 
@@ -890,7 +920,12 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
               <span>RECEIPT VERIFICATION</span>
             </div>
             <div className="border border-slate-400 rounded-md bg-white p-1 h-[120px] flex flex-col items-center justify-center text-center shadow-2xs overflow-hidden">
-              {qrDataUri ? (
+              {isPreviewMode ? (
+                <div className="w-[66px] h-[66px] bg-amber-50/80 border border-amber-300 rounded-md flex flex-col items-center justify-center text-amber-900 text-[8px] font-bold select-none p-1 text-center">
+                  <span>PREVIEW ONLY</span>
+                  <span className="text-[6.5px] font-medium text-amber-700 mt-0.5">NO QR CODE</span>
+                </div>
+              ) : qrDataUri ? (
                 <div className="flex flex-col items-center justify-center w-full px-1">
                   <img
                     src={qrDataUri}
@@ -1078,6 +1113,11 @@ interface OfficialA4PaymentSlipProps {
   viewMode?: 'admin' | 'customer' | 'full';
   onClose?: () => void;
   isReadOnly?: boolean;
+  dueDayText?: string;
+  isOtherCategory?: boolean;
+  otherCategoryLabel?: string;
+  receiptType?: string;
+  isPreview?: boolean;
 }
 
 /**
@@ -1092,6 +1132,11 @@ export const OfficialA4PaymentSlip: React.FC<OfficialA4PaymentSlipProps> = ({
   viewMode = 'full',
   onClose,
   isReadOnly = false,
+  dueDayText,
+  isOtherCategory,
+  otherCategoryLabel,
+  receiptType,
+  isPreview,
 }) => {
   const handlePrint = () => {
     window.print();
@@ -1182,6 +1227,11 @@ export const OfficialA4PaymentSlip: React.FC<OfficialA4PaymentSlipProps> = ({
               <OfficialReceiptCopy
                 slip={slip}
                 copyBadgeText="MEMBER COPY (OFFICIAL VERIFIED RECEIPT)"
+                dueDayText={dueDayText}
+                isOtherCategory={isOtherCategory}
+                otherCategoryLabel={otherCategoryLabel}
+                receiptType={receiptType}
+                isPreview={isPreview}
               />
             </div>
           ) : (
@@ -1192,6 +1242,11 @@ export const OfficialA4PaymentSlip: React.FC<OfficialA4PaymentSlipProps> = ({
                 <OfficialReceiptCopy
                   slip={slip}
                   copyBadgeText="ADMIN COPY (OFFICIAL VERIFIED RECEIPT)"
+                  dueDayText={dueDayText}
+                  isOtherCategory={isOtherCategory}
+                  otherCategoryLabel={otherCategoryLabel}
+                  receiptType={receiptType}
+                  isPreview={isPreview}
                 />
               </div>
 
@@ -1200,6 +1255,11 @@ export const OfficialA4PaymentSlip: React.FC<OfficialA4PaymentSlipProps> = ({
                 <OfficialReceiptCopy
                   slip={slip}
                   copyBadgeText="MEMBER COPY (OFFICIAL VERIFIED RECEIPT)"
+                  dueDayText={dueDayText}
+                  isOtherCategory={isOtherCategory}
+                  otherCategoryLabel={otherCategoryLabel}
+                  receiptType={receiptType}
+                  isPreview={isPreview}
                 />
               </div>
             </>
