@@ -75,6 +75,7 @@ export default function ManualReceiptsPage() {
   // ─────────────────────────────────────────────────────────────
   // EDITABLE SLIP FORM STATE
   // ─────────────────────────────────────────────────────────────
+  const [customSlipNumber, setCustomSlipNumber] = useState<string>('');
   const [receiptDate, setReceiptDate] = useState<string>(getPktDateString());
   const [paymentMode, setPaymentMode] = useState<'Cash' | 'Bank' | 'Cheque'>('Cash');
   const [bankName, setBankName] = useState<string>('');
@@ -197,6 +198,7 @@ export default function ManualReceiptsPage() {
   // ─────────────────────────────────────────────────────────────
   const handleStartNewSlip = () => {
     setSelectedReceiptId('new');
+    setCustomSlipNumber('');
     setReceiptDate(getPktDateString());
     setPaymentMode('Cash');
     setBankName('');
@@ -269,6 +271,7 @@ export default function ManualReceiptsPage() {
     setIsSubmitting(true);
 
     const payload: CreateManualReceiptInput = {
+      slipNumber: customSlipNumber.trim() || undefined,
       receiptDate,
       paymentMode,
       bankName: bankName.trim() || undefined,
@@ -661,10 +664,10 @@ export default function ManualReceiptsPage() {
 
                 {/* Center Title */}
                 <div className="grow text-center px-1">
-                  <h1 className="font-serif font-black text-xl tracking-[0.12em] text-[#1c3829] leading-tight">
+                  <h1 className="font-serif font-black text-2xl sm:text-3xl tracking-[0.14em] text-[#1c3829] leading-tight">
                     {SOCIETY_CONTACT.name.toUpperCase()}
                   </h1>
-                  <div className="text-[8.5px] font-semibold text-[#2d5a3f] mt-1 space-y-0.5">
+                  <div className="text-[10px] sm:text-[11px] font-semibold text-[#2d5a3f] mt-1 space-y-0.5 leading-normal">
                     <div><strong>Head Office:</strong> {SOCIETY_CONTACT.headOffice}</div>
                     <div><strong>Site Office:</strong> {SOCIETY_CONTACT.siteOffice} &bull; <strong>Phones:</strong> {SOCIETY_CONTACT.phones}</div>
                   </div>
@@ -722,9 +725,20 @@ export default function ManualReceiptsPage() {
             <div className="shrink-0 flex items-center justify-between px-1 mb-2">
               <div className="flex items-center gap-1.5 text-[11px]">
                 <span className="font-bold text-slate-800">Receipt No:</span>
-                <span className="font-mono font-bold text-slate-900 bg-slate-100 border border-slate-300 px-2 py-0.5 rounded">
-                  {isViewingIssued ? activeRecord?.slipNumber : 'PV-REC-M-[AUTO-GENERATED]'}
-                </span>
+                {isViewingIssued ? (
+                  <span className="font-mono font-bold text-slate-900 bg-slate-100 border border-slate-300 px-2 py-0.5 rounded">
+                    {activeRecord?.slipNumber}
+                  </span>
+                ) : (
+                  <input
+                    type="text"
+                    value={customSlipNumber}
+                    onChange={(e) => setCustomSlipNumber(e.target.value)}
+                    placeholder="PV-REC-M-[AUTO-GENERATED]"
+                    title="Leave blank to auto-generate or type custom receipt number"
+                    className="font-mono font-bold text-slate-900 bg-emerald-50/40 border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] focus:bg-white px-2 py-0.5 rounded text-xs min-w-[210px] transition"
+                  />
+                )}
               </div>
 
               <div className="flex items-center gap-1.5 text-[11px]">

@@ -702,6 +702,7 @@ export interface ManualReceiptRecord {
 }
 
 export interface CreateManualReceiptInput {
+  slipNumber?: string;
   receiptDate: string;
   paymentMode: 'Cash' | 'Bank' | 'Cheque';
   bankName?: string;

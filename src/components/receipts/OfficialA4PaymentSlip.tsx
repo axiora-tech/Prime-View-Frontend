@@ -541,12 +541,12 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
                 HAZARA DIVISION • ABBOTTABAD
                 Under that, the title CASH RECEIPT */}
             <div className="grow text-center px-1">
-              <h1 className="font-serif font-black text-xl tracking-[0.12em] text-[#1c3829] leading-tight">
+              <h1 className="font-serif font-black text-2xl tracking-[0.14em] text-[#1c3829] leading-tight">
                 {SOCIETY_CONTACT.name.toUpperCase()}
               </h1>
-              <div className="text-[8.5px] font-semibold text-[#2d5a3f] mt-1 space-y-0.5">
+              <div className="text-[10px] font-semibold text-[#2d5a3f] mt-1 space-y-0.5 leading-normal">
                 <div><strong>Head Office:</strong> {SOCIETY_CONTACT.headOffice}</div>
-                <div><strong>Site Office:</strong> {SOCIETY_CONTACT.siteOffice} • <strong>Phones:</strong> {SOCIETY_CONTACT.phones}</div>
+                <div><strong>Site Office:</strong> {SOCIETY_CONTACT.siteOffice} &bull; <strong>Phones:</strong> {SOCIETY_CONTACT.phones}</div>
               </div>
 
               {/* Decorative mountain icon line below society header */}
