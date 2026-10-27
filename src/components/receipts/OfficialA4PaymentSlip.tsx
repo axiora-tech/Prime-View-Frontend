@@ -154,6 +154,7 @@ export interface SlipRenderModel {
   isTransferFeeCategory: boolean;
   isDownPaymentCategory: boolean;
   // Additive optional properties for manual receipts and previews:
+  customerPhone?: string;
   isOtherCategory?: boolean;
   otherCategoryLabel?: string;
   dueDayText?: string;
@@ -704,6 +705,13 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
                 value={formatSlipCnic(slip.cnic)}
                 labelWidth="60px"
               />
+              {Boolean(slip.customerPhone) && (
+                <FormUnderlineField
+                  label="Phone No."
+                  value={slip.customerPhone}
+                  labelWidth="60px"
+                />
+              )}
             </div>
             <div className="space-y-1">
               <FormUnderlineField
@@ -785,7 +793,7 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
                 <SlipCheckbox label="Booking" checked={slip.isBookingCategory} />
                 <SlipCheckbox label="Transfer Fee" checked={slip.isTransferFeeCategory} />
                 <SlipCheckbox label="Down Payment" checked={slip.isDownPaymentCategory} />
-                {Boolean(slip.isOtherCategory ?? isOtherCategory) && (
+                {Boolean(slip.receiptType === 'manual' || slip.isOtherCategory || isOtherCategory) && (
                   <SlipCheckbox
                     label={(slip.otherCategoryLabel || otherCategoryLabel) ? `Other: ${slip.otherCategoryLabel || otherCategoryLabel}` : 'Other'}
                     checked={Boolean(slip.isOtherCategory ?? isOtherCategory)}
