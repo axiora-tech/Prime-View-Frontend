@@ -468,6 +468,7 @@ export interface PublicSlipVerification {
   transactionRef?: string | null;
   verifiedAt?: string | null;
   issuer?: string | null;
+  receiptType?: 'manual' | string | null;
 }
 
 /**
@@ -658,5 +659,189 @@ export async function getUnreadReceiptsCount(since?: string, signal?: AbortSigna
     return res.data.unreadCount;
   }
   return 0;
+}
+
+export interface ManualReceiptRecord {
+  id: string;
+  slipNumber: string;
+  slipNumberFormatVersion: number;
+  securityHash: string;
+  integrityHash: string;
+  hashKeyVersion: number;
+  verificationToken: string;
+  qrTarget: string;
+  status: 'issued' | 'cancelled';
+  receiptDate: string;
+  paymentMode: 'Cash' | 'Bank' | 'Cheque';
+  bankName?: string | null;
+  transactionReference?: string | null;
+  depositDate?: string | null;
+  memberName: string;
+  fatherOrHusbandName?: string | null;
+  cnic?: string | null;
+  membershipNumber?: string | null;
+  bookingOrFileNumber?: string | null;
+  plotNumber?: string | null;
+  blockName?: string | null;
+  plotSize?: string | null;
+  plotType?: string | null;
+  paymentCategory: string;
+  otherCategoryLabel?: string | null;
+  membershipPlan?: string | null;
+  onAccountOf: string;
+  amount: number;
+  amountInWords: string;
+  issuedByAdminId: string;
+  issuedByName: string;
+  issuedAt: string;
+  cancelledAt?: string | null;
+  cancelReason?: string | null;
+  cancelledByAdminId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateManualReceiptInput {
+  receiptDate: string;
+  paymentMode: 'Cash' | 'Bank' | 'Cheque';
+  bankName?: string;
+  transactionReference?: string;
+  depositDate?: string;
+  memberName: string;
+  fatherOrHusbandName?: string;
+  cnic?: string;
+  membershipNumber?: string;
+  bookingOrFileNumber?: string;
+  plotNumber?: string;
+  blockName?: string;
+  plotSize?: string;
+  plotType?: string;
+  paymentCategory: string;
+  otherCategoryLabel?: string;
+  membershipPlan?: string;
+  onAccountOf: string;
+  amount: number;
+}
+
+export interface ManualReceiptsListResult {
+  receipts: ManualReceiptRecord[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+/**
+ * Issues a new manual receipt via POST /receipts/manual with Idempotency-Key.
+ */
+export async function createManualReceipt(
+  session: AdminSession,
+  input: CreateManualReceiptInput,
+  idempotencyKey: string
+): Promise<{ ok: boolean; receipt?: ManualReceiptRecord; error?: string; message?: string }> {
+  const token = session.token || getAdminToken() || undefined;
+  const res = await apiPost<{ receipt: ManualReceiptRecord }>(
+    '/receipts/manual',
+    input,
+    token,
+    { 'Idempotency-Key': idempotencyKey }
+  );
+
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: res.error || 'CREATE_MANUAL_RECEIPT_FAILED',
+      message: res.message || 'Failed to issue manual receipt.',
+    };
+  }
+
+  const receipt = (res.data as any)?.receipt || res.data;
+  return { ok: true, receipt };
+}
+
+/**
+ * Fetch manual receipts with pagination, search, and status filter.
+ * Calls backend GET /receipts/manual.
+ */
+export async function getManualReceipts(
+  session: AdminSession,
+  params?: {
+    page?: number;
+    pageSize?: number;
+    search?: string;
+    status?: 'all' | 'issued' | 'cancelled';
+  }
+): Promise<{ ok: boolean; data?: ManualReceiptsListResult; error?: string; message?: string }> {
+  const token = session.token || getAdminToken() || undefined;
+  const q = new URLSearchParams();
+  if (params?.page) q.set('page', String(params.page));
+  if (params?.pageSize) q.set('pageSize', String(params.pageSize));
+  if (params?.search) q.set('search', params.search);
+  if (params?.status) q.set('status', params.status);
+
+  const endpoint = `/receipts/manual${q.toString() ? `?${q.toString()}` : ''}`;
+  const res = await apiGet<ManualReceiptsListResult>(endpoint, token);
+
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: res.error || 'GET_MANUAL_RECEIPTS_FAILED',
+      message: res.message || 'Failed to fetch manual receipts.',
+    };
+  }
+
+  return { ok: true, data: res.data };
+}
+
+/**
+ * Fetch a single manual receipt by ID.
+ * Calls backend GET /receipts/manual/:id.
+ */
+export async function getManualReceiptById(
+  session: AdminSession,
+  id: string
+): Promise<{ ok: boolean; receipt?: ManualReceiptRecord; error?: string; message?: string }> {
+  const token = session.token || getAdminToken() || undefined;
+  const res = await apiGet<{ receipt: ManualReceiptRecord }>(`/receipts/manual/${id}`, token);
+
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: res.error || 'GET_MANUAL_RECEIPT_FAILED',
+      message: res.message || 'Failed to fetch manual receipt.',
+    };
+  }
+
+  const receipt = (res.data as any)?.receipt || res.data;
+  return { ok: true, receipt };
+}
+
+/**
+ * Cancels an issued manual receipt via POST /receipts/manual/:id/cancel with Idempotency-Key.
+ */
+export async function cancelManualReceipt(
+  session: AdminSession,
+  id: string,
+  reason: string,
+  idempotencyKey: string
+): Promise<{ ok: boolean; receipt?: ManualReceiptRecord; error?: string; message?: string }> {
+  const token = session.token || getAdminToken() || undefined;
+  const res = await apiPost<{ receipt: ManualReceiptRecord }>(
+    `/receipts/manual/${id}/cancel`,
+    { reason },
+    token,
+    { 'Idempotency-Key': idempotencyKey }
+  );
+
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: res.error || 'CANCEL_MANUAL_RECEIPT_FAILED',
+      message: res.message || 'Failed to cancel manual receipt.',
+    };
+  }
+
+  const receipt = (res.data as any)?.receipt || res.data;
+  return { ok: true, receipt };
 }
 
