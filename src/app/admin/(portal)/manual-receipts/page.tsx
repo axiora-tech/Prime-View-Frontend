@@ -36,10 +36,7 @@ import {
   ManualReceiptRecord,
 } from '@/lib/dal/receipts';
 import {
-  OfficialA4PaymentSlip,
-  SlipRenderModel,
   formatAmountInWords,
-  stripRoleFromOfficerName,
   useSlipQrCode,
   formatSlipCnic,
 } from '@/components/receipts/OfficialA4PaymentSlip';
@@ -124,8 +121,6 @@ export default function ManualReceiptsPage() {
   const [cancelSubmitting, setCancelSubmitting] = useState<boolean>(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
 
-  // Print Modal
-  const [printModalRecord, setPrintModalRecord] = useState<ManualReceiptRecord | null>(null);
 
   // Idempotency Key Ref
   const idempotencyKeyRef = useRef<string>('');
@@ -336,9 +331,13 @@ export default function ManualReceiptsPage() {
         if (typeof window !== 'undefined' && window.crypto?.randomUUID) {
           idempotencyKeyRef.current = window.crypto.randomUUID();
         }
-        setSuccessToast(`Official Receipt ${newReceipt.slipNumber} successfully issued!`);
-        // 4. Trigger print modal immediately
-        setPrintModalRecord(newReceipt);
+        setSuccessToast(`Official Receipt ${newReceipt.slipNumber} successfully issued! Opening print preview...`);
+        // 4. Trigger direct print dialog on the single Live A4 receipt
+        if (typeof window !== 'undefined') {
+          setTimeout(() => {
+            window.print();
+          }, 350);
+        }
       } else {
         setFormError(res.message || 'Failed to issue manual receipt.');
       }
@@ -388,55 +387,7 @@ export default function ManualReceiptsPage() {
     }
   };
 
-  // Convert active or draft to SlipRenderModel for printing
-  const slipModelForPrint: SlipRenderModel | null = useMemo(() => {
-    const rec = printModalRecord || activeRecord;
-    if (rec) {
-      return {
-        slipNumber: rec.slipNumber,
-        securityHash: rec.securityHash,
-        qrPayload: rec.qrTarget,
-        customerName: rec.memberName,
-        fatherOrHusbandName: rec.fatherOrHusbandName || '',
-        cnic: rec.cnic || '',
-        membershipNo: rec.membershipNumber || '',
-        bookingFileNo: rec.bookingOrFileNumber || '',
-        blockName: rec.blockName || '',
-        plotNumber: rec.plotNumber || '',
-        plotSize: rec.plotSize || '',
-        plotCategory: (rec.plotType as any) || 'Residential',
-        onAccountOf: rec.onAccountOf,
 
-        isInstallmentCategory: rec.paymentCategory === 'Installment',
-        isBookingCategory: rec.paymentCategory === 'Booking',
-        isDownPaymentCategory: rec.paymentCategory === 'Down Payment',
-        isFullSettlementCategory: rec.paymentCategory === 'Full settlement',
-        isTransferFeeCategory: rec.paymentCategory === 'Transfer Fee',
-        isOtherCategory: rec.paymentCategory === 'Other',
-        otherCategoryLabel: rec.otherCategoryLabel || undefined,
-
-        isFullPaymentPlan: rec.membershipPlan === 'Full Payment',
-        isInstallmentsPlan: rec.membershipPlan === 'Installments',
-
-        isCash: rec.paymentMode === 'Cash',
-        isBank: rec.paymentMode === 'Bank',
-        isCheque: rec.paymentMode === 'Cheque',
-        bankName: rec.bankName || '',
-        transactionRef: rec.transactionReference || '',
-        depositDate: rec.depositDate || '',
-
-        verifiedDate: rec.receiptDate,
-        verifiedBy: stripRoleFromOfficerName(rec.issuedByName),
-        amount: rec.amount,
-        amountInWords: rec.amountInWords,
-
-        dueDayText: 'before 05th day of each month',
-        receiptType: 'manual',
-        isPreview: false,
-      };
-    }
-    return null;
-  }, [printModalRecord, activeRecord]);
 
   if (!authChecked) {
     return (
@@ -482,7 +433,7 @@ export default function ManualReceiptsPage() {
       {/* ─────────────────────────────────────────────────────────────
           CLEAN FILTER BAR: ONLY ALL, ISSUED, CANCELLED + ACTIONS
          ───────────────────────────────────────────────────────────── */}
-      <div className="bg-white border-2 border-slate-200/90 rounded-2xl p-3 sm:p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-white border-2 border-slate-200/90 rounded-2xl p-3 sm:p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3 print:hidden">
         {/* Left: ONLY All, Issued, Cancelled Filter Tabs */}
         <div className="flex items-center gap-2">
           <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200 text-xs">
@@ -545,7 +496,9 @@ export default function ManualReceiptsPage() {
             <>
               <button
                 type="button"
-                onClick={() => setPrintModalRecord(activeRecord)}
+                onClick={() => {
+                  if (typeof window !== 'undefined') window.print();
+                }}
                 className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
@@ -605,7 +558,7 @@ export default function ManualReceiptsPage() {
 
       {/* Horizontal Chips of Receipts Matching Active Filter */}
       {filteredReceipts.length > 0 && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs print:hidden">
           <span className="text-[11px] font-bold text-slate-500 whitespace-nowrap">Slips:</span>
           {filteredReceipts.map((r) => {
             const isSelected = selectedReceiptId === r.id;
@@ -635,14 +588,14 @@ export default function ManualReceiptsPage() {
 
       {/* Feedback Alerts */}
       {formError && (
-        <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
+        <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2 print:hidden">
           <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
           <span>{formError}</span>
         </div>
       )}
 
       {successToast && (
-        <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center justify-between gap-2">
+        <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center justify-between gap-2 print:hidden">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>{successToast}</span>
@@ -663,11 +616,12 @@ export default function ManualReceiptsPage() {
       <form
         id="editable-a4-slip-form"
         onSubmit={handleIssueAndPrint}
-        className="bg-slate-200/90 p-2 sm:p-5 rounded-3xl border border-slate-300 shadow-inner flex justify-center"
+        className="bg-slate-200/90 p-2 sm:p-5 rounded-3xl border border-slate-300 shadow-inner flex justify-center print:bg-transparent print:p-0 print:border-none print:shadow-none print:m-0"
       >
         {/* A4 Sheet Container */}
         <div
-          className="relative bg-white w-full max-w-[794px] p-5 sm:p-7 shadow-xl rounded-md transition-all select-text"
+          id="pv-manual-live-slip-sheet"
+          className="relative bg-white w-full max-w-[794px] p-5 sm:p-7 shadow-xl rounded-md transition-all select-text print:max-w-none print:w-full print:p-0 print:shadow-none print:border-none"
           style={{
             border: '2px solid #1C3829',
             boxSizing: 'border-box',
@@ -1461,22 +1415,7 @@ export default function ManualReceiptsPage() {
         </div>
       </form>
 
-      {/* ─────────────────────────────────────────────────────────────
-          MODAL: OFFICIAL 3-COPY PRINT MODAL (AUTO OPENS ON SUBMIT)
-         ───────────────────────────────────────────────────────────── */}
-      {printModalRecord && slipModelForPrint && (
-        <OfficialA4PaymentSlip
-          slip={slipModelForPrint}
-          viewMode="full"
-          onClose={() => setPrintModalRecord(null)}
-          isReadOnly={false}
-          dueDayText="before 05th day of each month"
-          isOtherCategory={slipModelForPrint.isOtherCategory}
-          otherCategoryLabel={slipModelForPrint.otherCategoryLabel}
-          receiptType="manual"
-          isPreview={false}
-        />
-      )}
+
 
       {/* ─────────────────────────────────────────────────────────────
           MODAL: CANCELLATION REASON CONFIRMATION
@@ -1550,6 +1489,68 @@ export default function ManualReceiptsPage() {
           </div>
         </div>
       )}
+      {/* ─────────────────────────────────────────────────────────────
+          PRINT STYLES: DIRECT HIGH-FIDELITY PRINT OF SINGLE A4 RECEIPT
+         ───────────────────────────────────────────────────────────── */}
+      <style jsx global>{`
+        @media print {
+          @page {
+            size: A4 portrait;
+            margin: 6mm;
+          }
+          html, body {
+            background: #ffffff !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          .no-print,
+          header,
+          aside,
+          nav,
+          button,
+          footer,
+          #global-whatsapp-fab,
+          [data-portal-sidebar],
+          [data-portal-header],
+          .member-sidebar,
+          .admin-sidebar {
+            display: none !important;
+            visibility: hidden !important;
+          }
+          #editable-a4-slip-form {
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            display: block !important;
+            width: 100% !important;
+          }
+          #pv-manual-live-slip-sheet {
+            width: 100% !important;
+            max-width: 100% !important;
+            box-shadow: none !important;
+            border: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            box-sizing: border-box !important;
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
+          }
+          #pv-manual-live-slip-sheet input,
+          #pv-manual-live-slip-sheet select {
+            border: none !important;
+            outline: none !important;
+            background: transparent !important;
+            box-shadow: none !important;
+            color: #0f172a !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+        }
+      `}</style>
     </div>
   );
 }
