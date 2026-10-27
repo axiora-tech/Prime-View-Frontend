@@ -10,6 +10,7 @@ import {
   Lock,
   Search,
   CheckCircle2,
+  XCircle,
   AlertTriangle,
   PlusCircle,
   X,
@@ -55,33 +56,37 @@ export default function ManualReceiptsPage() {
   // ─────────────────────────────────────────────────────────────
   // FILTER STATE: ONLY ALL, ISSUED, CANCELLED
   // ─────────────────────────────────────────────────────────────
-  const [statusFilter, setStatusFilter] = useState<'all' | 'issued' | 'cancelled'>('all');
+  const [statusFilter, setStatusFilter] = useState<'new' | 'issued' | 'cancelled'>('new');
   const [issuedList, setIssuedList] = useState<ManualReceiptRecord[]>([]);
   const [loadingList, setLoadingList] = useState<boolean>(false);
-  const [selectedReceiptId, setSelectedReceiptId] = useState<string | 'new'>('new');
+  const [selectedReceiptId, setSelectedReceiptId] = useState<string | null>(null);
 
-  // Filtered list of receipts to select from
+  // Filtered list of receipts to display as cards
   const filteredReceipts = useMemo(() => {
-    return issuedList.filter((r) => {
-      if (statusFilter === 'all') return true;
-      return r.status === statusFilter;
-    });
+    if (statusFilter === 'new') return [];
+    return issuedList.filter((r) => r.status === statusFilter);
   }, [issuedList, statusFilter]);
 
-  // Is a filter currently active
-  const isFilterActive = statusFilter !== 'all' || selectedReceiptId !== 'new';
+  // Is a filter currently active (card queue mode)
+  const isFilterActive = statusFilter === 'issued' || statusFilter === 'cancelled';
 
-  // Currently displayed / active issued receipt (if inspecting an existing one or in filter view)
+  // Active record to populate in the print template when printing
   const activeRecord = useMemo(() => {
-    if (selectedReceiptId !== 'new') {
+    if (selectedReceiptId) {
       const match = issuedList.find((r) => r.id === selectedReceiptId);
       if (match) return match;
     }
-    if (statusFilter !== 'all' && filteredReceipts.length > 0) {
-      return filteredReceipts[0];
-    }
     return null;
-  }, [issuedList, selectedReceiptId, statusFilter, filteredReceipts]);
+  }, [issuedList, selectedReceiptId]);
+
+  const handlePrintCardSlip = (receipt: ManualReceiptRecord) => {
+    setSelectedReceiptId(receipt.id);
+    setTimeout(() => {
+      if (typeof window !== 'undefined') {
+        window.print();
+      }
+    }, 150);
+  };
 
   // ─────────────────────────────────────────────────────────────
   // EDITABLE SLIP FORM STATE (CLEAN EMPTY INITIAL VALUES)
@@ -175,8 +180,8 @@ export default function ManualReceiptsPage() {
     try {
       const res = await getManualReceipts(session, {
         page: 1,
-        pageSize: 50,
-        status: statusFilter,
+        pageSize: 100,
+        status: 'all',
       });
       if (res.ok && res.data) {
         setIssuedList(res.data.receipts || []);
@@ -186,7 +191,7 @@ export default function ManualReceiptsPage() {
     } finally {
       setLoadingList(false);
     }
-  }, [session, hasAuthority, statusFilter]);
+  }, [session, hasAuthority]);
 
   useEffect(() => {
     if (authChecked && hasAuthority) {
@@ -196,10 +201,9 @@ export default function ManualReceiptsPage() {
 
   // Counts for pills
   const counts = useMemo(() => {
-    const all = issuedList.length;
     const issued = issuedList.filter((r) => r.status === 'issued').length;
     const cancelled = issuedList.filter((r) => r.status === 'cancelled').length;
-    return { all, issued, cancelled };
+    return { issued, cancelled };
   }, [issuedList]);
 
   // ─────────────────────────────────────────────────────────────
@@ -225,8 +229,8 @@ export default function ManualReceiptsPage() {
   // FORM RESET & "NEW SLIP" ACTION
   // ─────────────────────────────────────────────────────────────
   const handleStartNewSlip = () => {
-    setStatusFilter('all');
-    setSelectedReceiptId('new');
+    setStatusFilter('new');
+    setSelectedReceiptId(null);
     setCustomSlipNumber('');
     setReceiptDate(getPktDateString());
     setPaymentMode('Bank');
@@ -446,57 +450,52 @@ export default function ManualReceiptsPage() {
           CLEAN FILTER BAR: ONLY ALL, ISSUED, CANCELLED + ACTIONS
          ───────────────────────────────────────────────────────────── */}
       <div className="bg-white border-2 border-slate-200/90 rounded-2xl p-3 sm:p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3 print:hidden">
-        {/* Left: ONLY All, Issued, Cancelled Filter Tabs */}
+        {/* Left: ONLY Issued & Cancelled Filter Tabs + New Slip */}
         <div className="flex items-center gap-2">
           <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200 text-xs">
-            <button
-              id="manual-filter-all"
-              type="button"
-              onClick={() => {
-                setStatusFilter('all');
-                if (issuedList.length > 0) {
-                  setSelectedReceiptId(issuedList[0].id);
-                }
-              }}
-              className={`px-3.5 py-1.5 rounded-lg font-bold transition cursor-pointer ${
-                statusFilter === 'all' && selectedReceiptId !== 'new'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              All
-            </button>
             <button
               id="manual-filter-issued"
               type="button"
               onClick={() => {
                 setStatusFilter('issued');
-                const first = issuedList.find((r) => r.status === 'issued');
-                if (first) setSelectedReceiptId(first.id);
+                setSelectedReceiptId(null);
               }}
-              className={`px-3.5 py-1.5 rounded-lg font-bold transition cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer ${
                 statusFilter === 'issued'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Issued
+              <span>Issued</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                  statusFilter === 'issued' ? 'bg-emerald-700 text-white' : 'bg-slate-200 text-slate-700'
+                }`}
+              >
+                {counts.issued}
+              </span>
             </button>
             <button
               id="manual-filter-cancelled"
               type="button"
               onClick={() => {
                 setStatusFilter('cancelled');
-                const first = issuedList.find((r) => r.status === 'cancelled');
-                if (first) setSelectedReceiptId(first.id);
+                setSelectedReceiptId(null);
               }}
-              className={`px-3.5 py-1.5 rounded-lg font-bold transition cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer ${
                 statusFilter === 'cancelled'
                   ? 'bg-rose-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Cancelled
+              <span>Cancelled</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                  statusFilter === 'cancelled' ? 'bg-rose-700 text-white' : 'bg-slate-200 text-slate-700'
+                }`}
+              >
+                {counts.cancelled}
+              </span>
             </button>
           </div>
 
@@ -505,7 +504,7 @@ export default function ManualReceiptsPage() {
             type="button"
             onClick={handleStartNewSlip}
             className={`px-3.5 py-1.5 rounded-xl border text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-              selectedReceiptId === 'new' && statusFilter === 'all'
+              statusFilter === 'new'
                 ? 'bg-[#1C3829] text-white border-[#1C3829] shadow-xs'
                 : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
             }`}
@@ -517,34 +516,10 @@ export default function ManualReceiptsPage() {
 
         {/* Right: Actions */}
         <div className="flex items-center gap-2 shrink-0">
-          {isViewingIssued ? (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof window !== 'undefined') window.print();
-                }}
-                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Print Official Slip</span>
-              </button>
-
-              {activeRecord?.status === 'issued' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCancelReason('');
-                    setCancelError(null);
-                    setShowCancelModal(true);
-                  }}
-                  className="px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
-                >
-                  <Ban className="w-3.5 h-3.5" />
-                  <span>Cancel Slip</span>
-                </button>
-              )}
-            </>
+          {isFilterActive ? (
+            <div className="text-xs text-slate-500 font-semibold px-2 py-1">
+              Showing {filteredReceipts.length} {statusFilter} {filteredReceipts.length === 1 ? 'slip' : 'slips'}
+            </div>
           ) : (
             <>
               <button
@@ -581,35 +556,6 @@ export default function ManualReceiptsPage() {
         </div>
       </div>
 
-      {/* Horizontal Chips of Receipts Matching Active Filter */}
-      {isFilterActive && filteredReceipts.length > 0 && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs print:hidden">
-          <span className="text-[11px] font-bold text-slate-500 whitespace-nowrap">Slips:</span>
-          {filteredReceipts.map((r) => {
-            const isSelected = selectedReceiptId === r.id;
-            const isCancelled = r.status === 'cancelled';
-            return (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => setSelectedReceiptId(r.id)}
-                className={`px-3 py-1 rounded-lg font-mono text-[11px] font-bold border transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                  isSelected
-                    ? isCancelled
-                      ? 'bg-rose-700 text-white border-rose-800 shadow-xs'
-                      : 'bg-emerald-700 text-white border-emerald-800 shadow-xs'
-                    : isCancelled
-                    ? 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
-                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <span>{r.slipNumber}</span>
-                <span className="font-sans font-normal text-[10px] opacity-80">({r.memberName})</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
 
       {/* Feedback Alerts */}
       {formError && (
@@ -636,299 +582,176 @@ export default function ManualReceiptsPage() {
       )}
 
       {/* ─────────────────────────────────────────────────────────────
-          CARD VIEW: SHOWN WHEN A FILTER IS APPLIED
+          CARDS QUEUE: SHOWN WHEN ISSUED OR CANCELLED FILTER IS ACTIVE
+          Matches the exact design from Receipts Verification Card!
          ───────────────────────────────────────────────────────────── */}
-      {isFilterActive && !activeRecord && (
-        <div className="bg-white border-2 border-dashed border-slate-300 rounded-3xl p-10 text-center space-y-4 print:hidden">
-          <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
-            <FileText className="w-6 h-6" />
-          </div>
-          <div className="space-y-1">
-            <h3 className="font-bold text-slate-800 text-sm">
-              No {statusFilter !== 'all' ? statusFilter : ''} Receipts Found
-            </h3>
-            <p className="text-xs text-slate-500">
-              There are currently no manual receipts under this filter.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleStartNewSlip}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1C3829] text-white text-xs font-bold hover:bg-[#233f2c] transition cursor-pointer"
-          >
-            <PlusCircle className="w-4 h-4" />
-            <span>+ Create New Slip</span>
-          </button>
-        </div>
-      )}
-
-      {isFilterActive && activeRecord && (
-        <div
-          id="manual-receipt-detail-card"
-          className="bg-white border-2 border-slate-200/90 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6 print:hidden"
-        >
-          {/* Card Top Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
-            <div className="flex items-start sm:items-center gap-4">
-              <div
-                className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
-                  activeRecord.status === 'cancelled'
-                    ? 'bg-rose-100 text-rose-700'
-                    : 'bg-emerald-100 text-emerald-800'
-                }`}
-              >
-                <Receipt className="w-6 h-6" />
-              </div>
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight font-mono">
-                    {activeRecord.slipNumber}
-                  </h2>
-                  <span
-                    className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider ${
-                      activeRecord.status === 'cancelled'
-                        ? 'bg-rose-100 text-rose-700 border border-rose-200'
-                        : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                    }`}
-                  >
-                    {activeRecord.status === 'cancelled' ? (
-                      <>
-                        <ShieldAlert className="w-3.5 h-3.5" />
-                        <span>CANCELLED</span>
-                      </>
-                    ) : (
-                      <>
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                        <span>OFFICIAL ISSUED</span>
-                      </>
-                    )}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
-                  <span>
-                    Receipt Date: <strong className="text-slate-700">{activeRecord.receiptDate}</strong>
-                  </span>
-                  <span>•</span>
-                  <span>
-                    Issued By: <strong className="text-slate-700">{activeRecord.issuedByName || 'Admin'}</strong>
-                  </span>
-                </p>
-              </div>
-            </div>
-
-            {/* Action buttons inside card */}
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof window !== 'undefined') window.print();
-                }}
-                className="px-4 py-2 rounded-xl bg-[#1C3829] hover:bg-[#233f2c] text-white text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Print Official Slip</span>
-              </button>
-
-              {activeRecord.status === 'issued' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCancelReason('');
-                    setCancelError(null);
-                    setShowCancelModal(true);
-                  }}
-                  className="px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
-                >
-                  <Ban className="w-3.5 h-3.5" />
-                  <span>Cancel Slip</span>
-                </button>
-              )}
-
+      {isFilterActive && (
+        <div className="space-y-4 print:hidden">
+          {filteredReceipts.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center space-y-3 shadow-xs">
+              <Receipt className="w-12 h-12 text-slate-300 mx-auto" />
+              <h3 className="font-serif font-bold text-base text-slate-800">
+                No {statusFilter === 'issued' ? 'Issued' : 'Cancelled'} Receipts in this Queue
+              </h3>
+              <p className="text-xs text-slate-500 max-w-md mx-auto">
+                There are currently no manual receipts matching the selected {statusFilter} filter.
+              </p>
               <button
                 type="button"
                 onClick={handleStartNewSlip}
-                className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1C3829] text-white text-xs font-bold hover:bg-[#233f2c] transition cursor-pointer mt-2"
               >
-                <PlusCircle className="w-3.5 h-3.5" />
-                <span>+ New Slip</span>
+                <PlusCircle className="w-4 h-4" />
+                <span>+ Issue New Slip</span>
               </button>
             </div>
-          </div>
+          ) : (
+            filteredReceipts.map((r) => (
+              <div
+                key={r.id}
+                className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-6 shadow-xs hover:border-teal-600/30 transition-all flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-6 overflow-hidden"
+              >
+                {/* Left Details */}
+                <div className="space-y-3 flex-1">
+                  {/* Top row: Member Name, Membership No, Plot, Category, Plot Type, Status */}
+                  <div className="flex items-center gap-2.5 sm:gap-3 flex-wrap">
+                    <span className="font-serif font-bold text-base text-slate-900">
+                      {r.memberName}
+                    </span>
+                    {r.membershipNumber && (
+                      <span className="font-mono text-xs text-slate-500 font-semibold bg-slate-100 px-2 py-0.5 rounded">
+                        {r.membershipNumber}
+                      </span>
+                    )}
+                    <span className="text-xs text-slate-400">&bull;</span>
+                    <span className="font-bold text-xs text-teal-800 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded">
+                      Plot {r.plotNumber || '—'} ({r.blockName || 'Elite Block'})
+                    </span>
+                    <span className="text-xs text-slate-400">&bull;</span>
+                    <span className="text-xs font-semibold text-slate-700">
+                      {r.onAccountOf || r.paymentCategory}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-900 border border-indigo-200">
+                      {r.plotType || 'Residential'}
+                    </span>
+                    {r.status === 'issued' ? (
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-200 flex items-center gap-1">
+                        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                        <span>Verified</span>
+                      </span>
+                    ) : (
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-900 border border-rose-200 flex items-center gap-1">
+                        <XCircle className="w-3 h-3 text-rose-600" />
+                        <span>Cancelled</span>
+                      </span>
+                    )}
 
-          {/* Cancelled Alert Banner */}
-          {activeRecord.status === 'cancelled' && (
-            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-3">
-              <ShieldAlert className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <p className="font-bold text-rose-900">This slip has been officially cancelled</p>
-                <p>
-                  Cancelled status recorded
-                  {activeRecord.cancelledAt && ` on ${new Date(activeRecord.cancelledAt).toLocaleString()}`}
-                </p>
-                {activeRecord.cancelReason && (
-                  <p className="italic bg-rose-100/60 p-2 rounded-lg border border-rose-200 mt-1">
-                    &ldquo;{activeRecord.cancelReason}&rdquo;
-                  </p>
-                )}
-              </div>
-            </div>
-          )}
+                    {/* Member details from receipt */}
+                    {r.fatherOrHusbandName && (
+                      <span className="text-xs text-slate-500 font-medium">
+                        S/O {r.fatherOrHusbandName}
+                      </span>
+                    )}
+                    {r.cnic && (
+                      <span className="font-mono text-[11px] text-slate-600 bg-slate-100/80 px-2 py-0.5 rounded border border-slate-200">
+                        CNIC: {formatSlipCnic(r.cnic)}
+                      </span>
+                    )}
+                  </div>
 
-          {/* 4 Summary Highlight Metric Tiles */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Tile 1: Amount */}
-            <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200/80 space-y-1">
-              <span className="text-[11px] font-bold tracking-wider uppercase text-emerald-800">Amount Received</span>
-              <div className="text-2xl font-black text-emerald-900 font-mono">
-                PKR {activeRecord.amount.toLocaleString()}/-
-              </div>
-              <p className="text-[11px] text-emerald-700 italic truncate" title={activeRecord.amountInWords}>
-                {activeRecord.amountInWords}
-              </p>
-            </div>
+                  {/* Financial details row - exact 4 columns from screenshot */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-slate-50 p-3.5 rounded-xl border border-slate-100">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                        DEPOSITED AMOUNT
+                      </span>
+                      <span className="font-serif font-bold text-sm text-emerald-800">
+                        Rs {r.amount.toLocaleString()}
+                      </span>
+                    </div>
 
-            {/* Tile 2: Payment Mode */}
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
-              <span className="text-[11px] font-bold tracking-wider uppercase text-slate-500">Payment Received In</span>
-              <div className="text-base font-black text-slate-800">
-                {activeRecord.paymentMode} {activeRecord.bankName ? `• ${activeRecord.bankName}` : ''}
-              </div>
-              <p className="text-[11px] text-slate-500 truncate">
-                {activeRecord.transactionReference
-                  ? `Ref: ${activeRecord.transactionReference}`
-                  : `Deposit date: ${activeRecord.depositDate}`}
-              </p>
-            </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                        DEPOSITORY BANK
+                      </span>
+                      <span className="font-semibold text-slate-800 truncate block">
+                        {r.bankName || (r.paymentMode === 'Cash' ? 'Cash Payment' : 'Meezan Bank Limited')}
+                      </span>
+                    </div>
 
-            {/* Tile 3: Category */}
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
-              <span className="text-[11px] font-bold tracking-wider uppercase text-slate-500">Payment Category</span>
-              <div className="text-base font-black text-slate-800">
-                {activeRecord.paymentCategory === 'Other' && activeRecord.otherCategoryLabel
-                  ? activeRecord.otherCategoryLabel
-                  : activeRecord.paymentCategory}
-              </div>
-              <p className="text-[11px] text-slate-500 truncate" title={activeRecord.onAccountOf}>
-                On a/c: {activeRecord.onAccountOf}
-              </p>
-            </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                        BANK REF / CHALLAN
+                      </span>
+                      <span className="font-mono font-bold text-slate-800 truncate block">
+                        {r.transactionReference || '—'}
+                      </span>
+                    </div>
 
-            {/* Tile 4: Plot Details */}
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
-              <span className="text-[11px] font-bold tracking-wider uppercase text-slate-500">Property Details</span>
-              <div className="text-base font-black text-slate-800">
-                {activeRecord.plotType || 'Residential'}
-              </div>
-              <p className="text-[11px] text-slate-500 truncate">
-                {activeRecord.plotNumber ? `Plot #${activeRecord.plotNumber}` : ''}{' '}
-                {activeRecord.blockName ? `(${activeRecord.blockName})` : ''}{' '}
-                {activeRecord.plotSize ? `• ${activeRecord.plotSize}` : ''}
-              </p>
-            </div>
-          </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                        DEPOSIT DATE
+                      </span>
+                      <span className="text-slate-700">
+                        {r.depositDate || r.receiptDate}
+                      </span>
+                    </div>
+                  </div>
 
-          {/* Structured Detail Grid: 3 Clean Panels */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
-            {/* Panel 1: Member Identity */}
-            <div className="p-5 rounded-2xl bg-white border border-slate-200 space-y-3 shadow-2xs">
-              <div className="flex items-center gap-2 text-slate-900 font-bold text-xs pb-2 border-b border-slate-100">
-                <User className="w-4 h-4 text-[#1C3829]" />
-                <span>Member Information</span>
-              </div>
-              <div className="space-y-2 text-xs">
-                <div>
-                  <span className="text-slate-400 text-[11px] block">Full Name</span>
-                  <span className="font-bold text-slate-800">{activeRecord.memberName}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 text-[11px] block">Father / Husband Name</span>
-                  <span className="font-semibold text-slate-700">{activeRecord.fatherOrHusbandName || '—'}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 text-[11px] block">CNIC No. (5-7-1)</span>
-                  <span className="font-mono font-bold text-slate-800">{formatSlipCnic(activeRecord.cnic)}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 text-[11px] block">Membership No.</span>
-                  <span className="font-mono font-bold text-slate-800">{activeRecord.membershipNumber || '—'}</span>
-                </div>
-              </div>
-            </div>
+                  {/* Bottom mint-green strip */}
+                  <div className="flex items-center gap-3 text-xs text-slate-600 flex-wrap bg-emerald-50/50 border border-emerald-100 px-3 py-2 rounded-xl">
+                    <span className="font-mono font-bold text-emerald-900">
+                      Slip #{r.slipNumber}
+                    </span>
+                    <span>&bull;</span>
+                    <span>
+                      Security Hash: <code className="text-[10px] font-mono">{r.securityHash}</code>
+                    </span>
+                    <span>&bull;</span>
+                    <span>
+                      Verified by: <strong>{r.issuedByName || 'Chief Executive Officer'}</strong>
+                    </span>
+                  </div>
 
-            {/* Panel 2: Property & Allocation */}
-            <div className="p-5 rounded-2xl bg-white border border-slate-200 space-y-3 shadow-2xs">
-              <div className="flex items-center gap-2 text-slate-900 font-bold text-xs pb-2 border-b border-slate-100">
-                <Home className="w-4 h-4 text-[#1C3829]" />
-                <span>Property &amp; Booking Details</span>
-              </div>
-              <div className="space-y-2 text-xs">
-                <div>
-                  <span className="text-slate-400 text-[11px] block">Booking / File No.</span>
-                  <span className="font-mono font-bold text-slate-800">{activeRecord.bookingOrFileNumber || '—'}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 text-[11px] block">Plot No. &amp; Block</span>
-                  <span className="font-bold text-slate-800">
-                    {activeRecord.plotNumber ? `Plot ${activeRecord.plotNumber}` : '—'}
-                    {activeRecord.blockName ? ` • ${activeRecord.blockName}` : ''}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-400 text-[11px] block">Plot Size</span>
-                  <span className="font-semibold text-slate-700">{activeRecord.plotSize || '—'}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 text-[11px] block">Plot Type</span>
-                  <span className="font-bold text-[#1C3829]">{activeRecord.plotType || 'Residential'}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Panel 3: Verification & Security */}
-            <div className="p-5 rounded-2xl bg-white border border-slate-200 space-y-3 shadow-2xs">
-              <div className="flex items-center gap-2 text-slate-900 font-bold text-xs pb-2 border-b border-slate-100">
-                <ShieldCheck className="w-4 h-4 text-[#1C3829]" />
-                <span>Digital Verification</span>
-              </div>
-              <div className="space-y-3 text-xs">
-                <div className="flex items-center gap-3">
-                  {activeQrUri ? (
-                    <img
-                      src={activeQrUri}
-                      alt="Verification QR"
-                      className="w-16 h-16 rounded-lg border border-slate-200 p-0.5 bg-white shrink-0"
-                    />
-                  ) : (
-                    <div className="w-16 h-16 rounded-lg bg-slate-100 flex items-center justify-center text-slate-400 shrink-0">
-                      <Receipt className="w-6 h-6" />
+                  {/* Cancellation Reason if cancelled */}
+                  {r.status === 'cancelled' && (
+                    <div className="text-xs text-rose-800 bg-rose-50 p-2.5 rounded-xl border border-rose-200">
+                      <strong>Cancellation Reason:</strong> {r.cancelReason || 'Cancelled by admin'}
+                      {r.cancelledAt && ` (${new Date(r.cancelledAt).toLocaleDateString()})`}
                     </div>
                   )}
-                  <div className="space-y-1 min-w-0">
-                    <span className="text-[10px] uppercase font-bold text-emerald-700">Official KPK Stamp</span>
-                    <p className="text-[11px] text-slate-500 leading-tight">
-                      Scan QR or click below to verify authentic society record.
-                    </p>
-                    <Link
-                      href={`/verify-slip?id=${activeRecord.id}`}
-                      target="_blank"
-                      className="text-[11px] font-bold text-[#1C3829] hover:underline inline-flex items-center gap-1"
-                    >
-                      <span>Verify Online &rarr;</span>
-                    </Link>
-                  </div>
                 </div>
-                <div>
-                  <span className="text-slate-400 text-[11px] block">Security Hash</span>
-                  <span
-                    className="font-mono text-[10px] text-slate-600 bg-slate-100 px-2 py-1 rounded block truncate"
-                    title={activeRecord.securityHash}
+
+                {/* Right Action buttons: ONLY Print button (no View Bank Slip Image button!) */}
+                <div className="flex flex-col sm:flex-row lg:flex-col items-stretch lg:items-end gap-2 w-full lg:w-auto shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handlePrintCardSlip(r)}
+                    className="px-4 py-2 bg-[#10251E] hover:bg-[#18392C] text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center gap-2 cursor-pointer min-h-[44px] min-w-[170px]"
                   >
-                    {activeRecord.securityHash}
-                  </span>
+                    <Printer className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span>View / Print A4 Slip</span>
+                  </button>
+
+                  {r.status === 'issued' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedReceiptId(r.id);
+                        setCancelReason('');
+                        setCancelError(null);
+                        setShowCancelModal(true);
+                      }}
+                      className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer min-h-[36px]"
+                    >
+                      <Ban className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                      <span>Cancel Slip</span>
+                    </button>
+                  )}
                 </div>
               </div>
-            </div>
-          </div>
+            ))
+          )}
         </div>
       )}
 
