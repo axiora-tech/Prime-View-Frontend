@@ -1,29 +1,27 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
-  FileText,
-  PlusCircle,
-  Search,
-  CheckCircle2,
-  AlertTriangle,
   Printer,
-  Eye,
-  Ban,
   RotateCcw,
   Loader2,
   Lock,
-  RefreshCw,
-  Building2,
-  CreditCard,
-  User,
-  DollarSign,
-  Calendar,
+  Search,
+  Filter,
+  CheckCircle2,
+  AlertTriangle,
   Send,
+  PlusCircle,
   X,
+  Ban,
+  ShieldCheck,
   ShieldAlert,
+  Info,
+  Calendar,
+  CreditCard,
+  FileText,
 } from 'lucide-react';
 import { getActiveAdminSession } from '@/lib/dal/adminAuth';
 import { AdminSession } from '@/lib/mock/types';
@@ -36,97 +34,46 @@ import {
 } from '@/lib/dal/receipts';
 import {
   OfficialA4PaymentSlip,
-  OfficialReceiptCopy,
   SlipRenderModel,
   formatAmountInWords,
   stripRoleFromOfficerName,
+  useSlipQrCode,
 } from '@/components/receipts/OfficialA4PaymentSlip';
 
 function getPktDateString(): string {
-  // PKT is UTC+5
   const pktDate = new Date(Date.now() + 5 * 3600 * 1000);
   return pktDate.toISOString().split('T')[0];
 }
 
-function buildSlipModel(record: ManualReceiptRecord): SlipRenderModel {
-  return {
-    slipNumber: record.slipNumber,
-    securityHash: record.securityHash,
-    qrPayload: record.qrTarget,
-    customerName: record.memberName,
-    fatherOrHusbandName: record.fatherOrHusbandName || '',
-    cnic: record.cnic || '',
-    membershipNo: record.membershipNumber || '',
-    bookingFileNo: record.bookingOrFileNumber || '',
-    blockName: record.blockName || '',
-    plotNumber: record.plotNumber || '',
-    plotSize: record.plotSize || '',
-    plotCategory: (record.plotType as any) || 'Residential',
-    onAccountOf: record.onAccountOf,
-
-    isInstallmentCategory: record.paymentCategory === 'Installment',
-    isBookingCategory: record.paymentCategory === 'Booking',
-    isDownPaymentCategory: record.paymentCategory === 'Down Payment',
-    isFullSettlementCategory: record.paymentCategory === 'Full settlement',
-    isTransferFeeCategory: record.paymentCategory === 'Transfer Fee',
-    isOtherCategory: record.paymentCategory === 'Other',
-    otherCategoryLabel: record.otherCategoryLabel || '',
-
-    isFullPaymentPlan: record.membershipPlan === 'Full Payment',
-    isInstallmentsPlan: record.membershipPlan === 'Installments',
-
-    isCash: record.paymentMode === 'Cash',
-    isBank: record.paymentMode === 'Bank',
-    isCheque: record.paymentMode === 'Cheque',
-    bankName: record.bankName || '',
-    transactionRef: record.transactionReference || '',
-    depositDate: record.depositDate || '',
-
-    verifiedDate: record.receiptDate,
-    verifiedBy: stripRoleFromOfficerName(record.issuedByName),
-    amount: record.amount,
-    amountInWords: record.amountInWords,
-
-    dueDayText: 'before 01st day of each month',
-    receiptType: 'manual',
-    isPreview: false,
-  };
-}
+const SOCIETY_CONTACT = {
+  name: 'Prime View',
+  headOffice: 'Opposite GDA Trust Plaza, Supply, Abbottabad',
+  siteOffice: 'Murree Road, Abbottabad',
+  phones: '0992-411333, 411444, 411555',
+};
 
 export default function ManualReceiptsPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const [session, setSession] = useState<AdminSession | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
 
-  // Active view: 'queue' (Ledger table & filters) or 'issue' (Form + Live A4 Preview)
-  const initialTab = searchParams.get('tab') === 'issue' ? 'issue' : 'queue';
-  const [activeTab, setActiveTab] = useState<'queue' | 'issue'>(initialTab);
-
   // ─────────────────────────────────────────────────────────────
-  // QUEUE & FILTER STATE
+  // FILTER & RECENT RECEIPTS STATE
   // ─────────────────────────────────────────────────────────────
-  const [receipts, setReceipts] = useState<ManualReceiptRecord[]>([]);
-  const [totalCount, setTotalCount] = useState<number>(0);
-  const [loadingList, setLoadingList] = useState<boolean>(true);
-  const [listError, setListError] = useState<string | null>(null);
+  const [issuedList, setIssuedList] = useState<ManualReceiptRecord[]>([]);
+  const [loadingList, setLoadingList] = useState<boolean>(false);
+  const [filterSearch, setFilterSearch] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'issued' | 'cancelled'>('all');
-  const [searchTerm, setSearchTerm] = useState<string>('');
-  const [currentPage, setCurrentPage] = useState<number>(1);
-  const pageSize = 15;
+  const [selectedReceiptId, setSelectedReceiptId] = useState<string | 'new'>('new');
 
-  // View Modal state (A4 Slip Modal)
-  const [viewingRecord, setViewingRecord] = useState<ManualReceiptRecord | null>(null);
-
-  // Cancellation Modal state
-  const [cancellingRecord, setCancellingRecord] = useState<ManualReceiptRecord | null>(null);
-  const [cancelReason, setCancelReason] = useState<string>('');
-  const [cancelSubmitting, setCancelSubmitting] = useState<boolean>(false);
-  const [cancelError, setCancelError] = useState<string | null>(null);
-  const cancelIdempotencyRef = useRef<string>('');
+  // Currently displayed / active issued receipt (if inspecting an existing one)
+  const activeRecord = useMemo(() => {
+    if (selectedReceiptId === 'new') return null;
+    return issuedList.find((r) => r.id === selectedReceiptId) || null;
+  }, [issuedList, selectedReceiptId]);
 
   // ─────────────────────────────────────────────────────────────
-  // ISSUANCE FORM STATE
+  // EDITABLE SLIP FORM STATE
   // ─────────────────────────────────────────────────────────────
   const [receiptDate, setReceiptDate] = useState<string>(getPktDateString());
   const [paymentMode, setPaymentMode] = useState<'Cash' | 'Bank' | 'Cheque'>('Cash');
@@ -134,7 +81,7 @@ export default function ManualReceiptsPage() {
   const [transactionReference, setTransactionReference] = useState<string>('');
   const [depositDate, setDepositDate] = useState<string>('');
 
-  // Member Details
+  // Member Identity
   const [memberName, setMemberName] = useState<string>('');
   const [fatherOrHusbandName, setFatherOrHusbandName] = useState<string>('');
   const [cnic, setCnic] = useState<string>('');
@@ -143,8 +90,8 @@ export default function ManualReceiptsPage() {
   // Property Details
   const [bookingOrFileNumber, setBookingOrFileNumber] = useState<string>('');
   const [plotNumber, setPlotNumber] = useState<string>('');
-  const [blockName, setBlockName] = useState<string>('');
-  const [plotSize, setPlotSize] = useState<string>('');
+  const [blockName, setBlockName] = useState<string>('Abbott Block');
+  const [plotSize, setPlotSize] = useState<string>('5 Marla');
   const [plotType, setPlotType] = useState<'Residential' | 'Commercial'>('Residential');
 
   // Categories
@@ -156,23 +103,28 @@ export default function ManualReceiptsPage() {
   const [onAccountOf, setOnAccountOf] = useState<string>('Monthly installment #1');
   const [amount, setAmount] = useState<string>('71130');
 
-  // Submission State
+  // Submitting & Feedback
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [issuedReceipt, setIssuedReceipt] = useState<ManualReceiptRecord | null>(null);
-  const [showIssuedModal, setShowIssuedModal] = useState<boolean>(false);
+  const [successToast, setSuccessToast] = useState<string | null>(null);
 
-  // Idempotency Key Ref for form creation
-  const createIdempotencyRef = useRef<string>('');
-  if (!createIdempotencyRef.current && typeof window !== 'undefined' && window.crypto?.randomUUID) {
-    createIdempotencyRef.current = window.crypto.randomUUID();
+  // Cancellation Modal
+  const [showCancelModal, setShowCancelModal] = useState<boolean>(false);
+  const [cancelReason, setCancelReason] = useState<string>('');
+  const [cancelSubmitting, setCancelSubmitting] = useState<boolean>(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+
+  // Print Modal
+  const [printModalRecord, setPrintModalRecord] = useState<ManualReceiptRecord | null>(null);
+
+  // Idempotency Key Ref
+  const idempotencyKeyRef = useRef<string>('');
+  if (!idempotencyKeyRef.current && typeof window !== 'undefined' && window.crypto?.randomUUID) {
+    idempotencyKeyRef.current = window.crypto.randomUUID();
   }
 
-  // Mobile Sub-Tab for Form vs Preview
-  const [mobileTab, setMobileTab] = useState<'form' | 'preview'>('form');
-
   // ─────────────────────────────────────────────────────────────
-  // AUTH CHECK
+  // AUTHENTICATION & ACCESS CONTROL
   // ─────────────────────────────────────────────────────────────
   useEffect(() => {
     const s = getActiveAdminSession();
@@ -193,135 +145,58 @@ export default function ManualReceiptsPage() {
     );
 
   // ─────────────────────────────────────────────────────────────
-  // FETCH MANUAL RECEIPTS LIST
+  // FETCH MANUAL RECEIPTS FOR FILTER
   // ─────────────────────────────────────────────────────────────
-  const fetchReceiptsList = useCallback(async () => {
+  const loadReceiptsFilter = useCallback(async () => {
     if (!session || !hasAuthority) return;
     setLoadingList(true);
-    setListError(null);
-
     try {
       const res = await getManualReceipts(session, {
-        page: currentPage,
-        pageSize,
-        search: searchTerm.trim() || undefined,
+        page: 1,
+        pageSize: 50,
+        search: filterSearch.trim() || undefined,
         status: statusFilter,
       });
-
       if (res.ok && res.data) {
-        setReceipts(res.data.receipts || []);
-        setTotalCount(res.data.total || 0);
-      } else {
-        setListError(res.message || 'Failed to load manual receipts.');
+        setIssuedList(res.data.receipts || []);
       }
-    } catch (err: any) {
-      setListError(err?.message || 'Network error fetching manual receipts.');
+    } catch {
+      // non-fatal
     } finally {
       setLoadingList(false);
     }
-  }, [session, hasAuthority, currentPage, pageSize, searchTerm, statusFilter]);
+  }, [session, hasAuthority, filterSearch, statusFilter]);
 
   useEffect(() => {
     if (authChecked && hasAuthority) {
-      fetchReceiptsList();
+      loadReceiptsFilter();
     }
-  }, [authChecked, hasAuthority, fetchReceiptsList]);
+  }, [authChecked, hasAuthority, loadReceiptsFilter]);
 
   // ─────────────────────────────────────────────────────────────
-  // LIVE A4 PREVIEW COMPUTATIONS
+  // NUMERIC AMOUNT & AMOUNT IN WORDS
   // ─────────────────────────────────────────────────────────────
   const numericAmount = useMemo(() => {
+    if (activeRecord) return activeRecord.amount;
     const parsed = parseInt(amount, 10);
     return isNaN(parsed) || parsed < 0 ? 0 : parsed;
-  }, [amount]);
+  }, [amount, activeRecord]);
 
   const calculatedAmountInWords = useMemo(() => {
+    if (activeRecord) return activeRecord.amountInWords;
     return formatAmountInWords(numericAmount);
-  }, [numericAmount]);
+  }, [numericAmount, activeRecord]);
 
   const maxDate = getPktDateString();
 
-  const previewModel: SlipRenderModel = useMemo(() => {
-    const isCash = paymentMode === 'Cash';
-    const isBank = paymentMode === 'Bank';
-    const isCheque = paymentMode === 'Cheque';
-
-    return {
-      slipNumber: 'PREVIEW-ONLY',
-      securityHash: 'PV-SEC-PREVIEW-ONLY',
-      qrPayload: '',
-      customerName: memberName.trim(),
-      fatherOrHusbandName: fatherOrHusbandName.trim(),
-      cnic: cnic.trim(),
-      membershipNo: membershipNumber.trim(),
-      bookingFileNo: bookingOrFileNumber.trim(),
-      blockName: blockName.trim(),
-      plotNumber: plotNumber.trim(),
-      plotSize: plotSize.trim(),
-      plotCategory: plotType,
-      onAccountOf: onAccountOf.trim(),
-
-      isInstallmentCategory: paymentCategory === 'Installment',
-      isBookingCategory: paymentCategory === 'Booking',
-      isDownPaymentCategory: paymentCategory === 'Down Payment',
-      isFullSettlementCategory: paymentCategory === 'Full settlement',
-      isTransferFeeCategory: paymentCategory === 'Transfer Fee',
-      isOtherCategory: paymentCategory === 'Other',
-      otherCategoryLabel: otherCategoryLabel.trim(),
-
-      isFullPaymentPlan: membershipPlan === 'Full Payment',
-      isInstallmentsPlan: membershipPlan === 'Installments',
-
-      isCash,
-      isBank,
-      isCheque,
-      bankName: bankName.trim(),
-      transactionRef: transactionReference.trim(),
-      depositDate: isCash ? '' : depositDate,
-
-      verifiedDate: receiptDate,
-      verifiedBy: stripRoleFromOfficerName(session?.fullName || 'Cashier'),
-      amount: numericAmount,
-      amountInWords: calculatedAmountInWords,
-
-      dueDayText: 'before 01st day of each month',
-      receiptType: 'manual',
-      isPreview: true,
-    };
-  }, [
-    paymentMode,
-    memberName,
-    fatherOrHusbandName,
-    cnic,
-    membershipNumber,
-    bookingOrFileNumber,
-    blockName,
-    plotNumber,
-    plotSize,
-    plotType,
-    onAccountOf,
-    paymentCategory,
-    otherCategoryLabel,
-    membershipPlan,
-    bankName,
-    transactionReference,
-    depositDate,
-    receiptDate,
-    session?.fullName,
-    numericAmount,
-    calculatedAmountInWords,
-  ]);
-
-  // Model for Issued Receipt Modal
-  const issuedSlipModel: SlipRenderModel | null = useMemo(() => {
-    if (!issuedReceipt) return null;
-    return buildSlipModel(issuedReceipt);
-  }, [issuedReceipt]);
+  // QR Code for active/issued slip
+  const activeQrUri = useSlipQrCode(activeRecord?.qrTarget || '');
 
   // ─────────────────────────────────────────────────────────────
-  // FORM RESET & SUBMISSION HANDLERS
+  // FORM RESET & "NEW SLIP" ACTION
   // ─────────────────────────────────────────────────────────────
-  const resetForm = () => {
+  const handleStartNewSlip = () => {
+    setSelectedReceiptId('new');
     setReceiptDate(getPktDateString());
     setPaymentMode('Cash');
     setBankName('');
@@ -333,8 +208,8 @@ export default function ManualReceiptsPage() {
     setMembershipNumber('');
     setBookingOrFileNumber('');
     setPlotNumber('');
-    setBlockName('');
-    setPlotSize('');
+    setBlockName('Abbott Block');
+    setPlotSize('5 Marla');
     setPlotType('Residential');
     setPaymentCategory('Installment');
     setOtherCategoryLabel('');
@@ -342,14 +217,19 @@ export default function ManualReceiptsPage() {
     setOnAccountOf('Monthly installment #1');
     setAmount('71130');
     setFormError(null);
+    setSuccessToast(null);
     if (typeof window !== 'undefined' && window.crypto?.randomUUID) {
-      createIdempotencyRef.current = window.crypto.randomUUID();
+      idempotencyKeyRef.current = window.crypto.randomUUID();
     }
   };
 
-  const handleCreateSubmit = async (e: React.FormEvent) => {
+  // ─────────────────────────────────────────────────────────────
+  // SUBMIT & PRINT ACTION
+  // ─────────────────────────────────────────────────────────────
+  const handleIssueAndPrint = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    setSuccessToast(null);
 
     if (!session || !hasAuthority) {
       setFormError('You do not have permission to issue receipts.');
@@ -361,23 +241,18 @@ export default function ManualReceiptsPage() {
       return;
     }
 
-    if (!paymentMode) {
-      setFormError('Payment mode is required.');
+    if (!memberName.trim()) {
+      setFormError('Please enter the Member Name.');
       return;
     }
 
     if ((paymentMode === 'Bank' || paymentMode === 'Cheque') && !bankName.trim()) {
-      setFormError('Bank name is required for Bank or Cheque payments.');
-      return;
-    }
-
-    if (!memberName.trim()) {
-      setFormError('Member name is required.');
+      setFormError('Please specify the Bank Name for Bank/Cheque payment.');
       return;
     }
 
     if (!onAccountOf.trim()) {
-      setFormError('On account of field is required.');
+      setFormError('Please specify the "On account of" field.');
       return;
     }
 
@@ -407,7 +282,7 @@ export default function ManualReceiptsPage() {
       plotNumber: plotNumber.trim() || undefined,
       blockName: blockName.trim() || undefined,
       plotSize: plotSize.trim() || undefined,
-      plotType: plotType || undefined,
+      plotType,
       paymentCategory,
       otherCategoryLabel: paymentCategory === 'Other' ? otherCategoryLabel.trim() : undefined,
       membershipPlan,
@@ -419,45 +294,41 @@ export default function ManualReceiptsPage() {
       const res = await createManualReceipt(
         session,
         payload,
-        createIdempotencyRef.current || 'manual-receipt-key'
+        idempotencyKeyRef.current || 'manual-issue-key'
       );
 
       if (res.ok && res.receipt) {
-        setIssuedReceipt(res.receipt);
-        setShowIssuedModal(true);
+        const newReceipt = res.receipt;
+        // 1. Add to filter list at top
+        setIssuedList((prev) => [newReceipt, ...prev.filter((r) => r.id !== newReceipt.id)]);
+        // 2. Select it in the filter
+        setSelectedReceiptId(newReceipt.id);
+        // 3. Reset idempotency key for next issuance
         if (typeof window !== 'undefined' && window.crypto?.randomUUID) {
-          createIdempotencyRef.current = window.crypto.randomUUID();
+          idempotencyKeyRef.current = window.crypto.randomUUID();
         }
-        // Refresh ledger queue in background
-        fetchReceiptsList();
+        setSuccessToast(`Official Receipt ${newReceipt.slipNumber} successfully issued!`);
+        // 4. Trigger print modal immediately
+        setPrintModalRecord(newReceipt);
       } else {
         setFormError(res.message || 'Failed to issue manual receipt.');
       }
     } catch (err: any) {
-      setFormError(err?.message || 'Network error occurred while issuing manual receipt.');
+      setFormError(err?.message || 'Network error occurred while issuing receipt.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   // ─────────────────────────────────────────────────────────────
-  // CANCELLATION HANDLERS
+  // CANCELLATION HANDLER
   // ─────────────────────────────────────────────────────────────
-  const openCancelModal = (record: ManualReceiptRecord) => {
-    setCancellingRecord(record);
-    setCancelReason('');
-    setCancelError(null);
-    if (typeof window !== 'undefined' && window.crypto?.randomUUID) {
-      cancelIdempotencyRef.current = window.crypto.randomUUID();
-    }
-  };
-
   const handleConfirmCancel = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!cancellingRecord || !session || !hasAuthority) return;
+    if (!activeRecord || !session || !hasAuthority) return;
 
     if (!cancelReason.trim()) {
-      setCancelError('Please provide a reason for cancelling this receipt.');
+      setCancelError('Please specify the cancellation reason.');
       return;
     }
 
@@ -467,41 +338,77 @@ export default function ManualReceiptsPage() {
     try {
       const res = await cancelManualReceipt(
         session,
-        cancellingRecord.id,
+        activeRecord.id,
         cancelReason.trim(),
-        cancelIdempotencyRef.current || 'cancel-key'
+        window.crypto?.randomUUID ? window.crypto.randomUUID() : 'cancel-token'
       );
 
       if (res.ok && res.receipt) {
-        // Update item in local list
-        setReceipts((prev) =>
+        setIssuedList((prev) =>
           prev.map((item) => (item.id === res.receipt?.id ? res.receipt : item))
         );
-        setCancellingRecord(null);
+        setShowCancelModal(false);
+        setSuccessToast(`Receipt ${activeRecord.slipNumber} marked as CANCELLED.`);
       } else {
         setCancelError(res.message || 'Failed to cancel receipt.');
       }
     } catch (err: any) {
-      setCancelError(err?.message || 'Network error cancelling receipt.');
+      setCancelError(err?.message || 'Error occurred while cancelling receipt.');
     } finally {
       setCancelSubmitting(false);
     }
   };
 
-  // ─────────────────────────────────────────────────────────────
-  // STATS COUNTERS
-  // ─────────────────────────────────────────────────────────────
-  const stats = useMemo(() => {
-    const totalIssuedCount = receipts.filter((r) => r.status === 'issued').length;
-    const totalCancelledCount = receipts.filter((r) => r.status === 'cancelled').length;
-    const totalAmount = receipts
-      .filter((r) => r.status === 'issued')
-      .reduce((sum, r) => sum + r.amount, 0);
+  // Convert active or draft to SlipRenderModel for printing
+  const slipModelForPrint: SlipRenderModel | null = useMemo(() => {
+    const rec = printModalRecord || activeRecord;
+    if (rec) {
+      return {
+        slipNumber: rec.slipNumber,
+        securityHash: rec.securityHash,
+        qrPayload: rec.qrTarget,
+        customerName: rec.memberName,
+        fatherOrHusbandName: rec.fatherOrHusbandName || '',
+        cnic: rec.cnic || '',
+        membershipNo: rec.membershipNumber || '',
+        bookingFileNo: rec.bookingOrFileNumber || '',
+        blockName: rec.blockName || '',
+        plotNumber: rec.plotNumber || '',
+        plotSize: rec.plotSize || '',
+        plotCategory: (rec.plotType as any) || 'Residential',
+        onAccountOf: rec.onAccountOf,
 
-    return { totalIssuedCount, totalCancelledCount, totalAmount };
-  }, [receipts]);
+        isInstallmentCategory: rec.paymentCategory === 'Installment',
+        isBookingCategory: rec.paymentCategory === 'Booking',
+        isDownPaymentCategory: rec.paymentCategory === 'Down Payment',
+        isFullSettlementCategory: rec.paymentCategory === 'Full settlement',
+        isTransferFeeCategory: rec.paymentCategory === 'Transfer Fee',
+        isOtherCategory: rec.paymentCategory === 'Other',
+        otherCategoryLabel: rec.otherCategoryLabel || undefined,
 
-  // If not authenticated yet
+        isFullPaymentPlan: rec.membershipPlan === 'Full Payment',
+        isInstallmentsPlan: rec.membershipPlan === 'Installments',
+
+        isCash: rec.paymentMode === 'Cash',
+        isBank: rec.paymentMode === 'Bank',
+        isCheque: rec.paymentMode === 'Cheque',
+        bankName: rec.bankName || '',
+        transactionRef: rec.transactionReference || '',
+        depositDate: rec.depositDate || '',
+
+        verifiedDate: rec.receiptDate,
+        verifiedBy: stripRoleFromOfficerName(rec.issuedByName),
+        amount: rec.amount,
+        amountInWords: rec.amountInWords,
+
+        dueDayText: 'before 01st day of each month',
+        receiptType: 'manual',
+        isPreview: false,
+      };
+    }
+    return null;
+  }, [printModalRecord, activeRecord]);
+
   if (!authChecked) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
@@ -513,7 +420,6 @@ export default function ManualReceiptsPage() {
     );
   }
 
-  // Unauthorized view
   if (!hasAuthority) {
     return (
       <div className="max-w-xl mx-auto mt-16 p-8 bg-white border border-rose-200 rounded-3xl shadow-sm text-center">
@@ -522,7 +428,7 @@ export default function ManualReceiptsPage() {
         </div>
         <h2 className="text-xl font-bold text-slate-900 mb-2">Access Restricted</h2>
         <p className="text-sm text-slate-600 mb-6">
-          You do not have the <strong>Manual Receipts Authority</strong> module permission. Please contact your Super Administrator to grant you access.
+          You do not have the <strong>Manual Receipts Authority</strong> module permission. Please contact your Super Administrator.
         </p>
         <Link
           href="/admin/dashboard"
@@ -534,885 +440,861 @@ export default function ManualReceiptsPage() {
     );
   }
 
+  const isViewingIssued = Boolean(activeRecord);
+
   return (
-    <div className="space-y-6 pb-20">
+    <div className="space-y-4 pb-20 max-w-5xl mx-auto">
       {/* ─────────────────────────────────────────────────────────────
-          PAGE HEADER WITH TOP-LEVEL TAB SWITCHER & ACTIONS
+          COMPACT TOP BAR: RECEIPT FILTER & ACTION BUTTONS
          ───────────────────────────────────────────────────────────── */}
-      <div className="bg-white border-2 border-slate-200/90 rounded-3xl p-5 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-teal-50 text-teal-700">
-              <FileText className="w-5 h-5" />
-            </span>
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-              Manual Receipts Desk
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-100 text-teal-800 border border-teal-200">
-              Standalone Ledger
-            </span>
-          </div>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Issue and manage member-independent official payment receipts with cryptographic security hashes and QR verification.
-          </p>
-        </div>
+      <div className="bg-white border-2 border-slate-200/90 rounded-2xl p-3 sm:p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+        {/* Left: Filter / Selector of Issued Slips */}
+        <div className="flex flex-wrap items-center gap-2.5 flex-1">
+          <span className="flex items-center gap-1.5 text-xs font-bold text-slate-700 shrink-0">
+            <Filter className="w-4 h-4 text-teal-600" />
+            <span>Select / Filter Slips:</span>
+          </span>
 
-        {/* View Switcher / Action Bar */}
-        <div className="flex items-center gap-2 self-start md:self-auto">
-          <button
-            type="button"
-            onClick={() => setActiveTab('queue')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-              activeTab === 'queue'
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            <span>Receipts Queue & Ledger</span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-white/20 text-inherit">
-              {totalCount}
-            </span>
-          </button>
-
-          <button
-            id="issue-manual-receipt-btn"
-            type="button"
-            onClick={() => setActiveTab('issue')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-              activeTab === 'issue'
-                ? 'bg-[#2D4F37] text-white shadow-md'
-                : 'bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100'
-            }`}
-          >
-            <PlusCircle className="w-4 h-4" />
-            <span>Issue Manual Receipt</span>
-          </button>
-        </div>
-      </div>
-
-      {/* ─────────────────────────────────────────────────────────────
-          TAB 1: RECEIPTS QUEUE & LEDGER WITH REAL-TIME FILTERS
-         ───────────────────────────────────────────────────────────── */}
-      {activeTab === 'queue' && (
-        <div className="space-y-6">
-          {/* Quick Metrics Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-xs">
-              <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
-                Total Manual Receipts
-              </span>
-              <span className="text-2xl font-black text-slate-900 mt-1 block">
-                {totalCount}
-              </span>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-xs">
-              <span className="text-[11px] font-semibold text-emerald-600 uppercase tracking-wider block">
-                Active / Issued
-              </span>
-              <span className="text-2xl font-black text-emerald-700 mt-1 block">
-                {stats.totalIssuedCount}
-              </span>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-xs">
-              <span className="text-[11px] font-semibold text-rose-600 uppercase tracking-wider block">
-                Cancelled Slips
-              </span>
-              <span className="text-2xl font-black text-rose-700 mt-1 block">
-                {stats.totalCancelledCount}
-              </span>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-xs">
-              <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
-                Active Collected Volume
-              </span>
-              <span className="text-2xl font-black text-slate-900 mt-1 block font-mono">
-                PKR {stats.totalAmount.toLocaleString()}
-              </span>
-            </div>
+          {/* Dropdown Selector */}
+          <div className="relative min-w-[260px] sm:min-w-[320px] flex-1 max-w-md">
+            <select
+              value={selectedReceiptId}
+              onChange={(e) => setSelectedReceiptId(e.target.value)}
+              className="w-full pl-3 pr-8 py-1.5 text-xs font-bold rounded-xl border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] bg-slate-50 text-slate-900"
+            >
+              <option value="new">✍️ New Blank Slip (Draft Mode)</option>
+              {issuedList.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.status === 'cancelled' ? '🚫 [CANCELLED]' : '✅'} {r.slipNumber} • {r.memberName} (PKR {r.amount.toLocaleString()})
+                </option>
+              ))}
+            </select>
           </div>
 
-          {/* Search, Filter Bar & Refresh */}
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            {/* Search Input */}
-            <div className="relative flex-1 max-w-md">
-              <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
-              <input
-                id="manual-receipt-search-input"
-                type="text"
-                value={searchTerm}
-                onChange={(e) => {
-                  setSearchTerm(e.target.value);
-                  setCurrentPage(1);
-                }}
-                placeholder="Search slip #, member name, CNIC, or reference..."
-                className="w-full pl-9 pr-8 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-hidden focus:border-[#2D4F37] transition text-slate-800"
-              />
-              {searchTerm && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchTerm('');
-                    setCurrentPage(1);
-                  }}
-                  className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
+          {/* Quick Filter Status Toggle */}
+          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-[10px]">
+            <button
+              type="button"
+              onClick={() => setStatusFilter('all')}
+              className={`px-2 py-1 rounded font-bold transition ${
+                statusFilter === 'all' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+              }`}
+            >
+              All
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatusFilter('issued')}
+              className={`px-2 py-1 rounded font-bold transition ${
+                statusFilter === 'issued' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-600'
+              }`}
+            >
+              Issued
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatusFilter('cancelled')}
+              className={`px-2 py-1 rounded font-bold transition ${
+                statusFilter === 'cancelled' ? 'bg-rose-600 text-white shadow-2xs' : 'text-slate-600'
+              }`}
+            >
+              Cancelled
+            </button>
+          </div>
+        </div>
 
-            {/* Filter Tabs & Refresh Button */}
-            <div className="flex items-center gap-2">
-              <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
-                <button
-                  id="manual-filter-all"
-                  type="button"
-                  onClick={() => {
-                    setStatusFilter('all');
-                    setCurrentPage(1);
-                  }}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-lg transition ${
-                    statusFilter === 'all'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  All
-                </button>
-                <button
-                  id="manual-filter-issued"
-                  type="button"
-                  onClick={() => {
-                    setStatusFilter('issued');
-                    setCurrentPage(1);
-                  }}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-lg transition ${
-                    statusFilter === 'issued'
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Issued
-                </button>
-                <button
-                  id="manual-filter-cancelled"
-                  type="button"
-                  onClick={() => {
-                    setStatusFilter('cancelled');
-                    setCurrentPage(1);
-                  }}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-lg transition ${
-                    statusFilter === 'cancelled'
-                      ? 'bg-rose-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Cancelled
-                </button>
-              </div>
+        {/* Right: Actions */}
+        <div className="flex items-center gap-2 shrink-0">
+          {isViewingIssued ? (
+            <>
+              <button
+                type="button"
+                onClick={handleStartNewSlip}
+                className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1.5"
+              >
+                <PlusCircle className="w-3.5 h-3.5 text-teal-600" />
+                <span>+ New Slip</span>
+              </button>
 
               <button
                 type="button"
-                onClick={fetchReceiptsList}
-                disabled={loadingList}
-                title="Refresh ledger"
-                className="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 transition"
+                onClick={() => setPrintModalRecord(activeRecord)}
+                className="px-4 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-xs"
               >
-                <RefreshCw className={`w-4 h-4 ${loadingList ? 'animate-spin' : ''}`} />
+                <Printer className="w-3.5 h-3.5" />
+                <span>Print Official Slip</span>
               </button>
-            </div>
-          </div>
 
-          {/* Ledger Table */}
-          <div className="bg-white border border-slate-200/90 rounded-3xl shadow-xs overflow-hidden">
-            {listError && (
-              <div className="p-4 bg-rose-50 border-b border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
-                <span>{listError}</span>
-              </div>
-            )}
-
-            {loadingList ? (
-              <div className="p-12 text-center text-slate-500 flex flex-col items-center justify-center gap-3">
-                <Loader2 className="w-6 h-6 animate-spin text-[#2D4F37]" />
-                <span className="text-xs font-medium">Loading manual receipts ledger...</span>
-              </div>
-            ) : receipts.length === 0 ? (
-              <div className="p-12 text-center">
-                <div className="w-12 h-12 mx-auto rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
-                  <FileText className="w-6 h-6" />
-                </div>
-                <h3 className="text-sm font-bold text-slate-800 mb-1">No Manual Receipts Found</h3>
-                <p className="text-xs text-slate-500 mb-4 max-w-sm mx-auto">
-                  {searchTerm || statusFilter !== 'all'
-                    ? 'No records matched your search filters. Try clearing search keywords.'
-                    : 'No manual receipts have been issued yet. Click below to issue the first official receipt.'}
-                </p>
+              {activeRecord?.status === 'issued' && (
                 <button
                   type="button"
-                  onClick={() => setActiveTab('issue')}
-                  className="px-4 py-2 rounded-xl bg-[#2D4F37] hover:bg-[#233f2c] text-white text-xs font-bold transition shadow-sm inline-flex items-center gap-1.5 cursor-pointer"
+                  onClick={() => {
+                    setCancelReason('');
+                    setCancelError(null);
+                    setShowCancelModal(true);
+                  }}
+                  className="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition flex items-center gap-1"
                 >
-                  <PlusCircle className="w-4 h-4" />
-                  <span>Issue New Receipt</span>
+                  <Ban className="w-3.5 h-3.5" />
+                  <span>Cancel Slip</span>
                 </button>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                      <th className="py-3 px-4">Receipt Number</th>
-                      <th className="py-3 px-4">Issue Date</th>
-                      <th className="py-3 px-4">Member Details</th>
-                      <th className="py-3 px-4">Property / Purpose</th>
-                      <th className="py-3 px-4">Mode & Amount</th>
-                      <th className="py-3 px-4">Issued By</th>
-                      <th className="py-3 px-4">Status</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-xs">
-                    {receipts.map((r) => {
-                      const isCancelled = r.status === 'cancelled';
-                      return (
-                        <tr
-                          key={r.id}
-                          className={`hover:bg-slate-50/80 transition ${
-                            isCancelled ? 'bg-rose-50/20 opacity-80' : ''
-                          }`}
-                        >
-                          {/* Receipt Number */}
-                          <td className="py-3.5 px-4 font-mono font-bold text-slate-900 whitespace-nowrap">
-                            <span className="bg-slate-100 px-2 py-1 rounded text-slate-800 border border-slate-200">
-                              {r.slipNumber}
-                            </span>
-                          </td>
+              )}
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={handleStartNewSlip}
+                disabled={isSubmitting}
+                className="px-3 py-1.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-600 text-xs font-bold transition flex items-center gap-1"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset</span>
+              </button>
 
-                          {/* Issue Date */}
-                          <td className="py-3.5 px-4 whitespace-nowrap text-slate-600">
-                            {r.receiptDate}
-                          </td>
+              <button
+                id="issue-print-manual-receipt-btn"
+                form="editable-a4-slip-form"
+                type="submit"
+                disabled={isSubmitting || numericAmount <= 0}
+                className="px-5 py-2 rounded-xl bg-[#2D4F37] hover:bg-[#233f2c] disabled:opacity-50 text-white text-xs font-bold transition shadow-md flex items-center gap-2 cursor-pointer"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Issuing & Printing…</span>
+                  </>
+                ) : (
+                  <>
+                    <Printer className="w-4 h-4" />
+                    <span>Issue & Print Receipt</span>
+                  </>
+                )}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
 
-                          {/* Member Details */}
-                          <td className="py-3.5 px-4">
-                            <div className="font-bold text-slate-900">{r.memberName}</div>
-                            {r.cnic && (
-                              <div className="text-[11px] text-slate-500 font-mono">
-                                CNIC: {r.cnic}
-                              </div>
-                            )}
-                            {r.membershipNumber && (
-                              <div className="text-[10px] text-teal-700 font-medium">
-                                Mem #: {r.membershipNumber}
-                              </div>
-                            )}
-                          </td>
+      {/* Feedback Alerts */}
+      {formError && (
+        <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>{formError}</span>
+        </div>
+      )}
 
-                          {/* Property / Purpose */}
-                          <td className="py-3.5 px-4 max-w-xs">
-                            <div className="font-medium text-slate-800 truncate" title={r.onAccountOf}>
-                              {r.onAccountOf}
-                            </div>
-                            <div className="text-[10px] text-slate-500">
-                              {r.plotNumber && `Plot ${r.plotNumber}`}
-                              {r.blockName && ` (${r.blockName})`}
-                              {r.bookingOrFileNumber && ` • File ${r.bookingOrFileNumber}`}
-                            </div>
-                          </td>
-
-                          {/* Mode & Amount */}
-                          <td className="py-3.5 px-4 whitespace-nowrap">
-                            <div className="font-black text-slate-900 font-mono">
-                              PKR {r.amount.toLocaleString()}
-                            </div>
-                            <span className="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 mt-0.5">
-                              {r.paymentMode}
-                            </span>
-                          </td>
-
-                          {/* Issued By */}
-                          <td className="py-3.5 px-4 whitespace-nowrap text-slate-600 font-medium">
-                            {stripRoleFromOfficerName(r.issuedByName)}
-                          </td>
-
-                          {/* Status */}
-                          <td className="py-3.5 px-4 whitespace-nowrap">
-                            {isCancelled ? (
-                              <span
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200"
-                                title={r.cancelReason ? `Cancelled: ${r.cancelReason}` : 'Cancelled'}
-                              >
-                                <Ban className="w-3 h-3 text-rose-600" />
-                                <span>Cancelled</span>
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                <span>Issued</span>
-                              </span>
-                            )}
-                          </td>
-
-                          {/* Actions */}
-                          <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1.5">
-                              {/* View / Print Official Slip */}
-                              <button
-                                id={`view-manual-receipt-${r.id}`}
-                                type="button"
-                                onClick={() => setViewingRecord(r)}
-                                className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold transition flex items-center gap-1"
-                                title="View & Print Official Slip"
-                              >
-                                <Eye className="w-3.5 h-3.5 text-slate-500" />
-                                <span>View</span>
-                              </button>
-
-                              {/* Cancel Receipt Button */}
-                              {!isCancelled && (
-                                <button
-                                  id={`cancel-manual-receipt-${r.id}`}
-                                  type="button"
-                                  onClick={() => openCancelModal(r)}
-                                  className="px-2.5 py-1 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 text-xs font-bold transition flex items-center gap-1"
-                                  title="Cancel this receipt"
-                                >
-                                  <Ban className="w-3.5 h-3.5 text-rose-500" />
-                                  <span>Cancel</span>
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {/* Pagination Controls */}
-            {totalCount > pageSize && (
-              <div className="p-4 border-t border-slate-200 flex items-center justify-between gap-4 text-xs">
-                <span className="text-slate-500 font-medium">
-                  Showing {(currentPage - 1) * pageSize + 1} -{' '}
-                  {Math.min(currentPage * pageSize, totalCount)} of {totalCount} records
-                </span>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={currentPage <= 1 || loadingList}
-                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed font-bold text-slate-700 transition"
-                  >
-                    Previous
-                  </button>
-                  <span className="px-2 text-slate-600 font-mono font-bold">
-                    Page {currentPage} of {Math.ceil(totalCount / pageSize)}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={currentPage * pageSize >= totalCount || loadingList}
-                    onClick={() => setCurrentPage((p) => p + 1)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed font-bold text-slate-700 transition"
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            )}
+      {successToast && (
+        <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{successToast}</span>
           </div>
+          <button
+            type="button"
+            onClick={() => setSuccessToast(null)}
+            className="text-emerald-700 hover:text-emerald-900"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
       {/* ─────────────────────────────────────────────────────────────
-          TAB 2: ISSUE MANUAL RECEIPT (FORM + LIVE REAL-TIME A4 PREVIEW)
+          MAIN HERO: AUTHENTIC LIVE EDITABLE A4 PAYMENT SLIP
          ───────────────────────────────────────────────────────────── */}
-      {activeTab === 'issue' && (
-        <div className="space-y-4">
-          {/* Back to Queue Bar */}
-          <div className="flex items-center justify-between">
-            <button
-              type="button"
-              onClick={() => setActiveTab('queue')}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 transition"
-            >
-              <span>&larr; Back to Manual Receipts Queue</span>
-            </button>
-
-            {/* Mobile Tab Switcher */}
-            <div className="flex lg:hidden bg-slate-100 p-1 rounded-xl border border-slate-200">
-              <button
-                type="button"
-                onClick={() => setMobileTab('form')}
-                className={`px-3 py-1 text-xs font-bold rounded-lg transition ${
-                  mobileTab === 'form' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'
-                }`}
-              >
-                Form Inputs
-              </button>
-              <button
-                type="button"
-                onClick={() => setMobileTab('preview')}
-                className={`px-3 py-1 text-xs font-bold rounded-lg transition ${
-                  mobileTab === 'preview' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'
-                }`}
-              >
-                Live A4 Preview
-              </button>
+      <form
+        id="editable-a4-slip-form"
+        onSubmit={handleIssueAndPrint}
+        className="bg-slate-200/90 p-2 sm:p-5 rounded-3xl border border-slate-300 shadow-inner flex justify-center"
+      >
+        {/* A4 Sheet Container */}
+        <div
+          className="relative bg-white w-full max-w-[794px] p-5 sm:p-7 shadow-xl rounded-md transition-all select-text"
+          style={{
+            border: '2px solid #1C3829',
+            minHeight: '1020px',
+            boxSizing: 'border-box',
+          }}
+        >
+          {/* Status Watermark for Cancelled or Preview */}
+          {activeRecord?.status === 'cancelled' && (
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
+              <span className="text-rose-500/15 font-black text-7xl sm:text-8xl transform -rotate-25 tracking-widest uppercase border-8 border-rose-500/20 px-8 py-4 rounded-3xl">
+                CANCELLED
+              </span>
             </div>
-          </div>
+          )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left Column: Form */}
-            <div className={`lg:col-span-6 xl:col-span-6 space-y-4 ${mobileTab === 'preview' ? 'hidden lg:block' : ''}`}>
-              <form onSubmit={handleCreateSubmit} className="space-y-4">
-                {formError && (
-                  <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                    <span>{formError}</span>
+          {!isViewingIssued && (
+            <div className="absolute top-2 right-2 bg-amber-500/10 border border-amber-500/30 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full z-10 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+              <span>EDITABLE LIVE A4 DRAFT</span>
+            </div>
+          )}
+
+          <div
+            className="w-full h-full flex flex-col justify-between"
+            style={{
+              border: '2px solid #1C3829',
+              borderRadius: '8px',
+              padding: '12px',
+              boxSizing: 'border-box',
+            }}
+          >
+            {/* ═════════════════════════════════════════════════════════════ */}
+            {/* 1. HEADER (Brand Logos, Society Info, Badge)                  */}
+            {/* ═════════════════════════════════════════════════════════════ */}
+            <div className="relative shrink-0">
+              <div className="flex items-start justify-between gap-2">
+                {/* Left Logo */}
+                <div className="w-24 shrink-0 flex items-center justify-center pt-0.5">
+                  <img
+                    src="/new%20assests/updated%20Logo/prime-view-main-brand-logo.png"
+                    alt="Prime View Logo"
+                    className="h-[74px] w-auto object-contain block"
+                    onError={(e) => {
+                      e.currentTarget.src = '/invoice/prime-view-main-brand-logo.png';
+                    }}
+                  />
+                </div>
+
+                {/* Center Title */}
+                <div className="grow text-center px-1">
+                  <h1 className="font-serif font-black text-xl tracking-[0.12em] text-[#1c3829] leading-tight">
+                    {SOCIETY_CONTACT.name.toUpperCase()}
+                  </h1>
+                  <div className="text-[8.5px] font-semibold text-[#2d5a3f] mt-1 space-y-0.5">
+                    <div><strong>Head Office:</strong> {SOCIETY_CONTACT.headOffice}</div>
+                    <div><strong>Site Office:</strong> {SOCIETY_CONTACT.siteOffice} &bull; <strong>Phones:</strong> {SOCIETY_CONTACT.phones}</div>
+                  </div>
+
+                  {/* Decorative Mountain Line */}
+                  <div className="flex items-center justify-center gap-2 mt-1 w-48 mx-auto">
+                    <div className="h-[1px] bg-amber-700/50 grow" />
+                    <svg
+                      className="w-5 h-3 text-amber-700/80 shrink-0"
+                      viewBox="0 0 24 14"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                    >
+                      <path d="M2 12 L7 4 L11 9 L15 2 L22 12" />
+                    </svg>
+                    <div className="h-[1px] bg-amber-700/50 grow" />
+                  </div>
+                </div>
+
+                {/* Right Logo & Badge */}
+                <div className="w-28 shrink-0 flex flex-col items-center pt-0.5">
+                  <img
+                    src="/new%20assests/updated%20Logo/cooperative-department-kpk-logo.png"
+                    alt="Co-operative Department KPK"
+                    className="h-[68px] w-auto object-contain block"
+                    onError={(e) => {
+                      e.currentTarget.src = '/invoice/cooperative-department-kpk-logo.png';
+                    }}
+                  />
+                  <div className="mt-1 px-2.5 py-0.5 rounded-full border border-slate-400 text-center bg-[#f1f5f1] shadow-2xs w-full max-w-[125px]">
+                    <div className="text-[8px] font-black tracking-wider leading-tight text-[#1c3829] uppercase">
+                      OFFICIAL SLIP
+                    </div>
+                    <div className="text-[6.5px] font-bold text-slate-600 tracking-tight leading-tight uppercase">
+                      STANDALONE MANUAL
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Title: PAYMENT RECEIPT */}
+              <div className="flex items-center justify-center gap-3 my-1.5">
+                <div className="h-[2px] bg-[#1c3829] grow max-w-[140px]" />
+                <h2 className="font-serif font-black text-sm tracking-[0.24em] text-[#1c3829] uppercase whitespace-nowrap">
+                  PAYMENT RECEIPT
+                </h2>
+                <div className="h-[2px] bg-[#1c3829] grow max-w-[140px]" />
+              </div>
+            </div>
+
+            {/* ═════════════════════════════════════════════════════════════ */}
+            {/* 2. RECEIPT META: Slip Number & Date (PKT)                     */}
+            {/* ═════════════════════════════════════════════════════════════ */}
+            <div className="shrink-0 flex items-center justify-between px-1 mb-2">
+              <div className="flex items-center gap-1.5 text-[11px]">
+                <span className="font-bold text-slate-800">Receipt No:</span>
+                <span className="font-mono font-bold text-slate-900 bg-slate-100 border border-slate-300 px-2 py-0.5 rounded">
+                  {isViewingIssued ? activeRecord?.slipNumber : 'PV-REC-M-[AUTO-GENERATED]'}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 text-[11px]">
+                <span className="font-bold text-slate-800">Dated:</span>
+                {isViewingIssued ? (
+                  <span className="font-bold text-slate-900 border-b border-slate-500 pb-0.5 px-2">
+                    {activeRecord?.receiptDate}
+                  </span>
+                ) : (
+                  <input
+                    type="date"
+                    max={maxDate}
+                    value={receiptDate}
+                    onChange={(e) => setReceiptDate(e.target.value)}
+                    required
+                    className="font-bold text-slate-900 border-b border-slate-500 focus:outline-hidden focus:border-[#2D4F37] bg-transparent pb-0.5 px-1 text-xs"
+                  />
+                )}
+              </div>
+            </div>
+
+            {/* ═════════════════════════════════════════════════════════════ */}
+            {/* 3. PAYMENT CHANNEL (Cash / Bank / Cheque)                     */}
+            {/* ═════════════════════════════════════════════════════════════ */}
+            <div className="shrink-0 rounded-md p-2 bg-[#f8faf8] border border-slate-300 mb-2 space-y-1.5">
+              <div className="flex items-center justify-between flex-wrap gap-3">
+                <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wide">
+                  Payment Mode:
+                </span>
+
+                {isViewingIssued ? (
+                  <div className="flex items-center gap-6">
+                    <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800">
+                      <input type="radio" checked={activeRecord?.paymentMode === 'Cash'} readOnly />
+                      <span>Cash</span>
+                    </label>
+                    <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800">
+                      <input type="radio" checked={activeRecord?.paymentMode === 'Bank'} readOnly />
+                      <span>Bank</span>
+                    </label>
+                    <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800">
+                      <input type="radio" checked={activeRecord?.paymentMode === 'Cheque'} readOnly />
+                      <span>Cheque</span>
+                    </label>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-6">
+                    {(['Cash', 'Bank', 'Cheque'] as const).map((mode) => (
+                      <label
+                        key={mode}
+                        className={`flex items-center gap-1.5 text-[11px] font-bold cursor-pointer ${
+                          paymentMode === mode ? 'text-[#1C3829]' : 'text-slate-600'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="paymentMode"
+                          value={mode}
+                          checked={paymentMode === mode}
+                          onChange={() => setPaymentMode(mode)}
+                          className="accent-[#1C3829]"
+                        />
+                        <span>{mode}</span>
+                      </label>
+                    ))}
                   </div>
                 )}
+              </div>
 
-                {/* Section 1: Payment Channel & Date */}
-                <div className="p-5 rounded-3xl bg-white border border-slate-200/90 shadow-xs space-y-4">
-                  <div className="flex items-center gap-2 text-slate-900 font-bold text-sm border-b border-slate-100 pb-2">
-                    <Calendar className="w-4 h-4 text-teal-600" />
-                    <span>Payment Channel & Date</span>
+              {/* Conditional Bank Details */}
+              {((isViewingIssued && activeRecord?.paymentMode !== 'Cash') ||
+                (!isViewingIssued && paymentMode !== 'Cash')) && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 border-t border-slate-200 text-[11px]">
+                  <div>
+                    <span className="text-slate-600 font-semibold">Bank Name: </span>
+                    {isViewingIssued ? (
+                      <span className="font-bold text-slate-900">{activeRecord?.bankName || '—'}</span>
+                    ) : (
+                      <input
+                        type="text"
+                        value={bankName}
+                        onChange={(e) => setBankName(e.target.value)}
+                        placeholder="e.g. Meezan Bank"
+                        required={paymentMode !== 'Cash'}
+                        className="font-bold text-slate-900 border-b border-slate-400 focus:outline-hidden focus:border-[#2D4F37] bg-transparent px-1 w-full"
+                      />
+                    )}
                   </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Receipt Date (PKT) <span className="text-rose-600">*</span>
-                      </label>
+                  <div>
+                    <span className="text-slate-600 font-semibold">Ref / Cheque #: </span>
+                    {isViewingIssued ? (
+                      <span className="font-bold text-slate-900 font-mono">{activeRecord?.transactionReference || '—'}</span>
+                    ) : (
+                      <input
+                        type="text"
+                        value={transactionReference}
+                        onChange={(e) => setTransactionReference(e.target.value)}
+                        placeholder="e.g. TXN-102938"
+                        className="font-bold text-slate-900 font-mono border-b border-slate-400 focus:outline-hidden focus:border-[#2D4F37] bg-transparent px-1 w-full"
+                      />
+                    )}
+                  </div>
+                  <div>
+                    <span className="text-slate-600 font-semibold">Deposit Date: </span>
+                    {isViewingIssued ? (
+                      <span className="font-bold text-slate-900">{activeRecord?.depositDate || '—'}</span>
+                    ) : (
                       <input
                         type="date"
                         max={maxDate}
-                        value={receiptDate}
-                        onChange={(e) => setReceiptDate(e.target.value)}
-                        required
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] bg-white text-slate-900 font-medium"
+                        value={depositDate}
+                        onChange={(e) => setDepositDate(e.target.value)}
+                        className="font-bold text-slate-900 border-b border-slate-400 focus:outline-hidden focus:border-[#2D4F37] bg-transparent px-1 w-full"
                       />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Payment Mode <span className="text-rose-600">*</span>
-                      </label>
-                      <select
-                        value={paymentMode}
-                        onChange={(e) => setPaymentMode(e.target.value as any)}
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] bg-white text-slate-900 font-medium"
-                      >
-                        <option value="Cash">Cash</option>
-                        <option value="Bank">Bank Deposit / Transfer</option>
-                        <option value="Cheque">Cheque</option>
-                      </select>
-                    </div>
+                    )}
                   </div>
+                </div>
+              )}
+            </div>
 
-                  {paymentMode !== 'Cash' && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100">
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          Bank Name <span className="text-rose-600">*</span>
-                        </label>
+            {/* ═════════════════════════════════════════════════════════════ */}
+            {/* 4. MEMBER PARTICULARS                                         */}
+            {/* ═════════════════════════════════════════════════════════════ */}
+            <div className="shrink-0 space-y-1.5 px-1 mb-2">
+              {/* Name */}
+              <div className="flex items-baseline text-[11px]">
+                <span className="w-32 shrink-0 font-bold text-slate-800">Name :</span>
+                {isViewingIssued ? (
+                  <div className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900">
+                    {activeRecord?.memberName}
+                  </div>
+                ) : (
+                  <input
+                    type="text"
+                    value={memberName}
+                    onChange={(e) => setMemberName(e.target.value)}
+                    placeholder="Enter full member name..."
+                    required
+                    className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 focus:outline-hidden focus:border-[#2D4F37] focus:bg-emerald-50/40 bg-transparent transition"
+                  />
+                )}
+              </div>
+
+              {/* Father / Husband Name */}
+              <div className="flex items-baseline text-[11px]">
+                <span className="w-32 shrink-0 font-bold text-slate-800">S/O, D/O, W/O :</span>
+                {isViewingIssued ? (
+                  <div className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900">
+                    {activeRecord?.fatherOrHusbandName || '—'}
+                  </div>
+                ) : (
+                  <input
+                    type="text"
+                    value={fatherOrHusbandName}
+                    onChange={(e) => setFatherOrHusbandName(e.target.value)}
+                    placeholder="Enter father or husband name..."
+                    className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 focus:outline-hidden focus:border-[#2D4F37] focus:bg-emerald-50/40 bg-transparent transition"
+                  />
+                )}
+              </div>
+
+              {/* CNIC and Membership No */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="flex items-baseline text-[11px]">
+                  <span className="w-24 shrink-0 font-bold text-slate-800">CNIC No :</span>
+                  {isViewingIssued ? (
+                    <div className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 font-mono">
+                      {activeRecord?.cnic || '—'}
+                    </div>
+                  ) : (
+                    <input
+                      type="text"
+                      value={cnic}
+                      onChange={(e) => setCnic(e.target.value)}
+                      placeholder="e.g. 13101-1234567-1"
+                      className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 font-mono focus:outline-hidden focus:border-[#2D4F37] focus:bg-emerald-50/40 bg-transparent transition"
+                    />
+                  )}
+                </div>
+
+                <div className="flex items-baseline text-[11px]">
+                  <span className="w-32 shrink-0 font-bold text-slate-800">Membership No :</span>
+                  {isViewingIssued ? (
+                    <div className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 font-mono">
+                      {activeRecord?.membershipNumber || '—'}
+                    </div>
+                  ) : (
+                    <input
+                      type="text"
+                      value={membershipNumber}
+                      onChange={(e) => setMembershipNumber(e.target.value)}
+                      placeholder="e.g. PV-M-1024"
+                      className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 font-mono focus:outline-hidden focus:border-[#2D4F37] focus:bg-emerald-50/40 bg-transparent transition"
+                    />
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* ═════════════════════════════════════════════════════════════ */}
+            {/* 5. PROPERTY & BOOKING PARTICULARS                             */}
+            {/* ═════════════════════════════════════════════════════════════ */}
+            <div className="shrink-0 space-y-1.5 px-1 mb-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="flex items-baseline text-[11px]">
+                  <span className="w-24 shrink-0 font-bold text-slate-800">File / Reg No :</span>
+                  {isViewingIssued ? (
+                    <div className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 font-mono">
+                      {activeRecord?.bookingOrFileNumber || '—'}
+                    </div>
+                  ) : (
+                    <input
+                      type="text"
+                      value={bookingOrFileNumber}
+                      onChange={(e) => setBookingOrFileNumber(e.target.value)}
+                      placeholder="BK-001"
+                      className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 font-mono focus:outline-hidden focus:border-[#2D4F37] bg-transparent"
+                    />
+                  )}
+                </div>
+
+                <div className="flex items-baseline text-[11px]">
+                  <span className="w-16 shrink-0 font-bold text-slate-800">Plot No :</span>
+                  {isViewingIssued ? (
+                    <div className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900">
+                      {activeRecord?.plotNumber || '—'}
+                    </div>
+                  ) : (
+                    <input
+                      type="text"
+                      value={plotNumber}
+                      onChange={(e) => setPlotNumber(e.target.value)}
+                      placeholder="e.g. 142"
+                      className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 focus:outline-hidden focus:border-[#2D4F37] bg-transparent"
+                    />
+                  )}
+                </div>
+
+                <div className="flex items-baseline text-[11px]">
+                  <span className="w-16 shrink-0 font-bold text-slate-800">Block :</span>
+                  {isViewingIssued ? (
+                    <div className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900">
+                      {activeRecord?.blockName || '—'}
+                    </div>
+                  ) : (
+                    <input
+                      type="text"
+                      value={blockName}
+                      onChange={(e) => setBlockName(e.target.value)}
+                      placeholder="Abbott Block"
+                      className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 focus:outline-hidden focus:border-[#2D4F37] bg-transparent"
+                    />
+                  )}
+                </div>
+              </div>
+
+              {/* Size, Plot Category & Plan */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                <div className="flex items-baseline text-[11px]">
+                  <span className="w-16 shrink-0 font-bold text-slate-800">Size :</span>
+                  {isViewingIssued ? (
+                    <div className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900">
+                      {activeRecord?.plotSize || '—'}
+                    </div>
+                  ) : (
+                    <input
+                      type="text"
+                      value={plotSize}
+                      onChange={(e) => setPlotSize(e.target.value)}
+                      placeholder="5 Marla"
+                      className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 focus:outline-hidden focus:border-[#2D4F37] bg-transparent"
+                    />
+                  )}
+                </div>
+
+                {/* Plot Category (Residential vs Commercial) */}
+                <div className="flex items-center gap-4 text-[11px]">
+                  <span className="font-bold text-slate-800">Type:</span>
+                  {isViewingIssued ? (
+                    <span className="font-bold text-slate-900">{activeRecord?.plotType}</span>
+                  ) : (
+                    <div className="flex items-center gap-3">
+                      <label className="flex items-center gap-1 cursor-pointer font-medium">
                         <input
-                          type="text"
-                          value={bankName}
-                          onChange={(e) => setBankName(e.target.value)}
-                          placeholder="e.g. Meezan Bank"
-                          required
-                          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] bg-white text-slate-900"
+                          type="radio"
+                          name="plotType"
+                          value="Residential"
+                          checked={plotType === 'Residential'}
+                          onChange={() => setPlotType('Residential')}
+                          className="accent-[#1C3829]"
                         />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          Ref / Cheque #
-                        </label>
+                        <span>Residential</span>
+                      </label>
+                      <label className="flex items-center gap-1 cursor-pointer font-medium">
                         <input
-                          type="text"
-                          value={transactionReference}
-                          onChange={(e) => setTransactionReference(e.target.value)}
-                          placeholder="e.g. TXN-998822"
-                          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] bg-white text-slate-900"
+                          type="radio"
+                          name="plotType"
+                          value="Commercial"
+                          checked={plotType === 'Commercial'}
+                          onChange={() => setPlotType('Commercial')}
+                          className="accent-[#1C3829]"
                         />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          Deposit Date
-                        </label>
-                        <input
-                          type="date"
-                          max={maxDate}
-                          value={depositDate}
-                          onChange={(e) => setDepositDate(e.target.value)}
-                          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] bg-white text-slate-900"
-                        />
-                      </div>
+                        <span>Commercial</span>
+                      </label>
                     </div>
                   )}
                 </div>
 
-                {/* Section 2: Member Details */}
-                <div className="p-5 rounded-3xl bg-white border border-slate-200/90 shadow-xs space-y-4">
-                  <div className="flex items-center gap-2 text-slate-900 font-bold text-sm border-b border-slate-100 pb-2">
-                    <User className="w-4 h-4 text-teal-600" />
-                    <span>Member Identity</span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Member Name <span className="text-rose-600">*</span>
-                      </label>
-                      <input
-                        type="text"
-                        value={memberName}
-                        onChange={(e) => setMemberName(e.target.value)}
-                        placeholder="Full name as on CNIC"
-                        required
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] bg-white text-slate-900 font-medium"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Father / Husband Name
-                      </label>
-                      <input
-                        type="text"
-                        value={fatherOrHusbandName}
-                        onChange={(e) => setFatherOrHusbandName(e.target.value)}
-                        placeholder="S/O, D/O, W/O"
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] bg-white text-slate-900"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        CNIC Number
-                      </label>
-                      <input
-                        type="text"
-                        value={cnic}
-                        onChange={(e) => setCnic(e.target.value)}
-                        placeholder="e.g. 37405-1234567-1"
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] bg-white text-slate-900 font-mono"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Membership Number
-                      </label>
-                      <input
-                        type="text"
-                        value={membershipNumber}
-                        onChange={(e) => setMembershipNumber(e.target.value)}
-                        placeholder="e.g. PV-M-1024"
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] bg-white text-slate-900 font-mono"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Section 3: Property Details */}
-                <div className="p-5 rounded-3xl bg-white border border-slate-200/90 shadow-xs space-y-4">
-                  <div className="flex items-center gap-2 text-slate-900 font-bold text-sm border-b border-slate-100 pb-2">
-                    <Building2 className="w-4 h-4 text-teal-600" />
-                    <span>Plot & Property Reference</span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Booking / File No
-                      </label>
-                      <input
-                        type="text"
-                        value={bookingOrFileNumber}
-                        onChange={(e) => setBookingOrFileNumber(e.target.value)}
-                        placeholder="e.g. BK-2024-001"
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] bg-white text-slate-900 font-mono"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Plot Number
-                      </label>
-                      <input
-                        type="text"
-                        value={plotNumber}
-                        onChange={(e) => setPlotNumber(e.target.value)}
-                        placeholder="e.g. 142"
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] bg-white text-slate-900"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Block Name
-                      </label>
-                      <input
-                        type="text"
-                        value={blockName}
-                        onChange={(e) => setBlockName(e.target.value)}
-                        placeholder="e.g. Abbott Block"
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] bg-white text-slate-900"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Plot Size
-                      </label>
-                      <input
-                        type="text"
-                        value={plotSize}
-                        onChange={(e) => setPlotSize(e.target.value)}
-                        placeholder="e.g. 5 Marla / 1 Kanal"
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] bg-white text-slate-900"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Plot Type
-                      </label>
-                      <select
-                        value={plotType}
-                        onChange={(e) => setPlotType(e.target.value as any)}
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] bg-white text-slate-900 font-medium"
-                      >
-                        <option value="Residential">Residential</option>
-                        <option value="Commercial">Commercial</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Membership Plan
-                      </label>
-                      <select
-                        value={membershipPlan}
-                        onChange={(e) => setMembershipPlan(e.target.value as any)}
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] bg-white text-slate-900 font-medium"
-                      >
-                        <option value="Installments">Installments</option>
-                        <option value="Full Payment">Full Payment</option>
-                      </select>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Section 4: Category, On Account Of & Amount */}
-                <div className="p-5 rounded-3xl bg-white border border-slate-200/90 shadow-xs space-y-4">
-                  <div className="flex items-center gap-2 text-slate-900 font-bold text-sm border-b border-slate-100 pb-2">
-                    <DollarSign className="w-4 h-4 text-teal-600" />
-                    <span>Payment Accounting & Amount</span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Payment Category <span className="text-rose-600">*</span>
-                      </label>
-                      <select
-                        value={paymentCategory}
-                        onChange={(e) => setPaymentCategory(e.target.value)}
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] bg-white text-slate-900 font-medium"
-                      >
-                        <option value="Installment">Installment</option>
-                        <option value="Booking">Booking</option>
-                        <option value="Down Payment">Down Payment</option>
-                        <option value="Full settlement">Full Settlement</option>
-                        <option value="Transfer Fee">Transfer Fee</option>
-                        <option value="Other">Other</option>
-                      </select>
-                    </div>
-
-                    {paymentCategory === 'Other' && (
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          Custom Category Label <span className="text-rose-600">*</span>
-                        </label>
+                {/* Membership Plan (Installments vs Full Payment) */}
+                <div className="flex items-center gap-4 text-[11px]">
+                  <span className="font-bold text-slate-800">Plan:</span>
+                  {isViewingIssued ? (
+                    <span className="font-bold text-slate-900">{activeRecord?.membershipPlan}</span>
+                  ) : (
+                    <div className="flex items-center gap-3">
+                      <label className="flex items-center gap-1 cursor-pointer font-medium">
                         <input
-                          type="text"
-                          value={otherCategoryLabel}
-                          onChange={(e) => setOtherCategoryLabel(e.target.value)}
-                          placeholder="e.g. Surcharge / Possession Fee"
-                          required
-                          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] bg-white text-slate-900 font-medium"
+                          type="radio"
+                          name="membershipPlan"
+                          value="Installments"
+                          checked={membershipPlan === 'Installments'}
+                          onChange={() => setMembershipPlan('Installments')}
+                          className="accent-[#1C3829]"
                         />
-                      </div>
-                    )}
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      On Account Of <span className="text-rose-600">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={onAccountOf}
-                      onChange={(e) => setOnAccountOf(e.target.value)}
-                      placeholder="e.g. Monthly installment #1"
-                      required
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] bg-white text-slate-900 font-medium"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Amount Received in PKR <span className="text-rose-600">*</span>
+                        <span>Installments</span>
                       </label>
-                      <div className="relative">
-                        <span className="absolute left-3 top-2 text-xs font-bold text-slate-400">PKR</span>
+                      <label className="flex items-center gap-1 cursor-pointer font-medium">
                         <input
-                          type="number"
-                          min={1}
-                          max={500000000}
-                          step={1}
-                          value={amount}
-                          onChange={(e) => setAmount(e.target.value)}
-                          required
-                          className="w-full pl-12 pr-3 py-2 text-xs font-mono font-bold rounded-xl border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] bg-white text-slate-900"
+                          type="radio"
+                          name="membershipPlan"
+                          value="Full Payment"
+                          checked={membershipPlan === 'Full Payment'}
+                          onChange={() => setMembershipPlan('Full Payment')}
+                          className="accent-[#1C3829]"
                         />
-                      </div>
-                      <span className="text-[10px] text-slate-500 mt-1 block">Whole rupees only, greater than 0.</span>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Amount in Words (Auto-generated)
+                        <span>Full Payment</span>
                       </label>
-                      <div className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-serif italic min-h-[38px] flex items-center">
-                        {calculatedAmountInWords}
-                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
-
-                {/* Actions Bar */}
-                <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-xs flex items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={resetForm}
-                    disabled={isSubmitting}
-                    className="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold transition flex items-center gap-1.5"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Reset</span>
-                  </button>
-
-                  <button
-                    type="submit"
-                    disabled={isSubmitting || numericAmount <= 0}
-                    className="px-6 py-2.5 rounded-xl bg-[#2D4F37] hover:bg-[#233f2c] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold tracking-wide transition shadow-md flex items-center gap-2 cursor-pointer"
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Issuing Receipt…</span>
-                      </>
-                    ) : (
-                      <>
-                        <Send className="w-4 h-4" />
-                        <span>Issue Verified Manual Receipt</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </form>
+              </div>
             </div>
 
-            {/* Right Column: Live A4 Preview */}
-            <div className={`lg:col-span-6 xl:col-span-6 ${mobileTab === 'form' ? 'hidden lg:block' : ''}`}>
-              <div className="sticky top-20 space-y-3">
-                {/* Live Preview Header Notice */}
-                <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-3.5 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
-                    <span className="text-xs font-bold text-amber-900 tracking-wide">
-                      LIVE A4 PREVIEW &bull; UNISSUED DRAFT
-                    </span>
-                  </div>
-                  <span className="text-[10px] text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded font-mono font-bold">
-                    No Real QR / Hash Until Issued
-                  </span>
-                </div>
+            {/* ═════════════════════════════════════════════════════════════ */}
+            {/* 6. PAYMENT CATEGORY CHECKBOXES                                */}
+            {/* ═════════════════════════════════════════════════════════════ */}
+            <div className="shrink-0 p-2 rounded-md bg-[#f1f5f1] border border-slate-300 mb-2">
+              <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block mb-1">
+                Payment Category :
+              </span>
+              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 text-[11px]">
+                {['Installment', 'Booking', 'Down Payment', 'Full settlement', 'Transfer Fee', 'Other'].map(
+                  (cat) => {
+                    const isChecked = isViewingIssued
+                      ? activeRecord?.paymentCategory === cat
+                      : paymentCategory === cat;
+                    return (
+                      <label
+                        key={cat}
+                        className={`flex items-center gap-1.5 select-none ${
+                          isViewingIssued ? 'cursor-default' : 'cursor-pointer'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="paymentCategory"
+                          value={cat}
+                          checked={isChecked}
+                          disabled={isViewingIssued}
+                          onChange={() => setPaymentCategory(cat)}
+                          className="accent-[#1C3829]"
+                        />
+                        <span className={`leading-none ${isChecked ? 'font-bold text-[#1C3829]' : 'text-slate-700'}`}>
+                          {cat}
+                        </span>
+                      </label>
+                    );
+                  }
+                )}
+              </div>
 
-                {/* Simulated A4 Container scaled to fit cleanly */}
-                <div className="bg-slate-200/90 p-2 sm:p-4 rounded-2xl border border-slate-300 shadow-inner overflow-hidden flex justify-center">
-                  <div className="w-full max-w-[540px] transform origin-top scale-[0.9] sm:scale-[0.95] xl:scale-100 transition-transform">
-                    <OfficialReceiptCopy
-                      slip={previewModel}
-                      copyBadgeTitle="PREVIEW COPY"
-                      isReadOnly={true}
-                      dueDayText="before 01st day of each month"
-                      isOtherCategory={previewModel.isOtherCategory}
-                      otherCategoryLabel={previewModel.otherCategoryLabel}
-                      receiptType="manual"
-                      isPreview={true}
+              {/* Custom Other Category Label Input */}
+              {((isViewingIssued && activeRecord?.paymentCategory === 'Other') ||
+                (!isViewingIssued && paymentCategory === 'Other')) && (
+                <div className="mt-2 pt-1 border-t border-slate-200 flex items-center gap-2 text-[11px]">
+                  <span className="font-bold text-slate-700">Custom Category Label:</span>
+                  {isViewingIssued ? (
+                    <span className="font-bold text-slate-900">{activeRecord?.otherCategoryLabel}</span>
+                  ) : (
+                    <input
+                      type="text"
+                      value={otherCategoryLabel}
+                      onChange={(e) => setOtherCategoryLabel(e.target.value)}
+                      placeholder="e.g. Surcharge / Possession Fee"
+                      required={paymentCategory === 'Other'}
+                      className="grow font-bold text-slate-900 border-b border-slate-400 focus:outline-hidden focus:border-[#2D4F37] bg-white px-2 py-0.5 rounded"
                     />
-                  </div>
+                  )}
                 </div>
+              )}
+            </div>
+
+            {/* ═════════════════════════════════════════════════════════════ */}
+            {/* 7. ON ACCOUNT OF                                              */}
+            {/* ═════════════════════════════════════════════════════════════ */}
+            <div className="shrink-0 flex items-baseline text-[11px] px-1 mb-2">
+              <span className="w-28 shrink-0 font-bold text-slate-800">On account of :</span>
+              {isViewingIssued ? (
+                <div className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900">
+                  {activeRecord?.onAccountOf}
+                </div>
+              ) : (
+                <input
+                  type="text"
+                  value={onAccountOf}
+                  onChange={(e) => setOnAccountOf(e.target.value)}
+                  placeholder="e.g. Monthly installment #1"
+                  required
+                  className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 focus:outline-hidden focus:border-[#2D4F37] focus:bg-emerald-50/40 bg-transparent transition"
+                />
+              )}
+            </div>
+
+            {/* ═════════════════════════════════════════════════════════════ */}
+            {/* 8. AMOUNT (NUMERIC PKR + DYNAMIC IN WORDS)                    */}
+            {/* ═════════════════════════════════════════════════════════════ */}
+            <div className="shrink-0 rounded-md p-2 bg-[#f8faf8] border border-slate-300 mb-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
+              {/* PKR Amount */}
+              <div className="shrink-0 flex flex-col">
+                <span className="text-[9.5px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                  Amount Received
+                </span>
+                <div className="flex items-center gap-1">
+                  <span className="font-mono font-bold text-sm text-slate-700">PKR</span>
+                  {isViewingIssued ? (
+                    <div className="border border-slate-400 rounded bg-white px-3 py-1 font-mono font-black text-base text-slate-900 shadow-2xs">
+                      {activeRecord?.amount.toLocaleString('en-US')}/-
+                    </div>
+                  ) : (
+                    <div className="relative">
+                      <input
+                        type="number"
+                        min={1}
+                        max={500000000}
+                        step={1}
+                        value={amount}
+                        onChange={(e) => setAmount(e.target.value)}
+                        required
+                        className="w-40 border border-slate-400 rounded bg-white px-2.5 py-1 font-mono font-black text-base text-slate-900 focus:outline-hidden focus:border-[#1C3829] focus:ring-1 focus:ring-[#1C3829]"
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* In Words */}
+              <div className="grow sm:border-l sm:border-slate-300 sm:pl-3 flex flex-col justify-center">
+                <span className="text-[9.5px] font-bold text-slate-600 uppercase tracking-wider mb-0.5">
+                  In Words
+                </span>
+                <div className="border-b border-slate-400 pb-0.5 text-[11px] font-bold text-slate-900 font-serif italic leading-tight">
+                  {calculatedAmountInWords}
+                </div>
+              </div>
+            </div>
+
+            {/* ═════════════════════════════════════════════════════════════ */}
+            {/* 9. SPECIAL INSTRUCTIONS, SECURITY HASH & QR CODE             */}
+            {/* ═════════════════════════════════════════════════════════════ */}
+            <div className="shrink-0 mb-1 grid grid-cols-12 gap-3 px-1">
+              {/* Instructions */}
+              <div className="col-span-12 sm:col-span-6 flex flex-col">
+                <div className="flex items-center gap-1.5 mb-1 text-slate-800 font-bold text-[10px]">
+                  <Info className="w-3 h-3 text-slate-600" />
+                  <span>SPECIAL INSTRUCTIONS</span>
+                </div>
+                <div className="border border-slate-400 rounded-md bg-white p-2 h-[115px] flex flex-col justify-center text-[9px] text-slate-700 leading-relaxed shadow-2xs">
+                  <ol className="list-decimal pl-3 space-y-1 font-medium">
+                    <li>Please make sure to pay the installment before 01st day of each month.</li>
+                    <li>Don&apos;t forget to receive the duly stamped receipt from the treasurer.</li>
+                    <li>Keep the receipt in original with your plot file, which shall be demanded at time of dues clearance certificate.</li>
+                  </ol>
+                </div>
+              </div>
+
+              {/* Security Hash Box */}
+              <div className="col-span-6 sm:col-span-3 flex flex-col">
+                <div className="flex items-center gap-1.5 mb-1 text-slate-800 font-bold text-[9.5px]">
+                  <Lock className="w-3 h-3 text-slate-600" />
+                  <span>SECURITY HASH</span>
+                </div>
+                <div className="border border-slate-400 rounded-md bg-white p-2 h-[115px] flex flex-col justify-center items-center text-center shadow-2xs">
+                  <span className="text-[8px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                    Digital Signature
+                  </span>
+                  {isViewingIssued ? (
+                    <div className="border border-slate-300 rounded bg-slate-50 px-1.5 py-1 font-mono font-bold text-[9.5px] text-slate-900 select-all tracking-wider text-center break-all w-full">
+                      {activeRecord?.securityHash}
+                    </div>
+                  ) : (
+                    <div className="border border-amber-300 rounded bg-amber-50 px-1.5 py-1 font-mono font-bold text-[9px] text-amber-800 tracking-wider text-center w-full">
+                      PREVIEW ONLY &bull; ISSUED ON SUBMIT
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Verification QR */}
+              <div className="col-span-6 sm:col-span-3 flex flex-col">
+                <div className="flex items-center gap-1.5 mb-1 text-slate-800 font-bold text-[10px]">
+                  <ShieldCheck className="w-3 h-3 text-slate-600" />
+                  <span>RECEIPT QR</span>
+                </div>
+                <div className="border border-slate-400 rounded-md bg-white p-1.5 h-[115px] flex flex-col justify-center items-center text-center shadow-2xs">
+                  {isViewingIssued && activeQrUri ? (
+                    <img
+                      src={activeQrUri}
+                      alt="Verification QR"
+                      className="w-[84px] h-[84px] object-contain"
+                    />
+                  ) : (
+                    <div className="w-[84px] h-[84px] border border-dashed border-slate-300 rounded flex flex-col items-center justify-center p-1 text-[8px] text-slate-400 text-center font-mono">
+                      <span>QR GENERATED</span>
+                      <span>ON SUBMIT</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Officer Signature Line */}
+            <div className="shrink-0 flex items-end justify-between px-2 pt-2 border-t border-slate-200 text-[10px] text-slate-600">
+              <div>
+                <span>Issuing Officer: </span>
+                <span className="font-bold text-slate-900">
+                  {isViewingIssued
+                    ? stripRoleFromOfficerName(activeRecord?.issuedByName || 'Society Officer')
+                    : stripRoleFromOfficerName(session?.fullName || 'Society Secretariat')}
+                </span>
+              </div>
+              <div className="text-right">
+                <span>Verification Authority: </span>
+                <span className="font-bold text-[#1C3829]">Prime View Cooperative Society</span>
               </div>
             </div>
           </div>
         </div>
-      )}
+      </form>
 
       {/* ─────────────────────────────────────────────────────────────
-          MODAL 1: VIEW OFFICIAL A4 PAYMENT SLIP (ALL COPIES & PRINT)
+          MODAL: OFFICIAL 3-COPY PRINT MODAL (AUTO OPENS ON SUBMIT)
          ───────────────────────────────────────────────────────────── */}
-      {viewingRecord && (
+      {printModalRecord && slipModelForPrint && (
         <OfficialA4PaymentSlip
-          slip={buildSlipModel(viewingRecord)}
+          slip={slipModelForPrint}
           viewMode="full"
-          onClose={() => setViewingRecord(null)}
+          onClose={() => setPrintModalRecord(null)}
           isReadOnly={false}
           dueDayText="before 01st day of each month"
-          isOtherCategory={viewingRecord.paymentCategory === 'Other'}
-          otherCategoryLabel={viewingRecord.otherCategoryLabel || undefined}
+          isOtherCategory={slipModelForPrint.isOtherCategory}
+          otherCategoryLabel={slipModelForPrint.otherCategoryLabel}
           receiptType="manual"
           isPreview={false}
         />
       )}
 
       {/* ─────────────────────────────────────────────────────────────
-          MODAL 2: ISSUED SLIP CELEBRATION & PRINT MODAL
+          MODAL: CANCELLATION REASON CONFIRMATION
          ───────────────────────────────────────────────────────────── */}
-      {showIssuedModal && issuedSlipModel && issuedReceipt && (
-        <OfficialA4PaymentSlip
-          slip={issuedSlipModel}
-          viewMode="full"
-          onClose={() => {
-            setShowIssuedModal(false);
-            setActiveTab('queue');
-          }}
-          isReadOnly={false}
-          dueDayText="before 01st day of each month"
-          isOtherCategory={issuedSlipModel.isOtherCategory}
-          otherCategoryLabel={issuedSlipModel.otherCategoryLabel}
-          receiptType="manual"
-          isPreview={false}
-        />
-      )}
-
-      {/* ─────────────────────────────────────────────────────────────
-          MODAL 3: CANCELLATION REASON CONFIRMATION MODAL
-         ───────────────────────────────────────────────────────────── */}
-      {cancellingRecord && (
+      {showCancelModal && activeRecord && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center gap-3 text-rose-600">
@@ -1421,12 +1303,12 @@ export default function ManualReceiptsPage() {
               </span>
               <div>
                 <h3 className="text-base font-bold text-slate-900">Cancel Manual Receipt</h3>
-                <span className="text-xs font-mono text-slate-500">{cancellingRecord.slipNumber}</span>
+                <span className="text-xs font-mono text-slate-500">{activeRecord.slipNumber}</span>
               </div>
             </div>
 
             <p className="text-xs text-slate-600">
-              Cancelling this receipt will permanently mark it as <strong>Cancelled</strong>. The public verification page will display an invalid status badge for this receipt.
+              This action will mark this receipt as <strong>Cancelled</strong>. The public verification page will display an invalid status.
             </p>
 
             {cancelError && (
@@ -1441,11 +1323,10 @@ export default function ManualReceiptsPage() {
                   Cancellation Reason <span className="text-rose-600">*</span>
                 </label>
                 <textarea
-                  id="manual-cancel-reason-input"
                   rows={3}
                   value={cancelReason}
                   onChange={(e) => setCancelReason(e.target.value)}
-                  placeholder="Specify reason for cancelling this manual receipt..."
+                  placeholder="Specify reason for cancelling this receipt..."
                   required
                   className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-rose-600 bg-white text-slate-900"
                 />
@@ -1454,14 +1335,13 @@ export default function ManualReceiptsPage() {
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setCancellingRecord(null)}
+                  onClick={() => setShowCancelModal(false)}
                   disabled={cancelSubmitting}
                   className="px-4 py-2 text-xs font-bold rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 transition"
                 >
                   Keep Active
                 </button>
                 <button
-                  id="confirm-cancel-manual-btn"
                   type="submit"
                   disabled={cancelSubmitting || !cancelReason.trim()}
                   className="px-4 py-2 text-xs font-bold rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white transition flex items-center gap-1.5 cursor-pointer shadow-sm"
