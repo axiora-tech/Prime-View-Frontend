@@ -1152,6 +1152,11 @@ export const OfficialA4PaymentSlip: React.FC<OfficialA4PaymentSlipProps> = ({
           slip={slip}
           copyBadgeText="MEMBER COPY (OFFICIAL VERIFIED RECEIPT)"
           isReadOnly={true}
+          dueDayText={dueDayText}
+          isOtherCategory={isOtherCategory}
+          otherCategoryLabel={otherCategoryLabel}
+          receiptType={receiptType}
+          isPreview={isPreview}
         />
       </div>
     );
