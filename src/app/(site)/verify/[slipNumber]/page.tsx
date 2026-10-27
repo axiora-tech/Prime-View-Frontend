@@ -212,6 +212,11 @@ export default function VerifySlipPage() {
                           <span className="bg-emerald-500/20 text-emerald-300 text-[10px] font-bold px-2 py-0.5 rounded-full border border-emerald-500/30">
                             GENUINE &amp; VERIFIED
                           </span>
+                          {submission.receiptType === 'manual' && (
+                            <span className="bg-amber-500/20 text-amber-300 text-[10px] font-bold px-2 py-0.5 rounded-full border border-amber-500/30">
+                              Manual receipt
+                            </span>
+                          )}
                         </div>
                         <h1 className="text-sm sm:text-base font-bold text-white tracking-tight mt-0.5">
                           Protected Official Receipt &bull; {submission.slipNumber || slipNumber}
@@ -407,6 +412,11 @@ export default function VerifySlipPage() {
                         <span className="bg-emerald-500/20 text-emerald-300 text-[10px] font-bold px-2 py-0.5 rounded-full border border-emerald-500/30">
                           GENUINE &amp; VERIFIED
                         </span>
+                        {submission.receiptType === 'manual' && (
+                          <span className="bg-amber-500/20 text-amber-300 text-[10px] font-bold px-2 py-0.5 rounded-full border border-amber-500/30">
+                            Manual receipt
+                          </span>
+                        )}
                       </div>
                       <h1 className="text-sm sm:text-base font-bold text-white tracking-tight mt-0.5">
                         Society Official Payment Receipt &bull; {slipModel.slipNumber}
@@ -442,6 +452,7 @@ export default function VerifySlipPage() {
                     slip={slipModel}
                     copyBadgeTitle="MEMBER COPY"
                     isReadOnly={true}
+                    receiptType={submission.receiptType || undefined}
                   />
                 </div>
               </div>
