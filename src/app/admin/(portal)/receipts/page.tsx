@@ -661,7 +661,7 @@ export default function AdminReceiptsPage() {
       </div>
 
       {/* Filter Tabs & Search Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="flex items-center gap-2 flex-wrap">
           <button
             id="receipt-filter-pending"
@@ -719,9 +719,9 @@ export default function AdminReceiptsPage() {
           </button>
         </div>
 
-        <div className="flex items-center gap-3 w-full sm:w-auto">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full xl:w-auto">
           {/* Search */}
-          <div className="relative w-full sm:w-auto sm:min-w-[240px]">
+          <div className="relative w-full sm:w-64 shrink-0">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
             <input
               type="text"
@@ -736,7 +736,7 @@ export default function AdminReceiptsPage() {
             type="button"
             id="record-manual-payment-btn"
             onClick={() => setIsManualPaymentOpen(true)}
-            className="px-4 py-2 bg-[#43612B] hover:bg-[#365222] text-white rounded-xl text-xs font-bold transition shadow-xs flex items-center gap-2 cursor-pointer shrink-0"
+            className="px-4 py-2 bg-[#43612B] hover:bg-[#365222] text-white rounded-xl text-xs font-bold transition shadow-xs flex items-center justify-center gap-2 cursor-pointer shrink-0 whitespace-nowrap"
           >
             <PlusCircle className="w-4 h-4" />
             <span>Record manual payment</span>
