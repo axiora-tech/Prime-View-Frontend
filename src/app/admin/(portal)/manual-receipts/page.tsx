@@ -70,26 +70,26 @@ export default function ManualReceiptsPage() {
   }, [issuedList, selectedReceiptId]);
 
   // ─────────────────────────────────────────────────────────────
-  // EDITABLE SLIP FORM STATE
+  // EDITABLE SLIP FORM STATE (CLEAN EMPTY INITIAL VALUES)
   // ─────────────────────────────────────────────────────────────
   const [customSlipNumber, setCustomSlipNumber] = useState<string>('');
   const [receiptDate, setReceiptDate] = useState<string>(getPktDateString());
   const [paymentMode, setPaymentMode] = useState<'Cash' | 'Bank' | 'Cheque'>('Bank');
-  const [bankName, setBankName] = useState<string>('Meezan Bank Limited');
-  const [transactionReference, setTransactionReference] = useState<string>('mzn-110');
+  const [bankName, setBankName] = useState<string>('');
+  const [transactionReference, setTransactionReference] = useState<string>('');
   const [depositDate, setDepositDate] = useState<string>(getPktDateString());
 
   // Member Identity
-  const [memberName, setMemberName] = useState<string>('Umer');
-  const [fatherOrHusbandName, setFatherOrHusbandName] = useState<string>('Liaqat');
-  const [cnic, setCnic] = useState<string>('81202-1665515-9');
-  const [membershipNumber, setMembershipNumber] = useState<string>('PV-2026-UL');
+  const [memberName, setMemberName] = useState<string>('');
+  const [fatherOrHusbandName, setFatherOrHusbandName] = useState<string>('');
+  const [cnic, setCnic] = useState<string>('');
+  const [membershipNumber, setMembershipNumber] = useState<string>('');
 
   // Property Details
-  const [bookingOrFileNumber, setBookingOrFileNumber] = useState<string>('PV-2026-UL');
-  const [plotNumber, setPlotNumber] = useState<string>('153');
-  const [blockName, setBlockName] = useState<string>('Elite Block');
-  const [plotSize, setPlotSize] = useState<string>('2 Kanal');
+  const [bookingOrFileNumber, setBookingOrFileNumber] = useState<string>('');
+  const [plotNumber, setPlotNumber] = useState<string>('');
+  const [blockName, setBlockName] = useState<string>('');
+  const [plotSize, setPlotSize] = useState<string>('');
   const [plotType, setPlotType] = useState<'Residential' | 'Commercial'>('Residential');
 
   // Categories
@@ -98,8 +98,8 @@ export default function ManualReceiptsPage() {
   const [membershipPlan, setMembershipPlan] = useState<'Full Payment' | 'Installments'>('Installments');
 
   // On Account Of & Amount
-  const [onAccountOf, setOnAccountOf] = useState<string>('Monthly installment #1');
-  const [amount, setAmount] = useState<string>('71130');
+  const [onAccountOf, setOnAccountOf] = useState<string>('');
+  const [amount, setAmount] = useState<string>('');
 
   // Submitting & Feedback
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -205,8 +205,8 @@ export default function ManualReceiptsPage() {
     setCustomSlipNumber('');
     setReceiptDate(getPktDateString());
     setPaymentMode('Bank');
-    setBankName('Meezan Bank Limited');
-    setTransactionReference('mzn-110');
+    setBankName('');
+    setTransactionReference('');
     setDepositDate(getPktDateString());
     setMemberName('');
     setFatherOrHusbandName('');
@@ -214,14 +214,14 @@ export default function ManualReceiptsPage() {
     setMembershipNumber('');
     setBookingOrFileNumber('');
     setPlotNumber('');
-    setBlockName('Elite Block');
-    setPlotSize('2 Kanal');
+    setBlockName('');
+    setPlotSize('');
     setPlotType('Residential');
     setPaymentCategory('Installment');
     setOtherCategoryLabel('');
     setMembershipPlan('Installments');
-    setOnAccountOf('Monthly installment #1');
-    setAmount('71130');
+    setOnAccountOf('');
+    setAmount('');
     setFormError(null);
     setSuccessToast(null);
     if (typeof window !== 'undefined' && window.crypto?.randomUUID) {
@@ -886,7 +886,7 @@ export default function ManualReceiptsPage() {
                             type="text"
                             value={bankName}
                             onChange={(e) => setBankName(e.target.value)}
-                            placeholder="Meezan Bank Limited"
+                            placeholder="Bank Name"
                             className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
                           />
                         )}
@@ -905,7 +905,7 @@ export default function ManualReceiptsPage() {
                             type="text"
                             value={transactionReference}
                             onChange={(e) => setTransactionReference(e.target.value)}
-                            placeholder="mzn-110"
+                            placeholder="Reference No."
                             className="w-full bg-transparent border-0 font-bold text-slate-900 font-mono focus:outline-hidden text-[11px]"
                           />
                         )}
@@ -965,7 +965,7 @@ export default function ManualReceiptsPage() {
                           type="text"
                           value={memberName}
                           onChange={(e) => setMemberName(e.target.value)}
-                          placeholder="Umer"
+                          placeholder="Member Name"
                           required
                           className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
                         />
@@ -984,7 +984,7 @@ export default function ManualReceiptsPage() {
                           type="text"
                           value={cnic}
                           onChange={(e) => setCnic(e.target.value)}
-                          placeholder="81202-1665515-9"
+                          placeholder="XXXXX-XXXXXXX-X"
                           className="w-full bg-transparent border-0 font-bold text-slate-900 font-mono focus:outline-hidden text-[11px]"
                         />
                       )}
@@ -1005,7 +1005,7 @@ export default function ManualReceiptsPage() {
                           type="text"
                           value={fatherOrHusbandName}
                           onChange={(e) => setFatherOrHusbandName(e.target.value)}
-                          placeholder="Liaqat"
+                          placeholder="Father's / Husband's Name"
                           className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
                         />
                       )}
@@ -1023,7 +1023,7 @@ export default function ManualReceiptsPage() {
                           type="text"
                           value={membershipNumber}
                           onChange={(e) => setMembershipNumber(e.target.value)}
-                          placeholder="PV-2026-UL"
+                          placeholder="Membership No."
                           className="w-full bg-transparent border-0 font-bold text-slate-900 font-mono focus:outline-hidden text-[11px]"
                         />
                       )}
@@ -1063,7 +1063,7 @@ export default function ManualReceiptsPage() {
                           type="text"
                           value={bookingOrFileNumber}
                           onChange={(e) => setBookingOrFileNumber(e.target.value)}
-                          placeholder="PV-2026-UL"
+                          placeholder="File No."
                           className="w-full bg-transparent border-0 font-bold text-slate-900 font-mono focus:outline-hidden text-[11px]"
                         />
                       )}
@@ -1081,7 +1081,7 @@ export default function ManualReceiptsPage() {
                           type="text"
                           value={plotNumber}
                           onChange={(e) => setPlotNumber(e.target.value)}
-                          placeholder="153"
+                          placeholder="Plot No."
                           className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
                         />
                       )}
@@ -1102,7 +1102,7 @@ export default function ManualReceiptsPage() {
                           type="text"
                           value={blockName}
                           onChange={(e) => setBlockName(e.target.value)}
-                          placeholder="Elite Block"
+                          placeholder="Block"
                           className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
                         />
                       )}
@@ -1120,7 +1120,7 @@ export default function ManualReceiptsPage() {
                           type="text"
                           value={plotSize}
                           onChange={(e) => setPlotSize(e.target.value)}
-                          placeholder="2 Kanal"
+                          placeholder="Plot Size"
                           className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
                         />
                       )}
@@ -1269,7 +1269,7 @@ export default function ManualReceiptsPage() {
                             type="text"
                             value={onAccountOf}
                             onChange={(e) => setOnAccountOf(e.target.value)}
-                            placeholder="Monthly installment #1"
+                            placeholder="On Account Of"
                             required
                             className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
                           />
@@ -1311,6 +1311,7 @@ export default function ManualReceiptsPage() {
                       step={1}
                       value={amount}
                       onChange={(e) => setAmount(e.target.value)}
+                      placeholder="0"
                       required
                       className="w-32 border-0 bg-transparent font-mono font-black text-sm sm:text-base text-slate-900 focus:outline-hidden"
                     />
@@ -1325,7 +1326,7 @@ export default function ManualReceiptsPage() {
                   IN WORDS
                 </span>
                 <div className="border-b border-slate-400 pb-0.5 text-[11px] font-bold text-slate-900 leading-tight font-serif">
-                  {calculatedAmountInWords}
+                  {numericAmount > 0 ? calculatedAmountInWords : '—'}
                 </div>
               </div>
             </div>
