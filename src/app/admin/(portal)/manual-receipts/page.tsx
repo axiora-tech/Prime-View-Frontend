@@ -9,10 +9,8 @@ import {
   Loader2,
   Lock,
   Search,
-  Filter,
   CheckCircle2,
   AlertTriangle,
-  Send,
   PlusCircle,
   X,
   Ban,
@@ -22,6 +20,11 @@ import {
   Calendar,
   CreditCard,
   FileText,
+  Building2,
+  User,
+  Home,
+  Coins,
+  Receipt,
 } from 'lucide-react';
 import { getActiveAdminSession } from '@/lib/dal/adminAuth';
 import { AdminSession } from '@/lib/mock/types';
@@ -38,19 +41,14 @@ import {
   formatAmountInWords,
   stripRoleFromOfficerName,
   useSlipQrCode,
+  formatSlipCnic,
 } from '@/components/receipts/OfficialA4PaymentSlip';
+import { SOCIETY_CONTACT } from '@/lib/constants/societyContact';
 
 function getPktDateString(): string {
   const pktDate = new Date(Date.now() + 5 * 3600 * 1000);
   return pktDate.toISOString().split('T')[0];
 }
-
-const SOCIETY_CONTACT = {
-  name: 'Prime View',
-  headOffice: 'Opposite GDA Trust Plaza, Supply, Abbottabad',
-  siteOffice: 'Murree Road, Abbottabad',
-  phones: '0992-411333, 411444, 411555',
-};
 
 export default function ManualReceiptsPage() {
   const router = useRouter();
@@ -58,12 +56,11 @@ export default function ManualReceiptsPage() {
   const [authChecked, setAuthChecked] = useState(false);
 
   // ─────────────────────────────────────────────────────────────
-  // FILTER & RECENT RECEIPTS STATE
+  // FILTER STATE: ONLY ALL, ISSUED, CANCELLED
   // ─────────────────────────────────────────────────────────────
+  const [statusFilter, setStatusFilter] = useState<'all' | 'issued' | 'cancelled'>('all');
   const [issuedList, setIssuedList] = useState<ManualReceiptRecord[]>([]);
   const [loadingList, setLoadingList] = useState<boolean>(false);
-  const [filterSearch, setFilterSearch] = useState<string>('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'issued' | 'cancelled'>('all');
   const [selectedReceiptId, setSelectedReceiptId] = useState<string | 'new'>('new');
 
   // Currently displayed / active issued receipt (if inspecting an existing one)
@@ -77,22 +74,22 @@ export default function ManualReceiptsPage() {
   // ─────────────────────────────────────────────────────────────
   const [customSlipNumber, setCustomSlipNumber] = useState<string>('');
   const [receiptDate, setReceiptDate] = useState<string>(getPktDateString());
-  const [paymentMode, setPaymentMode] = useState<'Cash' | 'Bank' | 'Cheque'>('Cash');
-  const [bankName, setBankName] = useState<string>('');
-  const [transactionReference, setTransactionReference] = useState<string>('');
-  const [depositDate, setDepositDate] = useState<string>('');
+  const [paymentMode, setPaymentMode] = useState<'Cash' | 'Bank' | 'Cheque'>('Bank');
+  const [bankName, setBankName] = useState<string>('Meezan Bank Limited');
+  const [transactionReference, setTransactionReference] = useState<string>('mzn-110');
+  const [depositDate, setDepositDate] = useState<string>(getPktDateString());
 
   // Member Identity
-  const [memberName, setMemberName] = useState<string>('');
-  const [fatherOrHusbandName, setFatherOrHusbandName] = useState<string>('');
-  const [cnic, setCnic] = useState<string>('');
-  const [membershipNumber, setMembershipNumber] = useState<string>('');
+  const [memberName, setMemberName] = useState<string>('Umer');
+  const [fatherOrHusbandName, setFatherOrHusbandName] = useState<string>('Liaqat');
+  const [cnic, setCnic] = useState<string>('81202-1665515-9');
+  const [membershipNumber, setMembershipNumber] = useState<string>('PV-2026-UL');
 
   // Property Details
-  const [bookingOrFileNumber, setBookingOrFileNumber] = useState<string>('');
-  const [plotNumber, setPlotNumber] = useState<string>('');
-  const [blockName, setBlockName] = useState<string>('Abbott Block');
-  const [plotSize, setPlotSize] = useState<string>('5 Marla');
+  const [bookingOrFileNumber, setBookingOrFileNumber] = useState<string>('PV-2026-UL');
+  const [plotNumber, setPlotNumber] = useState<string>('153');
+  const [blockName, setBlockName] = useState<string>('Elite Block');
+  const [plotSize, setPlotSize] = useState<string>('2 Kanal');
   const [plotType, setPlotType] = useState<'Residential' | 'Commercial'>('Residential');
 
   // Categories
@@ -148,14 +145,13 @@ export default function ManualReceiptsPage() {
   // ─────────────────────────────────────────────────────────────
   // FETCH MANUAL RECEIPTS FOR FILTER
   // ─────────────────────────────────────────────────────────────
-  const loadReceiptsFilter = useCallback(async () => {
+  const loadReceipts = useCallback(async () => {
     if (!session || !hasAuthority) return;
     setLoadingList(true);
     try {
       const res = await getManualReceipts(session, {
         page: 1,
         pageSize: 50,
-        search: filterSearch.trim() || undefined,
         status: statusFilter,
       });
       if (res.ok && res.data) {
@@ -166,13 +162,21 @@ export default function ManualReceiptsPage() {
     } finally {
       setLoadingList(false);
     }
-  }, [session, hasAuthority, filterSearch, statusFilter]);
+  }, [session, hasAuthority, statusFilter]);
 
   useEffect(() => {
     if (authChecked && hasAuthority) {
-      loadReceiptsFilter();
+      loadReceipts();
     }
-  }, [authChecked, hasAuthority, loadReceiptsFilter]);
+  }, [authChecked, hasAuthority, loadReceipts]);
+
+  // Counts for pills
+  const counts = useMemo(() => {
+    const all = issuedList.length;
+    const issued = issuedList.filter((r) => r.status === 'issued').length;
+    const cancelled = issuedList.filter((r) => r.status === 'cancelled').length;
+    return { all, issued, cancelled };
+  }, [issuedList]);
 
   // ─────────────────────────────────────────────────────────────
   // NUMERIC AMOUNT & AMOUNT IN WORDS
@@ -200,18 +204,18 @@ export default function ManualReceiptsPage() {
     setSelectedReceiptId('new');
     setCustomSlipNumber('');
     setReceiptDate(getPktDateString());
-    setPaymentMode('Cash');
-    setBankName('');
-    setTransactionReference('');
-    setDepositDate('');
+    setPaymentMode('Bank');
+    setBankName('Meezan Bank Limited');
+    setTransactionReference('mzn-110');
+    setDepositDate(getPktDateString());
     setMemberName('');
     setFatherOrHusbandName('');
     setCnic('');
     setMembershipNumber('');
     setBookingOrFileNumber('');
     setPlotNumber('');
-    setBlockName('Abbott Block');
-    setPlotSize('5 Marla');
+    setBlockName('Elite Block');
+    setPlotSize('2 Kanal');
     setPlotType('Residential');
     setPaymentCategory('Installment');
     setOtherCategoryLabel('');
@@ -302,9 +306,9 @@ export default function ManualReceiptsPage() {
 
       if (res.ok && res.receipt) {
         const newReceipt = res.receipt;
-        // 1. Add to filter list at top
+        // 1. Add to filter list
         setIssuedList((prev) => [newReceipt, ...prev.filter((r) => r.id !== newReceipt.id)]);
-        // 2. Select it in the filter
+        // 2. Select it
         setSelectedReceiptId(newReceipt.id);
         // 3. Reset idempotency key for next issuance
         if (typeof window !== 'undefined' && window.crypto?.randomUUID) {
@@ -404,7 +408,7 @@ export default function ManualReceiptsPage() {
         amount: rec.amount,
         amountInWords: rec.amountInWords,
 
-        dueDayText: 'before 01st day of each month',
+        dueDayText: 'before 05th day of each month',
         receiptType: 'manual',
         isPreview: false,
       };
@@ -445,65 +449,72 @@ export default function ManualReceiptsPage() {
 
   const isViewingIssued = Boolean(activeRecord);
 
+  // Filtered list of receipts to select from
+  const filteredReceipts = issuedList.filter((r) => {
+    if (statusFilter === 'all') return true;
+    return r.status === statusFilter;
+  });
+
   return (
     <div className="space-y-4 pb-20 max-w-5xl mx-auto">
       {/* ─────────────────────────────────────────────────────────────
-          COMPACT TOP BAR: RECEIPT FILTER & ACTION BUTTONS
+          CLEAN FILTER BAR: ONLY ALL, ISSUED, CANCELLED + ACTIONS
          ───────────────────────────────────────────────────────────── */}
       <div className="bg-white border-2 border-slate-200/90 rounded-2xl p-3 sm:p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
-        {/* Left: Filter / Selector of Issued Slips */}
-        <div className="flex flex-wrap items-center gap-2.5 flex-1">
-          <span className="flex items-center gap-1.5 text-xs font-bold text-slate-700 shrink-0">
-            <Filter className="w-4 h-4 text-teal-600" />
-            <span>Select / Filter Slips:</span>
-          </span>
-
-          {/* Dropdown Selector */}
-          <div className="relative min-w-[260px] sm:min-w-[320px] flex-1 max-w-md">
-            <select
-              value={selectedReceiptId}
-              onChange={(e) => setSelectedReceiptId(e.target.value)}
-              className="w-full pl-3 pr-8 py-1.5 text-xs font-bold rounded-xl border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] bg-slate-50 text-slate-900"
-            >
-              <option value="new">✍️ New Blank Slip (Draft Mode)</option>
-              {issuedList.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.status === 'cancelled' ? '🚫 [CANCELLED]' : '✅'} {r.slipNumber} • {r.memberName} (PKR {r.amount.toLocaleString()})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Quick Filter Status Toggle */}
-          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-[10px]">
+        {/* Left: ONLY All, Issued, Cancelled Filter Tabs */}
+        <div className="flex items-center gap-2">
+          <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200 text-xs">
             <button
+              id="manual-filter-all"
               type="button"
               onClick={() => setStatusFilter('all')}
-              className={`px-2 py-1 rounded font-bold transition ${
-                statusFilter === 'all' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+              className={`px-3.5 py-1.5 rounded-lg font-bold transition cursor-pointer ${
+                statusFilter === 'all'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               All
             </button>
             <button
+              id="manual-filter-issued"
               type="button"
               onClick={() => setStatusFilter('issued')}
-              className={`px-2 py-1 rounded font-bold transition ${
-                statusFilter === 'issued' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-600'
+              className={`px-3.5 py-1.5 rounded-lg font-bold transition cursor-pointer ${
+                statusFilter === 'issued'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Issued
             </button>
             <button
+              id="manual-filter-cancelled"
               type="button"
               onClick={() => setStatusFilter('cancelled')}
-              className={`px-2 py-1 rounded font-bold transition ${
-                statusFilter === 'cancelled' ? 'bg-rose-600 text-white shadow-2xs' : 'text-slate-600'
+              className={`px-3.5 py-1.5 rounded-lg font-bold transition cursor-pointer ${
+                statusFilter === 'cancelled'
+                  ? 'bg-rose-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Cancelled
             </button>
           </div>
+
+          {/* New Blank Slip Button */}
+          <button
+            type="button"
+            onClick={handleStartNewSlip}
+            className={`px-3.5 py-1.5 rounded-xl border text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+              selectedReceiptId === 'new'
+                ? 'bg-[#1C3829] text-white border-[#1C3829] shadow-xs'
+                : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            <PlusCircle className="w-3.5 h-3.5" />
+            <span>+ New Slip</span>
+          </button>
         </div>
 
         {/* Right: Actions */}
@@ -512,17 +523,8 @@ export default function ManualReceiptsPage() {
             <>
               <button
                 type="button"
-                onClick={handleStartNewSlip}
-                className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1.5"
-              >
-                <PlusCircle className="w-3.5 h-3.5 text-teal-600" />
-                <span>+ New Slip</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => setPrintModalRecord(activeRecord)}
-                className="px-4 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-xs"
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>Print Official Slip</span>
@@ -536,7 +538,7 @@ export default function ManualReceiptsPage() {
                     setCancelError(null);
                     setShowCancelModal(true);
                   }}
-                  className="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition flex items-center gap-1"
+                  className="px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
                 >
                   <Ban className="w-3.5 h-3.5" />
                   <span>Cancel Slip</span>
@@ -549,7 +551,7 @@ export default function ManualReceiptsPage() {
                 type="button"
                 onClick={handleStartNewSlip}
                 disabled={isSubmitting}
-                className="px-3 py-1.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-600 text-xs font-bold transition flex items-center gap-1"
+                className="px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-600 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Reset</span>
@@ -565,12 +567,12 @@ export default function ManualReceiptsPage() {
                 {isSubmitting ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Issuing & Printing…</span>
+                    <span>Issuing &amp; Printing…</span>
                   </>
                 ) : (
                   <>
                     <Printer className="w-4 h-4" />
-                    <span>Issue & Print Receipt</span>
+                    <span>Issue &amp; Print Receipt</span>
                   </>
                 )}
               </button>
@@ -578,6 +580,36 @@ export default function ManualReceiptsPage() {
           )}
         </div>
       </div>
+
+      {/* Horizontal Chips of Receipts Matching Active Filter */}
+      {filteredReceipts.length > 0 && (
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
+          <span className="text-[11px] font-bold text-slate-500 whitespace-nowrap">Slips:</span>
+          {filteredReceipts.map((r) => {
+            const isSelected = selectedReceiptId === r.id;
+            const isCancelled = r.status === 'cancelled';
+            return (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => setSelectedReceiptId(r.id)}
+                className={`px-3 py-1 rounded-lg font-mono text-[11px] font-bold border transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                  isSelected
+                    ? isCancelled
+                      ? 'bg-rose-700 text-white border-rose-800 shadow-xs'
+                      : 'bg-emerald-700 text-white border-emerald-800 shadow-xs'
+                    : isCancelled
+                    ? 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
+                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <span>{r.slipNumber}</span>
+                <span className="font-sans font-normal text-[10px] opacity-80">({r.memberName})</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Feedback Alerts */}
       {formError && (
@@ -596,7 +628,7 @@ export default function ManualReceiptsPage() {
           <button
             type="button"
             onClick={() => setSuccessToast(null)}
-            className="text-emerald-700 hover:text-emerald-900"
+            className="text-emerald-700 hover:text-emerald-900 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -604,7 +636,7 @@ export default function ManualReceiptsPage() {
       )}
 
       {/* ─────────────────────────────────────────────────────────────
-          MAIN HERO: AUTHENTIC LIVE EDITABLE A4 PAYMENT SLIP
+          MAIN HERO: EXACT REPLICA OF OFFICIAL A4 PAYMENT SLIP (IMAGE 1)
          ───────────────────────────────────────────────────────────── */}
       <form
         id="editable-a4-slip-form"
@@ -616,23 +648,15 @@ export default function ManualReceiptsPage() {
           className="relative bg-white w-full max-w-[794px] p-5 sm:p-7 shadow-xl rounded-md transition-all select-text"
           style={{
             border: '2px solid #1C3829',
-            minHeight: '1020px',
             boxSizing: 'border-box',
           }}
         >
-          {/* Status Watermark for Cancelled or Preview */}
+          {/* Status Watermark for Cancelled */}
           {activeRecord?.status === 'cancelled' && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
               <span className="text-rose-500/15 font-black text-7xl sm:text-8xl transform -rotate-25 tracking-widest uppercase border-8 border-rose-500/20 px-8 py-4 rounded-3xl">
                 CANCELLED
               </span>
-            </div>
-          )}
-
-          {!isViewingIssued && (
-            <div className="absolute top-2 right-2 bg-amber-500/10 border border-amber-500/30 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full z-10 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-              <span>EDITABLE LIVE A4 DRAFT</span>
             </div>
           )}
 
@@ -645,16 +669,16 @@ export default function ManualReceiptsPage() {
               boxSizing: 'border-box',
             }}
           >
-            {/* ═════════════════════════════════════════════════════════════ */}
-            {/* 1. HEADER (Brand Logos, Society Info, Badge)                  */}
-            {/* ═════════════════════════════════════════════════════════════ */}
+            {/* ═════════════════════════════════════════════════════════ */}
+            {/* HEADER: Exactly as in Picture (Logos, Title, Badges)      */}
+            {/* ═════════════════════════════════════════════════════════ */}
             <div className="relative shrink-0">
               <div className="flex items-start justify-between gap-2">
-                {/* Left Logo */}
+                {/* Left Logo: Circular laurel emblem */}
                 <div className="w-24 shrink-0 flex items-center justify-center pt-0.5">
                   <img
                     src="/new%20assests/updated%20Logo/prime-view-main-brand-logo.png"
-                    alt="Prime View Logo"
+                    alt="Prime View Official Brand Mark"
                     className="h-[74px] w-auto object-contain block"
                     onError={(e) => {
                       e.currentTarget.src = '/invoice/prime-view-main-brand-logo.png';
@@ -662,17 +686,24 @@ export default function ManualReceiptsPage() {
                   />
                 </div>
 
-                {/* Center Title */}
+                {/* Center: EXACT TEXT FROM PICTURE
+                    PRIME VIEW COOPERATIVE
+                    HOUSING SOCIETY
+                    Head Office: House No. CB-946/2, Near Silk Plaza, Supply, Abbottabad
+                    Site Office: Rajoiya Road, Near Bypass Havelian, Abbottabad • Phones: 0333 01 111 12 | +92 312 9980707 */}
                 <div className="grow text-center px-1">
-                  <h1 className="font-serif font-black text-2xl sm:text-3xl tracking-[0.14em] text-[#1c3829] leading-tight">
-                    {SOCIETY_CONTACT.name.toUpperCase()}
+                  <h1 className="font-serif font-black text-2xl tracking-[0.12em] text-[#1c3829] leading-tight">
+                    PRIME VIEW COOPERATIVE
                   </h1>
-                  <div className="text-[10px] sm:text-[11px] font-semibold text-[#2d5a3f] mt-1 space-y-0.5 leading-normal">
+                  <h2 className="font-serif font-black text-lg tracking-[0.16em] text-[#1c3829] leading-tight">
+                    HOUSING SOCIETY
+                  </h2>
+                  <div className="text-[9.5px] font-semibold text-[#2d5a3f] mt-1 space-y-0.5 leading-normal">
                     <div><strong>Head Office:</strong> {SOCIETY_CONTACT.headOffice}</div>
                     <div><strong>Site Office:</strong> {SOCIETY_CONTACT.siteOffice} &bull; <strong>Phones:</strong> {SOCIETY_CONTACT.phones}</div>
                   </div>
 
-                  {/* Decorative Mountain Line */}
+                  {/* Decorative bronze mountain icon line */}
                   <div className="flex items-center justify-center gap-2 mt-1 w-48 mx-auto">
                     <div className="h-[1px] bg-amber-700/50 grow" />
                     <svg
@@ -688,7 +719,7 @@ export default function ManualReceiptsPage() {
                   </div>
                 </div>
 
-                {/* Right Logo & Badge */}
+                {/* Right Logo: KPK Cooperative Department + Badge */}
                 <div className="w-28 shrink-0 flex flex-col items-center pt-0.5">
                   <img
                     src="/new%20assests/updated%20Logo/cooperative-department-kpk-logo.png"
@@ -700,588 +731,684 @@ export default function ManualReceiptsPage() {
                   />
                   <div className="mt-1 px-2.5 py-0.5 rounded-full border border-slate-400 text-center bg-[#f1f5f1] shadow-2xs w-full max-w-[125px]">
                     <div className="text-[8px] font-black tracking-wider leading-tight text-[#1c3829] uppercase">
-                      OFFICIAL SLIP
+                      ADMIN COPY
                     </div>
                     <div className="text-[6.5px] font-bold text-slate-600 tracking-tight leading-tight uppercase">
-                      STANDALONE MANUAL
+                      (OFFICIAL VERIFIED RECEIPT)
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Title: PAYMENT RECEIPT */}
-              <div className="flex items-center justify-center gap-3 my-1.5">
-                <div className="h-[2px] bg-[#1c3829] grow max-w-[140px]" />
-                <h2 className="font-serif font-black text-sm tracking-[0.24em] text-[#1c3829] uppercase whitespace-nowrap">
-                  PAYMENT RECEIPT
-                </h2>
-                <div className="h-[2px] bg-[#1c3829] grow max-w-[140px]" />
+              {/* Title: PAYMENT RECEIPT pill with side divider lines */}
+              <div className="flex items-center justify-center gap-3 my-2">
+                <div className="h-[1.5px] bg-gradient-to-r from-transparent via-amber-700/40 to-amber-700/70 w-24" />
+                <div
+                  className="rounded-full px-5 py-0.5 border border-[#1a3826]/30 shadow-2xs"
+                  style={{ backgroundColor: '#e9f1e8' }}
+                >
+                  <span className="font-serif font-black text-sm sm:text-base tracking-[0.2em] text-[#1a3826]">
+                    PAYMENT RECEIPT
+                  </span>
+                </div>
+                <div className="h-[1.5px] bg-gradient-to-l from-transparent via-amber-700/40 to-amber-700/70 w-24" />
               </div>
             </div>
 
-            {/* ═════════════════════════════════════════════════════════════ */}
-            {/* 2. RECEIPT META: Slip Number & Date (PKT)                     */}
-            {/* ═════════════════════════════════════════════════════════════ */}
-            <div className="shrink-0 flex items-center justify-between px-1 mb-2">
-              <div className="flex items-center gap-1.5 text-[11px]">
-                <span className="font-bold text-slate-800">Receipt No:</span>
-                {isViewingIssued ? (
-                  <span className="font-mono font-bold text-slate-900 bg-slate-100 border border-slate-300 px-2 py-0.5 rounded">
-                    {activeRecord?.slipNumber}
-                  </span>
-                ) : (
-                  <input
-                    type="text"
-                    value={customSlipNumber}
-                    onChange={(e) => setCustomSlipNumber(e.target.value)}
-                    placeholder="PV-REC-M-[AUTO-GENERATED]"
-                    title="Leave blank to auto-generate or type custom receipt number"
-                    className="font-mono font-bold text-slate-900 bg-emerald-50/40 border border-slate-300 focus:outline-hidden focus:border-[#2D4F37] focus:bg-white px-2 py-0.5 rounded text-xs min-w-[210px] transition"
-                  />
-                )}
-              </div>
-
-              <div className="flex items-center gap-1.5 text-[11px]">
-                <span className="font-bold text-slate-800">Dated:</span>
-                {isViewingIssued ? (
-                  <span className="font-bold text-slate-900 border-b border-slate-500 pb-0.5 px-2">
-                    {activeRecord?.receiptDate}
-                  </span>
-                ) : (
-                  <input
-                    type="date"
-                    max={maxDate}
-                    value={receiptDate}
-                    onChange={(e) => setReceiptDate(e.target.value)}
-                    required
-                    className="font-bold text-slate-900 border-b border-slate-500 focus:outline-hidden focus:border-[#2D4F37] bg-transparent pb-0.5 px-1 text-xs"
-                  />
-                )}
-              </div>
-            </div>
-
-            {/* ═════════════════════════════════════════════════════════════ */}
-            {/* 3. PAYMENT CHANNEL (Cash / Bank / Cheque)                     */}
-            {/* ═════════════════════════════════════════════════════════════ */}
-            <div className="shrink-0 rounded-md p-2 bg-[#f8faf8] border border-slate-300 mb-2 space-y-1.5">
-              <div className="flex items-center justify-between flex-wrap gap-3">
-                <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wide">
-                  Payment Mode:
+            {/* ═════════════════════════════════════════════════════════ */}
+            {/* 1. RECEIPT DETAILS: Green Rounded Header                  */}
+            {/* ═════════════════════════════════════════════════════════ */}
+            <div className="shrink-0 mb-1.5">
+              <div
+                className="rounded-md px-2 py-0.5 flex items-center gap-2 mb-1.5 border border-[#c6d7c4]"
+                style={{ backgroundColor: '#e6eee5' }}
+              >
+                <div className="w-4 h-4 rounded-xs flex items-center justify-center text-white shrink-0 p-0.5 bg-[#1c3829]">
+                  <Receipt className="w-2.5 h-2.5" />
+                </div>
+                <span className="font-bold text-[10.5px] tracking-[0.16em] uppercase text-[#1c3829]">
+                  RECEIPT DETAILS
                 </span>
+              </div>
 
-                {isViewingIssued ? (
-                  <div className="flex items-center gap-6">
-                    <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800">
-                      <input type="radio" checked={activeRecord?.paymentMode === 'Cash'} readOnly />
-                      <span>Cash</span>
-                    </label>
-                    <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800">
-                      <input type="radio" checked={activeRecord?.paymentMode === 'Bank'} readOnly />
-                      <span>Bank</span>
-                    </label>
-                    <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800">
-                      <input type="radio" checked={activeRecord?.paymentMode === 'Cheque'} readOnly />
-                      <span>Cheque</span>
-                    </label>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-6">
-                    {(['Cash', 'Bank', 'Cheque'] as const).map((mode) => (
+              <div className="grid grid-cols-[1.25fr_1fr] gap-3 px-1">
+                {/* Receipt No */}
+                <div className="flex items-center gap-2">
+                  <Receipt className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <span className="text-[11px] font-semibold text-slate-700 shrink-0">Receipt No.</span>
+                  {isViewingIssued ? (
+                    <div className="grow min-w-0 border border-slate-400 rounded-md bg-white px-2 py-0.5 font-mono font-bold text-[11px] sm:text-[12px] text-slate-900 tracking-normal whitespace-nowrap shadow-2xs">
+                      {activeRecord?.slipNumber}
+                    </div>
+                  ) : (
+                    <input
+                      type="text"
+                      value={customSlipNumber}
+                      onChange={(e) => setCustomSlipNumber(e.target.value)}
+                      placeholder="PV-SLIP-2026-5370"
+                      title="Leave blank to auto-generate or type custom receipt number"
+                      className="grow min-w-0 border border-slate-400 rounded-md bg-white px-2 py-0.5 font-mono font-bold text-[11px] sm:text-[12px] text-slate-900 focus:outline-hidden focus:border-[#1c3829] focus:ring-1 focus:ring-[#1c3829] shadow-2xs"
+                    />
+                  )}
+                </div>
+
+                {/* Receipt Date */}
+                <div className="flex items-center gap-2">
+                  <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <span className="text-[11px] font-semibold text-slate-700 shrink-0">Receipt Date</span>
+                  {isViewingIssued ? (
+                    <div className="grow border border-slate-400 rounded-md bg-white px-2.5 py-0.5 font-mono font-bold text-[11.5px] text-slate-900 tracking-wider shadow-2xs">
+                      {activeRecord?.receiptDate}
+                    </div>
+                  ) : (
+                    <input
+                      type="date"
+                      max={maxDate}
+                      value={receiptDate}
+                      onChange={(e) => setReceiptDate(e.target.value)}
+                      required
+                      className="grow border border-slate-400 rounded-md bg-white px-2 py-0.5 font-mono font-bold text-[11px] sm:text-[12px] text-slate-900 focus:outline-hidden focus:border-[#1c3829] focus:ring-1 focus:ring-[#1c3829] shadow-2xs"
+                    />
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* ═════════════════════════════════════════════════════════ */}
+            {/* 2. PAYMENT RECEIVED IN: Green Rounded Header              */}
+            {/* ═════════════════════════════════════════════════════════ */}
+            <div className="shrink-0 mb-1.5">
+              <div
+                className="rounded-md px-2 py-0.5 flex items-center gap-2 mb-1.5 border border-[#c6d7c4]"
+                style={{ backgroundColor: '#e6eee5' }}
+              >
+                <div className="w-4 h-4 rounded-xs flex items-center justify-center text-white shrink-0 p-0.5 bg-[#1c3829]">
+                  <CreditCard className="w-2.5 h-2.5" />
+                </div>
+                <span className="font-bold text-[10.5px] tracking-[0.16em] uppercase text-[#1c3829]">
+                  PAYMENT RECEIVED IN
+                </span>
+              </div>
+
+              <div className="grid grid-cols-12 gap-3 px-1 items-center">
+                {/* Left checkboxes: Cash, Bank, Cheque */}
+                <div className="col-span-5 flex items-center justify-between pr-3 border-r border-slate-200">
+                  {(['Cash', 'Bank', 'Cheque'] as const).map((mode) => {
+                    const isChecked = isViewingIssued
+                      ? activeRecord?.paymentMode === mode
+                      : paymentMode === mode;
+                    return (
                       <label
                         key={mode}
-                        className={`flex items-center gap-1.5 text-[11px] font-bold cursor-pointer ${
-                          paymentMode === mode ? 'text-[#1C3829]' : 'text-slate-600'
+                        className={`flex items-center gap-1.5 text-[11px] select-none ${
+                          isViewingIssued ? 'cursor-default' : 'cursor-pointer'
                         }`}
                       >
+                        <div
+                          className={`w-3.5 h-3.5 rounded-xs flex items-center justify-center font-bold text-[10px] leading-none shrink-0 ${
+                            isChecked
+                              ? 'bg-[#1f4a30] text-white border border-[#1f4a30]'
+                              : 'bg-white border border-slate-500'
+                          }`}
+                        >
+                          {isChecked ? '✔' : ''}
+                        </div>
                         <input
                           type="radio"
                           name="paymentMode"
                           value={mode}
-                          checked={paymentMode === mode}
-                          onChange={() => setPaymentMode(mode)}
-                          className="accent-[#1C3829]"
-                        />
-                        <span>{mode}</span>
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Conditional Bank Details */}
-              {((isViewingIssued && activeRecord?.paymentMode !== 'Cash') ||
-                (!isViewingIssued && paymentMode !== 'Cash')) && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 border-t border-slate-200 text-[11px]">
-                  <div>
-                    <span className="text-slate-600 font-semibold">Bank Name: </span>
-                    {isViewingIssued ? (
-                      <span className="font-bold text-slate-900">{activeRecord?.bankName || '—'}</span>
-                    ) : (
-                      <input
-                        type="text"
-                        value={bankName}
-                        onChange={(e) => setBankName(e.target.value)}
-                        placeholder="e.g. Meezan Bank"
-                        required={paymentMode !== 'Cash'}
-                        className="font-bold text-slate-900 border-b border-slate-400 focus:outline-hidden focus:border-[#2D4F37] bg-transparent px-1 w-full"
-                      />
-                    )}
-                  </div>
-                  <div>
-                    <span className="text-slate-600 font-semibold">Ref / Cheque #: </span>
-                    {isViewingIssued ? (
-                      <span className="font-bold text-slate-900 font-mono">{activeRecord?.transactionReference || '—'}</span>
-                    ) : (
-                      <input
-                        type="text"
-                        value={transactionReference}
-                        onChange={(e) => setTransactionReference(e.target.value)}
-                        placeholder="e.g. TXN-102938"
-                        className="font-bold text-slate-900 font-mono border-b border-slate-400 focus:outline-hidden focus:border-[#2D4F37] bg-transparent px-1 w-full"
-                      />
-                    )}
-                  </div>
-                  <div>
-                    <span className="text-slate-600 font-semibold">Deposit Date: </span>
-                    {isViewingIssued ? (
-                      <span className="font-bold text-slate-900">{activeRecord?.depositDate || '—'}</span>
-                    ) : (
-                      <input
-                        type="date"
-                        max={maxDate}
-                        value={depositDate}
-                        onChange={(e) => setDepositDate(e.target.value)}
-                        className="font-bold text-slate-900 border-b border-slate-400 focus:outline-hidden focus:border-[#2D4F37] bg-transparent px-1 w-full"
-                      />
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* ═════════════════════════════════════════════════════════════ */}
-            {/* 4. MEMBER PARTICULARS                                         */}
-            {/* ═════════════════════════════════════════════════════════════ */}
-            <div className="shrink-0 space-y-1.5 px-1 mb-2">
-              {/* Name */}
-              <div className="flex items-baseline text-[11px]">
-                <span className="w-32 shrink-0 font-bold text-slate-800">Name :</span>
-                {isViewingIssued ? (
-                  <div className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900">
-                    {activeRecord?.memberName}
-                  </div>
-                ) : (
-                  <input
-                    type="text"
-                    value={memberName}
-                    onChange={(e) => setMemberName(e.target.value)}
-                    placeholder="Enter full member name..."
-                    required
-                    className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 focus:outline-hidden focus:border-[#2D4F37] focus:bg-emerald-50/40 bg-transparent transition"
-                  />
-                )}
-              </div>
-
-              {/* Father / Husband Name */}
-              <div className="flex items-baseline text-[11px]">
-                <span className="w-32 shrink-0 font-bold text-slate-800">S/O, D/O, W/O :</span>
-                {isViewingIssued ? (
-                  <div className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900">
-                    {activeRecord?.fatherOrHusbandName || '—'}
-                  </div>
-                ) : (
-                  <input
-                    type="text"
-                    value={fatherOrHusbandName}
-                    onChange={(e) => setFatherOrHusbandName(e.target.value)}
-                    placeholder="Enter father or husband name..."
-                    className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 focus:outline-hidden focus:border-[#2D4F37] focus:bg-emerald-50/40 bg-transparent transition"
-                  />
-                )}
-              </div>
-
-              {/* CNIC and Membership No */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="flex items-baseline text-[11px]">
-                  <span className="w-24 shrink-0 font-bold text-slate-800">CNIC No :</span>
-                  {isViewingIssued ? (
-                    <div className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 font-mono">
-                      {activeRecord?.cnic || '—'}
-                    </div>
-                  ) : (
-                    <input
-                      type="text"
-                      value={cnic}
-                      onChange={(e) => setCnic(e.target.value)}
-                      placeholder="e.g. 13101-1234567-1"
-                      className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 font-mono focus:outline-hidden focus:border-[#2D4F37] focus:bg-emerald-50/40 bg-transparent transition"
-                    />
-                  )}
-                </div>
-
-                <div className="flex items-baseline text-[11px]">
-                  <span className="w-32 shrink-0 font-bold text-slate-800">Membership No :</span>
-                  {isViewingIssued ? (
-                    <div className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 font-mono">
-                      {activeRecord?.membershipNumber || '—'}
-                    </div>
-                  ) : (
-                    <input
-                      type="text"
-                      value={membershipNumber}
-                      onChange={(e) => setMembershipNumber(e.target.value)}
-                      placeholder="e.g. PV-M-1024"
-                      className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 font-mono focus:outline-hidden focus:border-[#2D4F37] focus:bg-emerald-50/40 bg-transparent transition"
-                    />
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* ═════════════════════════════════════════════════════════════ */}
-            {/* 5. PROPERTY & BOOKING PARTICULARS                             */}
-            {/* ═════════════════════════════════════════════════════════════ */}
-            <div className="shrink-0 space-y-1.5 px-1 mb-2">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="flex items-baseline text-[11px]">
-                  <span className="w-24 shrink-0 font-bold text-slate-800">File / Reg No :</span>
-                  {isViewingIssued ? (
-                    <div className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 font-mono">
-                      {activeRecord?.bookingOrFileNumber || '—'}
-                    </div>
-                  ) : (
-                    <input
-                      type="text"
-                      value={bookingOrFileNumber}
-                      onChange={(e) => setBookingOrFileNumber(e.target.value)}
-                      placeholder="BK-001"
-                      className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 font-mono focus:outline-hidden focus:border-[#2D4F37] bg-transparent"
-                    />
-                  )}
-                </div>
-
-                <div className="flex items-baseline text-[11px]">
-                  <span className="w-16 shrink-0 font-bold text-slate-800">Plot No :</span>
-                  {isViewingIssued ? (
-                    <div className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900">
-                      {activeRecord?.plotNumber || '—'}
-                    </div>
-                  ) : (
-                    <input
-                      type="text"
-                      value={plotNumber}
-                      onChange={(e) => setPlotNumber(e.target.value)}
-                      placeholder="e.g. 142"
-                      className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 focus:outline-hidden focus:border-[#2D4F37] bg-transparent"
-                    />
-                  )}
-                </div>
-
-                <div className="flex items-baseline text-[11px]">
-                  <span className="w-16 shrink-0 font-bold text-slate-800">Block :</span>
-                  {isViewingIssued ? (
-                    <div className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900">
-                      {activeRecord?.blockName || '—'}
-                    </div>
-                  ) : (
-                    <input
-                      type="text"
-                      value={blockName}
-                      onChange={(e) => setBlockName(e.target.value)}
-                      placeholder="Abbott Block"
-                      className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 focus:outline-hidden focus:border-[#2D4F37] bg-transparent"
-                    />
-                  )}
-                </div>
-              </div>
-
-              {/* Size, Plot Category & Plan */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                <div className="flex items-baseline text-[11px]">
-                  <span className="w-16 shrink-0 font-bold text-slate-800">Size :</span>
-                  {isViewingIssued ? (
-                    <div className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900">
-                      {activeRecord?.plotSize || '—'}
-                    </div>
-                  ) : (
-                    <input
-                      type="text"
-                      value={plotSize}
-                      onChange={(e) => setPlotSize(e.target.value)}
-                      placeholder="5 Marla"
-                      className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 focus:outline-hidden focus:border-[#2D4F37] bg-transparent"
-                    />
-                  )}
-                </div>
-
-                {/* Plot Category (Residential vs Commercial) */}
-                <div className="flex items-center gap-4 text-[11px]">
-                  <span className="font-bold text-slate-800">Type:</span>
-                  {isViewingIssued ? (
-                    <span className="font-bold text-slate-900">{activeRecord?.plotType}</span>
-                  ) : (
-                    <div className="flex items-center gap-3">
-                      <label className="flex items-center gap-1 cursor-pointer font-medium">
-                        <input
-                          type="radio"
-                          name="plotType"
-                          value="Residential"
-                          checked={plotType === 'Residential'}
-                          onChange={() => setPlotType('Residential')}
-                          className="accent-[#1C3829]"
-                        />
-                        <span>Residential</span>
-                      </label>
-                      <label className="flex items-center gap-1 cursor-pointer font-medium">
-                        <input
-                          type="radio"
-                          name="plotType"
-                          value="Commercial"
-                          checked={plotType === 'Commercial'}
-                          onChange={() => setPlotType('Commercial')}
-                          className="accent-[#1C3829]"
-                        />
-                        <span>Commercial</span>
-                      </label>
-                    </div>
-                  )}
-                </div>
-
-                {/* Membership Plan (Installments vs Full Payment) */}
-                <div className="flex items-center gap-4 text-[11px]">
-                  <span className="font-bold text-slate-800">Plan:</span>
-                  {isViewingIssued ? (
-                    <span className="font-bold text-slate-900">{activeRecord?.membershipPlan}</span>
-                  ) : (
-                    <div className="flex items-center gap-3">
-                      <label className="flex items-center gap-1 cursor-pointer font-medium">
-                        <input
-                          type="radio"
-                          name="membershipPlan"
-                          value="Installments"
-                          checked={membershipPlan === 'Installments'}
-                          onChange={() => setMembershipPlan('Installments')}
-                          className="accent-[#1C3829]"
-                        />
-                        <span>Installments</span>
-                      </label>
-                      <label className="flex items-center gap-1 cursor-pointer font-medium">
-                        <input
-                          type="radio"
-                          name="membershipPlan"
-                          value="Full Payment"
-                          checked={membershipPlan === 'Full Payment'}
-                          onChange={() => setMembershipPlan('Full Payment')}
-                          className="accent-[#1C3829]"
-                        />
-                        <span>Full Payment</span>
-                      </label>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* ═════════════════════════════════════════════════════════════ */}
-            {/* 6. PAYMENT CATEGORY CHECKBOXES                                */}
-            {/* ═════════════════════════════════════════════════════════════ */}
-            <div className="shrink-0 p-2 rounded-md bg-[#f1f5f1] border border-slate-300 mb-2">
-              <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block mb-1">
-                Payment Category :
-              </span>
-              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 text-[11px]">
-                {['Installment', 'Booking', 'Down Payment', 'Full settlement', 'Transfer Fee', 'Other'].map(
-                  (cat) => {
-                    const isChecked = isViewingIssued
-                      ? activeRecord?.paymentCategory === cat
-                      : paymentCategory === cat;
-                    return (
-                      <label
-                        key={cat}
-                        className={`flex items-center gap-1.5 select-none ${
-                          isViewingIssued ? 'cursor-default' : 'cursor-pointer'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="paymentCategory"
-                          value={cat}
                           checked={isChecked}
                           disabled={isViewingIssued}
-                          onChange={() => setPaymentCategory(cat)}
-                          className="accent-[#1C3829]"
+                          onChange={() => setPaymentMode(mode)}
+                          className="sr-only"
                         />
-                        <span className={`leading-none ${isChecked ? 'font-bold text-[#1C3829]' : 'text-slate-700'}`}>
-                          {cat}
+                        <span className={isChecked ? 'font-bold text-slate-900' : 'text-slate-800 font-medium'}>
+                          {mode}
                         </span>
                       </label>
                     );
-                  }
+                  })}
+                </div>
+
+                {/* Right stacked lines: Bank Name, Transaction Ref, Deposit Date */}
+                <div className="col-span-7 flex items-start gap-2 pl-1">
+                  <Building2 className="w-4 h-4 text-slate-500 shrink-0 mt-1" />
+                  <div className="grow space-y-1">
+                    {/* Bank Name */}
+                    <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
+                      <span className="shrink-0 text-slate-800 font-medium w-[160px]">Bank Name</span>
+                      <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
+                      <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                        {isViewingIssued ? (
+                          <span className="font-bold text-slate-900">{activeRecord?.bankName || '—'}</span>
+                        ) : (
+                          <input
+                            type="text"
+                            value={bankName}
+                            onChange={(e) => setBankName(e.target.value)}
+                            placeholder="Meezan Bank Limited"
+                            className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                          />
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Transaction / Reference No */}
+                    <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
+                      <span className="shrink-0 text-slate-800 font-medium w-[160px]">Transaction / Reference No.</span>
+                      <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
+                      <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                        {isViewingIssued ? (
+                          <span className="font-bold text-slate-900 font-mono">{activeRecord?.transactionReference || '—'}</span>
+                        ) : (
+                          <input
+                            type="text"
+                            value={transactionReference}
+                            onChange={(e) => setTransactionReference(e.target.value)}
+                            placeholder="mzn-110"
+                            className="w-full bg-transparent border-0 font-bold text-slate-900 font-mono focus:outline-hidden text-[11px]"
+                          />
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Deposit Date */}
+                    <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
+                      <span className="shrink-0 text-slate-800 font-medium w-[160px]">Deposit Date</span>
+                      <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
+                      <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                        {isViewingIssued ? (
+                          <span className="font-bold text-slate-900">{activeRecord?.depositDate || '—'}</span>
+                        ) : (
+                          <input
+                            type="date"
+                            max={maxDate}
+                            value={depositDate}
+                            onChange={(e) => setDepositDate(e.target.value)}
+                            className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* ═════════════════════════════════════════════════════════ */}
+            {/* 3. MEMBER DETAILS: Green Rounded Header                   */}
+            {/* ═════════════════════════════════════════════════════════ */}
+            <div className="shrink-0 mb-1.5">
+              <div
+                className="rounded-md px-2 py-0.5 flex items-center gap-2 mb-1.5 border border-[#c6d7c4]"
+                style={{ backgroundColor: '#e6eee5' }}
+              >
+                <div className="w-4 h-4 rounded-xs flex items-center justify-center text-white shrink-0 p-0.5 bg-[#1c3829]">
+                  <User className="w-2.5 h-2.5" />
+                </div>
+                <span className="font-bold text-[10.5px] tracking-[0.16em] uppercase text-[#1c3829]">
+                  MEMBER DETAILS
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 px-1">
+                {/* Left: Name & CNIC No */}
+                <div className="space-y-1">
+                  <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
+                    <span className="shrink-0 text-slate-800 font-medium w-[60px]">Name</span>
+                    <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
+                    <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                      {isViewingIssued ? (
+                        <span className="font-bold text-slate-900">{activeRecord?.memberName}</span>
+                      ) : (
+                        <input
+                          type="text"
+                          value={memberName}
+                          onChange={(e) => setMemberName(e.target.value)}
+                          placeholder="Umer"
+                          required
+                          className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
+                    <span className="shrink-0 text-slate-800 font-medium w-[60px]">CNIC No.</span>
+                    <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
+                    <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                      {isViewingIssued ? (
+                        <span className="font-bold text-slate-900 font-mono">{formatSlipCnic(activeRecord?.cnic)}</span>
+                      ) : (
+                        <input
+                          type="text"
+                          value={cnic}
+                          onChange={(e) => setCnic(e.target.value)}
+                          placeholder="81202-1665515-9"
+                          className="w-full bg-transparent border-0 font-bold text-slate-900 font-mono focus:outline-hidden text-[11px]"
+                        />
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right: Father's Name & Membership No */}
+                <div className="space-y-1">
+                  <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
+                    <span className="shrink-0 text-slate-800 font-medium w-[165px]">Father&apos;s / Husband&apos;s Name</span>
+                    <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
+                    <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                      {isViewingIssued ? (
+                        <span className="font-bold text-slate-900">{activeRecord?.fatherOrHusbandName || '—'}</span>
+                      ) : (
+                        <input
+                          type="text"
+                          value={fatherOrHusbandName}
+                          onChange={(e) => setFatherOrHusbandName(e.target.value)}
+                          placeholder="Liaqat"
+                          className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
+                    <span className="shrink-0 text-slate-800 font-medium w-[165px]">Membership No.</span>
+                    <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
+                    <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                      {isViewingIssued ? (
+                        <span className="font-bold text-slate-900 font-mono">{activeRecord?.membershipNumber || '—'}</span>
+                      ) : (
+                        <input
+                          type="text"
+                          value={membershipNumber}
+                          onChange={(e) => setMembershipNumber(e.target.value)}
+                          placeholder="PV-2026-UL"
+                          className="w-full bg-transparent border-0 font-bold text-slate-900 font-mono focus:outline-hidden text-[11px]"
+                        />
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* ═════════════════════════════════════════════════════════ */}
+            {/* 4. PROPERTY DETAILS: Green Rounded Header                 */}
+            {/* ═════════════════════════════════════════════════════════ */}
+            <div className="shrink-0 mb-1.5">
+              <div
+                className="rounded-md px-2 py-0.5 flex items-center gap-2 mb-1.5 border border-[#c6d7c4]"
+                style={{ backgroundColor: '#e6eee5' }}
+              >
+                <div className="w-4 h-4 rounded-xs flex items-center justify-center text-white shrink-0 p-0.5 bg-[#1c3829]">
+                  <Home className="w-2.5 h-2.5" />
+                </div>
+                <span className="font-bold text-[10.5px] tracking-[0.16em] uppercase text-[#1c3829]">
+                  PROPERTY DETAILS
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 px-1">
+                {/* Left: Booking / File No & Plot No */}
+                <div className="space-y-1">
+                  <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
+                    <span className="shrink-0 text-slate-800 font-medium w-[110px]">Booking / File No.</span>
+                    <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
+                    <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                      {isViewingIssued ? (
+                        <span className="font-bold text-slate-900 font-mono">{activeRecord?.bookingOrFileNumber || '—'}</span>
+                      ) : (
+                        <input
+                          type="text"
+                          value={bookingOrFileNumber}
+                          onChange={(e) => setBookingOrFileNumber(e.target.value)}
+                          placeholder="PV-2026-UL"
+                          className="w-full bg-transparent border-0 font-bold text-slate-900 font-mono focus:outline-hidden text-[11px]"
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
+                    <span className="shrink-0 text-slate-800 font-medium w-[110px]">Plot No.</span>
+                    <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
+                    <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                      {isViewingIssued ? (
+                        <span className="font-bold text-slate-900">{activeRecord?.plotNumber || '—'}</span>
+                      ) : (
+                        <input
+                          type="text"
+                          value={plotNumber}
+                          onChange={(e) => setPlotNumber(e.target.value)}
+                          placeholder="153"
+                          className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                        />
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right: Block, Plot Size, Plot Type */}
+                <div className="space-y-1">
+                  <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
+                    <span className="shrink-0 text-slate-800 font-medium w-[65px]">Block</span>
+                    <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
+                    <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                      {isViewingIssued ? (
+                        <span className="font-bold text-slate-900">{activeRecord?.blockName || '—'}</span>
+                      ) : (
+                        <input
+                          type="text"
+                          value={blockName}
+                          onChange={(e) => setBlockName(e.target.value)}
+                          placeholder="Elite Block"
+                          className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
+                    <span className="shrink-0 text-slate-800 font-medium w-[65px]">Plot Size</span>
+                    <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
+                    <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                      {isViewingIssued ? (
+                        <span className="font-bold text-slate-900">{activeRecord?.plotSize || '—'}</span>
+                      ) : (
+                        <input
+                          type="text"
+                          value={plotSize}
+                          onChange={(e) => setPlotSize(e.target.value)}
+                          placeholder="2 Kanal"
+                          className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                        />
+                      )}
+                    </div>
+                    <span className="shrink-0 text-slate-600 text-[10px] pl-1.5 self-center">Marla ()</span>
+                  </div>
+
+                  <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
+                    <span className="shrink-0 text-slate-800 font-medium w-[65px]">Plot Type</span>
+                    <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
+                    <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                      {isViewingIssued ? (
+                        <span className="font-bold text-slate-900">{activeRecord?.plotType || 'Residential'}</span>
+                      ) : (
+                        <select
+                          value={plotType}
+                          onChange={(e) => setPlotType(e.target.value as any)}
+                          className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                        >
+                          <option value="Residential">Residential</option>
+                          <option value="Commercial">Commercial</option>
+                        </select>
+                      )}
+                    </div>
+                    <span className="shrink-0 text-slate-600 text-[10px] pl-1.5 self-center">(Residential / Commercial)</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* ═════════════════════════════════════════════════════════ */}
+            {/* 5. PAYMENT DETAILS: Green Rounded Header                  */}
+            {/* ═════════════════════════════════════════════════════════ */}
+            <div className="shrink-0 mb-1.5">
+              <div
+                className="rounded-md px-2 py-0.5 flex items-center gap-2 mb-1.5 border border-[#c6d7c4]"
+                style={{ backgroundColor: '#e6eee5' }}
+              >
+                <div className="w-4 h-4 rounded-xs flex items-center justify-center text-white shrink-0 p-0.5 bg-[#1c3829]">
+                  <FileText className="w-2.5 h-2.5" />
+                </div>
+                <span className="font-bold text-[10.5px] tracking-[0.16em] uppercase text-[#1c3829]">
+                  PAYMENT DETAILS
+                </span>
+              </div>
+
+              <div className="grid grid-cols-12 gap-3 px-1">
+                {/* Left: Payment Category Boxes */}
+                <div className="col-span-6 pr-2">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-slate-800 mb-1.5">
+                    PAYMENT CATEGORY
+                  </div>
+                  <div className="grid grid-cols-2 gap-y-1.5 gap-x-2">
+                    {['Installment', 'Full settlement', 'Booking', 'Transfer Fee', 'Down Payment'].map((cat) => {
+                      const isChecked = isViewingIssued
+                        ? activeRecord?.paymentCategory === cat
+                        : paymentCategory === cat;
+                      return (
+                        <label
+                          key={cat}
+                          className={`flex items-center gap-1.5 text-[11px] select-none ${
+                            isViewingIssued ? 'cursor-default' : 'cursor-pointer'
+                          }`}
+                        >
+                          <div
+                            className={`w-3.5 h-3.5 rounded-xs flex items-center justify-center font-bold text-[10px] leading-none shrink-0 ${
+                              isChecked
+                                ? 'bg-[#1f4a30] text-white border border-[#1f4a30]'
+                                : 'bg-white border border-slate-500'
+                            }`}
+                          >
+                            {isChecked ? '✔' : ''}
+                          </div>
+                          <input
+                            type="radio"
+                            name="paymentCategory"
+                            value={cat}
+                            checked={isChecked}
+                            disabled={isViewingIssued}
+                            onChange={() => setPaymentCategory(cat)}
+                            className="sr-only"
+                          />
+                          <span className={isChecked ? 'font-bold text-slate-900' : 'text-slate-800 font-medium'}>
+                            {cat}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Right: Membership Plan Boxes & On Account Of */}
+                <div className="col-span-6 border-l border-dashed border-slate-300 pl-3 flex flex-col justify-between">
+                  <div>
+                    <div className="text-[10px] font-black uppercase tracking-wider text-slate-800 mb-1.5">
+                      MEMBERSHIP PLAN
+                    </div>
+                    <div className="flex items-center gap-6 mt-1 mb-2">
+                      {['Full Payment', 'Installments'].map((plan) => {
+                        const isChecked = isViewingIssued
+                          ? activeRecord?.membershipPlan === plan
+                          : membershipPlan === plan;
+                        return (
+                          <label
+                            key={plan}
+                            className={`flex items-center gap-1.5 text-[11px] select-none ${
+                              isViewingIssued ? 'cursor-default' : 'cursor-pointer'
+                            }`}
+                          >
+                            <div
+                              className={`w-3.5 h-3.5 rounded-xs flex items-center justify-center font-bold text-[10px] leading-none shrink-0 ${
+                                isChecked
+                                  ? 'bg-[#1f4a30] text-white border border-[#1f4a30]'
+                                  : 'bg-white border border-slate-500'
+                              }`}
+                            >
+                              {isChecked ? '✔' : ''}
+                            </div>
+                            <input
+                              type="radio"
+                              name="membershipPlan"
+                              value={plan}
+                              checked={isChecked}
+                              disabled={isViewingIssued}
+                              onChange={() => setMembershipPlan(plan as any)}
+                              className="sr-only"
+                            />
+                            <span className={isChecked ? 'font-bold text-slate-900' : 'text-slate-800 font-medium'}>
+                              {plan}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="mt-1">
+                    <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
+                      <span className="shrink-0 text-slate-800 font-medium w-[90px]">On Account Of</span>
+                      <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
+                      <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                        {isViewingIssued ? (
+                          <span className="font-bold text-slate-900">{activeRecord?.onAccountOf}</span>
+                        ) : (
+                          <input
+                            type="text"
+                            value={onAccountOf}
+                            onChange={(e) => setOnAccountOf(e.target.value)}
+                            placeholder="Monthly installment #1"
+                            required
+                            className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* ═════════════════════════════════════════════════════════ */}
+            {/* 6. AMOUNT RECEIVED & IN WORDS                             */}
+            {/* ═════════════════════════════════════════════════════════ */}
+            <div
+              className="shrink-0 mb-1.5 rounded-lg border border-[#cbd8cb] p-2 flex items-center justify-between gap-3 shadow-2xs"
+              style={{ backgroundColor: '#ebf1eb' }}
+            >
+              {/* Amount Box: PKR 71,130/- */}
+              <div className="flex items-center gap-2 shrink-0">
+                <div className="w-7 h-7 rounded-full bg-[#1c3829] text-white flex items-center justify-center shrink-0">
+                  <Coins className="w-3.5 h-3.5" />
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-[9.5px] font-bold text-slate-700 leading-tight">Amount</span>
+                  <span className="text-[9.5px] font-bold text-slate-700 leading-tight">Received</span>
+                </div>
+                {isViewingIssued ? (
+                  <div className="border border-slate-400 rounded-md bg-white px-3 py-1 font-mono font-black text-sm sm:text-base text-slate-900 shadow-2xs tracking-tight">
+                    PKR {Number(activeRecord?.amount).toLocaleString('en-US')}/-
+                  </div>
+                ) : (
+                  <div className="flex items-center border border-slate-400 rounded-md bg-white px-2 py-0.5 shadow-2xs">
+                    <span className="font-mono font-black text-xs text-slate-700 pr-1">PKR</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={500000000}
+                      step={1}
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value)}
+                      required
+                      className="w-32 border-0 bg-transparent font-mono font-black text-sm sm:text-base text-slate-900 focus:outline-hidden"
+                    />
+                    <span className="font-mono font-black text-xs text-slate-700">/-</span>
+                  </div>
                 )}
               </div>
 
-              {/* Custom Other Category Label Input */}
-              {((isViewingIssued && activeRecord?.paymentCategory === 'Other') ||
-                (!isViewingIssued && paymentCategory === 'Other')) && (
-                <div className="mt-2 pt-1 border-t border-slate-200 flex items-center gap-2 text-[11px]">
-                  <span className="font-bold text-slate-700">Custom Category Label:</span>
-                  {isViewingIssued ? (
-                    <span className="font-bold text-slate-900">{activeRecord?.otherCategoryLabel}</span>
-                  ) : (
-                    <input
-                      type="text"
-                      value={otherCategoryLabel}
-                      onChange={(e) => setOtherCategoryLabel(e.target.value)}
-                      placeholder="e.g. Surcharge / Possession Fee"
-                      required={paymentCategory === 'Other'}
-                      className="grow font-bold text-slate-900 border-b border-slate-400 focus:outline-hidden focus:border-[#2D4F37] bg-white px-2 py-0.5 rounded"
-                    />
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* ═════════════════════════════════════════════════════════════ */}
-            {/* 7. ON ACCOUNT OF                                              */}
-            {/* ═════════════════════════════════════════════════════════════ */}
-            <div className="shrink-0 flex items-baseline text-[11px] px-1 mb-2">
-              <span className="w-28 shrink-0 font-bold text-slate-800">On account of :</span>
-              {isViewingIssued ? (
-                <div className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900">
-                  {activeRecord?.onAccountOf}
-                </div>
-              ) : (
-                <input
-                  type="text"
-                  value={onAccountOf}
-                  onChange={(e) => setOnAccountOf(e.target.value)}
-                  placeholder="e.g. Monthly installment #1"
-                  required
-                  className="grow border-b border-slate-500 pb-0.5 px-1 font-bold text-slate-900 focus:outline-hidden focus:border-[#2D4F37] focus:bg-emerald-50/40 bg-transparent transition"
-                />
-              )}
-            </div>
-
-            {/* ═════════════════════════════════════════════════════════════ */}
-            {/* 8. AMOUNT (NUMERIC PKR + DYNAMIC IN WORDS)                    */}
-            {/* ═════════════════════════════════════════════════════════════ */}
-            <div className="shrink-0 rounded-md p-2 bg-[#f8faf8] border border-slate-300 mb-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
-              {/* PKR Amount */}
-              <div className="shrink-0 flex flex-col">
-                <span className="text-[9.5px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                  Amount Received
-                </span>
-                <div className="flex items-center gap-1">
-                  <span className="font-mono font-bold text-sm text-slate-700">PKR</span>
-                  {isViewingIssued ? (
-                    <div className="border border-slate-400 rounded bg-white px-3 py-1 font-mono font-black text-base text-slate-900 shadow-2xs">
-                      {activeRecord?.amount.toLocaleString('en-US')}/-
-                    </div>
-                  ) : (
-                    <div className="relative">
-                      <input
-                        type="number"
-                        min={1}
-                        max={500000000}
-                        step={1}
-                        value={amount}
-                        onChange={(e) => setAmount(e.target.value)}
-                        required
-                        className="w-40 border border-slate-400 rounded bg-white px-2.5 py-1 font-mono font-black text-base text-slate-900 focus:outline-hidden focus:border-[#1C3829] focus:ring-1 focus:ring-[#1C3829]"
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-
               {/* In Words */}
-              <div className="grow sm:border-l sm:border-slate-300 sm:pl-3 flex flex-col justify-center">
+              <div className="grow border-l border-slate-300 pl-3 flex flex-col justify-center">
                 <span className="text-[9.5px] font-bold text-slate-600 uppercase tracking-wider mb-0.5">
-                  In Words
+                  IN WORDS
                 </span>
-                <div className="border-b border-slate-400 pb-0.5 text-[11px] font-bold text-slate-900 font-serif italic leading-tight">
+                <div className="border-b border-slate-400 pb-0.5 text-[11px] font-bold text-slate-900 leading-tight font-serif">
                   {calculatedAmountInWords}
                 </div>
               </div>
             </div>
 
-            {/* ═════════════════════════════════════════════════════════════ */}
-            {/* 9. SPECIAL INSTRUCTIONS, SECURITY HASH & QR CODE             */}
-            {/* ═════════════════════════════════════════════════════════════ */}
+            {/* ═════════════════════════════════════════════════════════ */}
+            {/* 7. LOWER 3 CARDS: Instructions, Hash, Verification QR    */}
+            {/* ═════════════════════════════════════════════════════════ */}
             <div className="shrink-0 mb-1 grid grid-cols-12 gap-3 px-1">
-              {/* Instructions */}
-              <div className="col-span-12 sm:col-span-6 flex flex-col">
+              {/* Col 1: Special Instructions */}
+              <div className="col-span-6 flex flex-col">
                 <div className="flex items-center gap-1.5 mb-1 text-slate-800 font-bold text-[10px]">
                   <Info className="w-3 h-3 text-slate-600" />
                   <span>SPECIAL INSTRUCTIONS</span>
                 </div>
-                <div className="border border-slate-400 rounded-md bg-white p-2 h-[115px] flex flex-col justify-center text-[9px] text-slate-700 leading-relaxed shadow-2xs">
+                <div className="border border-slate-400 rounded-md bg-white p-2 h-[120px] flex flex-col justify-center text-[9px] text-slate-700 leading-relaxed shadow-2xs">
                   <ol className="list-decimal pl-3 space-y-1 font-medium">
-                    <li>Please make sure to pay the installment before 01st day of each month.</li>
+                    <li>Please make sure to pay the installment before 05th day of each month.</li>
                     <li>Don&apos;t forget to receive the duly stamped receipt from the treasurer.</li>
                     <li>Keep the receipt in original with your plot file, which shall be demanded at time of dues clearance certificate.</li>
                   </ol>
                 </div>
               </div>
 
-              {/* Security Hash Box */}
-              <div className="col-span-6 sm:col-span-3 flex flex-col">
+              {/* Col 2: Security Hash Box */}
+              <div className="col-span-3 flex flex-col">
                 <div className="flex items-center gap-1.5 mb-1 text-slate-800 font-bold text-[9.5px]">
                   <Lock className="w-3 h-3 text-slate-600" />
                   <span>SECURITY HASH</span>
                 </div>
-                <div className="border border-slate-400 rounded-md bg-white p-2 h-[115px] flex flex-col justify-center items-center text-center shadow-2xs">
-                  <span className="text-[8px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                    Digital Signature
+                <div className="border border-slate-400 rounded-md bg-white p-2 h-[120px] flex flex-col justify-center items-center text-center shadow-2xs">
+                  <span className="text-[8.5px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                    DIGITAL SIGNATURE
                   </span>
                   {isViewingIssued ? (
-                    <div className="border border-slate-300 rounded bg-slate-50 px-1.5 py-1 font-mono font-bold text-[9.5px] text-slate-900 select-all tracking-wider text-center break-all w-full">
+                    <div className="border border-slate-300 rounded bg-slate-50 px-2 py-1.5 font-mono font-bold text-[10px] text-slate-900 select-all tracking-wider text-center break-all shadow-2xs w-full">
                       {activeRecord?.securityHash}
                     </div>
                   ) : (
-                    <div className="border border-amber-300 rounded bg-amber-50 px-1.5 py-1 font-mono font-bold text-[9px] text-amber-800 tracking-wider text-center w-full">
-                      PREVIEW ONLY &bull; ISSUED ON SUBMIT
+                    <div className="border border-amber-300 rounded bg-amber-50 px-2 py-1.5 font-mono font-bold text-[9px] text-amber-800 select-none tracking-wider text-center break-all shadow-2xs w-full">
+                      PV-SEC-[GENERATED-ON-ISSUE]
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* Verification QR */}
-              <div className="col-span-6 sm:col-span-3 flex flex-col">
+              {/* Col 3: Receipt Verification QR */}
+              <div className="col-span-3 flex flex-col">
                 <div className="flex items-center gap-1.5 mb-1 text-slate-800 font-bold text-[10px]">
                   <ShieldCheck className="w-3 h-3 text-slate-600" />
-                  <span>RECEIPT QR</span>
+                  <span>RECEIPT VERIFICATION</span>
                 </div>
-                <div className="border border-slate-400 rounded-md bg-white p-1.5 h-[115px] flex flex-col justify-center items-center text-center shadow-2xs">
-                  {isViewingIssued && activeQrUri ? (
-                    <img
-                      src={activeQrUri}
-                      alt="Verification QR"
-                      className="w-[84px] h-[84px] object-contain"
-                    />
-                  ) : (
-                    <div className="w-[84px] h-[84px] border border-dashed border-slate-300 rounded flex flex-col items-center justify-center p-1 text-[8px] text-slate-400 text-center font-mono">
-                      <span>QR GENERATED</span>
-                      <span>ON SUBMIT</span>
-                    </div>
-                  )}
+                <div className="border border-slate-400 rounded-md bg-white p-1.5 h-[120px] flex flex-col justify-between items-center text-center shadow-2xs">
+                  <div className="w-[74px] h-[74px] flex items-center justify-center overflow-hidden">
+                    {isViewingIssued && activeQrUri ? (
+                      <img
+                        src={activeQrUri}
+                        alt="Scan QR"
+                        className="w-full h-full object-contain"
+                      />
+                    ) : (
+                      <div className="w-full h-full border border-dashed border-slate-300 rounded flex flex-col items-center justify-center p-1 text-[7.5px] text-slate-400 text-center font-mono">
+                        <span>QR CODE</span>
+                        <span>ON ISSUE</span>
+                      </div>
+                    )}
+                  </div>
+                  <span className="text-[8px] font-bold text-slate-700 tracking-tight">Scan to Verify</span>
+                  <span className="text-[6.5px] text-slate-500 font-mono tracking-tighter truncate max-w-full px-1">
+                    {activeRecord?.qrTarget || 'https://primeview.pk/verify/...'}
+                  </span>
                 </div>
               </div>
             </div>
 
-            {/* Officer Signature Line */}
-            <div className="shrink-0 flex items-end justify-between px-2 pt-2 border-t border-slate-200 text-[10px] text-slate-600">
-              <div>
-                <span>Issuing Officer: </span>
-                <span className="font-bold text-slate-900">
-                  {isViewingIssued
-                    ? stripRoleFromOfficerName(activeRecord?.issuedByName || 'Society Officer')
-                    : stripRoleFromOfficerName(session?.fullName || 'Society Secretariat')}
-                </span>
+            {/* ═════════════════════════════════════════════════════════ */}
+            {/* 8. FOOTER: Exact society footer from picture              */}
+            {/* ═════════════════════════════════════════════════════════ */}
+            <div className="shrink-0 pt-1 mt-1 border-t-2 border-[#1c3829] text-center select-none">
+              <div className="text-[9.5px] font-black tracking-wider text-[#1c3829] uppercase">
+                Prime View Cooperative Housing Society Limited
               </div>
-              <div className="text-right">
-                <span>Verification Authority: </span>
-                <span className="font-bold text-[#1C3829]">Prime View Cooperative Society</span>
+              <div className="text-[7.5px] font-semibold text-slate-600 tracking-tight mt-0.5">
+                Head Office: {SOCIETY_CONTACT.headOffice} &bull; Site Office: {SOCIETY_CONTACT.siteOffice} &bull; Contact: {SOCIETY_CONTACT.phones}
               </div>
             </div>
           </div>
@@ -1297,7 +1424,7 @@ export default function ManualReceiptsPage() {
           viewMode="full"
           onClose={() => setPrintModalRecord(null)}
           isReadOnly={false}
-          dueDayText="before 01st day of each month"
+          dueDayText="before 05th day of each month"
           isOtherCategory={slipModelForPrint.isOtherCategory}
           otherCategoryLabel={slipModelForPrint.otherCategoryLabel}
           receiptType="manual"
@@ -1351,7 +1478,7 @@ export default function ManualReceiptsPage() {
                   type="button"
                   onClick={() => setShowCancelModal(false)}
                   disabled={cancelSubmitting}
-                  className="px-4 py-2 text-xs font-bold rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 transition"
+                  className="px-4 py-2 text-xs font-bold rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 transition cursor-pointer"
                 >
                   Keep Active
                 </button>
