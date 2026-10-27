@@ -705,13 +705,6 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
                 value={formatSlipCnic(slip.cnic)}
                 labelWidth="60px"
               />
-              {Boolean(slip.customerPhone) && (
-                <FormUnderlineField
-                  label="Phone No."
-                  value={slip.customerPhone}
-                  labelWidth="60px"
-                />
-              )}
             </div>
             <div className="space-y-1">
               <FormUnderlineField

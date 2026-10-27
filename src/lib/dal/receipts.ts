@@ -679,7 +679,6 @@ export interface ManualReceiptRecord {
   memberName: string;
   fatherOrHusbandName?: string | null;
   cnic?: string | null;
-  phoneNumber?: string | null;
   membershipNumber?: string | null;
   bookingOrFileNumber?: string | null;
   plotNumber?: string | null;
@@ -712,7 +711,6 @@ export interface CreateManualReceiptInput {
   memberName: string;
   fatherOrHusbandName?: string;
   cnic?: string;
-  phoneNumber?: string;
   membershipNumber?: string;
   bookingOrFileNumber?: string;
   plotNumber?: string;

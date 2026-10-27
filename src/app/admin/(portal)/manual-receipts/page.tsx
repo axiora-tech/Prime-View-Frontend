@@ -83,7 +83,6 @@ export default function ManualReceiptsPage() {
   const [memberName, setMemberName] = useState<string>('');
   const [fatherOrHusbandName, setFatherOrHusbandName] = useState<string>('');
   const [cnic, setCnic] = useState<string>('');
-  const [phoneNumber, setPhoneNumber] = useState<string>('');
   const [membershipNumber, setMembershipNumber] = useState<string>('');
 
   // 13-Digit (5-7-1) CNIC input handler
@@ -96,16 +95,6 @@ export default function ManualReceiptsPage() {
       formatted = `${digits.slice(0, 5)}-${digits.slice(5)}`;
     }
     setCnic(formatted);
-  };
-
-  // 11-Digit Phone Number input handler
-  const handlePhoneChange = (val: string) => {
-    const digits = val.replace(/\D/g, '').slice(0, 11);
-    let formatted = digits;
-    if (digits.length > 4) {
-      formatted = `${digits.slice(0, 4)}-${digits.slice(4)}`;
-    }
-    setPhoneNumber(formatted);
   };
 
   // Property Details
@@ -234,7 +223,6 @@ export default function ManualReceiptsPage() {
     setMemberName('');
     setFatherOrHusbandName('');
     setCnic('');
-    setPhoneNumber('');
     setMembershipNumber('');
     setBookingOrFileNumber('');
     setPlotNumber('');
@@ -286,16 +274,6 @@ export default function ManualReceiptsPage() {
       return;
     }
 
-    const phoneDigits = phoneNumber.replace(/\D/g, '');
-    if (!phoneNumber.trim()) {
-      setFormError('Please enter the Phone Number.');
-      return;
-    }
-    if (phoneDigits.length !== 11) {
-      setFormError('Phone number must be exactly 11 digits (e.g. 0333-0111112).');
-      return;
-    }
-
     if ((paymentMode === 'Bank' || paymentMode === 'Cheque') && !bankName.trim()) {
       setFormError('Please specify the Bank Name for Bank/Cheque payment.');
       return;
@@ -328,7 +306,6 @@ export default function ManualReceiptsPage() {
       memberName: memberName.trim(),
       fatherOrHusbandName: fatherOrHusbandName.trim() || undefined,
       cnic: cnic.trim() || undefined,
-      phoneNumber: phoneNumber.trim() || undefined,
       membershipNumber: membershipNumber.trim() || undefined,
       bookingOrFileNumber: bookingOrFileNumber.trim() || undefined,
       plotNumber: plotNumber.trim() || undefined,
@@ -422,7 +399,6 @@ export default function ManualReceiptsPage() {
         customerName: rec.memberName,
         fatherOrHusbandName: rec.fatherOrHusbandName || '',
         cnic: rec.cnic || '',
-        customerPhone: (rec as any).phoneNumber || phoneNumber.trim() || undefined,
         membershipNo: rec.membershipNumber || '',
         bookingFileNo: rec.bookingOrFileNumber || '',
         blockName: rec.blockName || '',
@@ -1032,26 +1008,6 @@ export default function ManualReceiptsPage() {
                           onChange={(e) => handleCnicChange(e.target.value)}
                           placeholder="XXXXX-XXXXXXX-X"
                           maxLength={15}
-                          required
-                          className="w-full bg-transparent border-0 font-bold text-slate-900 font-mono focus:outline-hidden text-[11px]"
-                        />
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
-                    <span className="shrink-0 text-slate-800 font-medium w-[60px]">Phone No.</span>
-                    <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
-                    <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
-                      {isViewingIssued ? (
-                        <span className="font-bold text-slate-900 font-mono">{(activeRecord as any)?.phoneNumber || '—'}</span>
-                      ) : (
-                        <input
-                          type="text"
-                          value={phoneNumber}
-                          onChange={(e) => handlePhoneChange(e.target.value)}
-                          placeholder="03XX-XXXXXXX"
-                          maxLength={12}
                           required
                           className="w-full bg-transparent border-0 font-bold text-slate-900 font-mono focus:outline-hidden text-[11px]"
                         />
