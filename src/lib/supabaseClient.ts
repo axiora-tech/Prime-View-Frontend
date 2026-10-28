@@ -7,10 +7,13 @@ export function getSupabaseBrowserClient(): SupabaseClient | null {
 
   if (supabaseInstance) return supabaseInstance;
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://nnuyccntmxhrkbbsnmwn.supabase.co';
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5udXljY250bXhocmtiYnNubXduIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkyODc2MDUsImV4cCI6MjEwNDg2MzYwNX0.ZRmNpcfGviAD_L9vM___VKBEcBEyvdxHL-eVkXQ7uK8';
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!url || !anonKey) {
+    if (process.env.NODE_ENV === 'production' && typeof window !== 'undefined') {
+      console.error('[SECURITY ERROR] NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY missing in production.');
+    }
     return null;
   }
 
