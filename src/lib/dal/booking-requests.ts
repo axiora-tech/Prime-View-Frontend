@@ -87,16 +87,18 @@ export async function createBookingRequest(
  */
 export async function getMyBookingRequests(
   session: AdminSession,
-  params?: { status?: string; page?: number; pageSize?: number }
+  params?: { status?: string; page?: number; pageSize?: number },
+  signal?: AbortSignal
 ): Promise<BookingRequestsListResponse> {
   const query = new URLSearchParams();
-  if (params?.status) query.set('status', params.status);
+  if (params?.status && params.status !== 'all') query.set('status', params.status);
   if (params?.page) query.set('page', String(params.page));
   if (params?.pageSize) query.set('pageSize', String(params.pageSize));
 
   const res = await apiGet<any>(
     `/booking-requests/my?${query.toString()}`,
-    session?.token
+    session?.token,
+    signal
   );
   if (!res.ok || !res.data) {
     return {
@@ -120,16 +122,18 @@ export async function getMyBookingRequests(
  */
 export async function getAllBookingRequests(
   session: AdminSession,
-  params?: { status?: string; page?: number; pageSize?: number }
+  params?: { status?: string; page?: number; pageSize?: number },
+  signal?: AbortSignal
 ): Promise<BookingRequestsListResponse> {
   const query = new URLSearchParams();
-  if (params?.status) query.set('status', params.status);
+  if (params?.status && params.status !== 'all') query.set('status', params.status);
   if (params?.page) query.set('page', String(params.page));
   if (params?.pageSize) query.set('pageSize', String(params.pageSize));
 
   const res = await apiGet<any>(
     `/booking-requests?${query.toString()}`,
-    session?.token
+    session?.token,
+    signal
   );
   if (!res.ok || !res.data) {
     return {

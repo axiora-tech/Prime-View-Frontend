@@ -231,12 +231,21 @@ function CustomersDirectoryContent() {
 
   const statusFilterRef = useRef(statusFilter);
   useEffect(() => { statusFilterRef.current = statusFilter; }, [statusFilter]);
+  const filterAbortRef = useRef<AbortController | null>(null);
 
   const handleStatusFilterChange = (newStatus: 'all' | 'needs_registration' | 'active' | 'suspended' | 'strikes') => {
-    if (newStatus === statusFilter) return;
+    if (newStatus === statusFilter && loading) return;
     setStatusFilter(newStatus);
     statusFilterRef.current = newStatus;
     setPage(1);
+
+    // Cancel in-flight request to prevent stale results overwriting new filter
+    if (filterAbortRef.current) {
+      filterAbortRef.current.abort();
+    }
+    filterAbortRef.current = new AbortController();
+    const signal = filterAbortRef.current.signal;
+
     const s = session || getActiveAdminSession();
     if (s) {
       const adminId = s.adminId || 'admin';
@@ -247,13 +256,22 @@ function CustomersDirectoryContent() {
         setTotalRecords(cached.total);
         setLoading(false);
       } else {
+        // Clear previous filter's records immediately so old data does not flash under new filter
+        setCustomers([]);
         setLoading(true);
       }
-      loadData(s, 1, search, newStatus, false);
+      loadData(s, 1, search, newStatus, false, signal);
     }
   };
 
-  const loadData = useCallback(async (currentSession: AdminSession, pageParam = 1, searchParam = '', statusParam = 'all', background = false) => {
+  const loadData = useCallback(async (
+    currentSession: AdminSession,
+    pageParam = 1,
+    searchParam = '',
+    statusParam = 'all',
+    background = false,
+    signalParam?: AbortSignal
+  ) => {
     const reqId = ++reqIdRef.current;
     const adminId = currentSession.adminId || 'admin';
     const key = `/customers:v2:${adminId}:page=${pageParam}:size=${PAGE_SIZE}:search=${searchParam}:status=${statusParam}`;
@@ -270,7 +288,9 @@ function CustomersDirectoryContent() {
     }
 
     const fetcher = async (signal?: AbortSignal) => {
-      return await getCustomersDirectory(currentSession, { page: pageParam, pageSize: PAGE_SIZE, search: searchParam, status: statusParam }, signal);
+      // Prefer passed-in signalParam or caller signal
+      const effectiveSignal = signalParam || signal;
+      return await getCustomersDirectory(currentSession, { page: pageParam, pageSize: PAGE_SIZE, search: searchParam, status: statusParam }, effectiveSignal);
     };
 
     try {
@@ -291,7 +311,7 @@ function CustomersDirectoryContent() {
       }
 
       if (!res || reqId !== reqIdRef.current || statusParam !== statusFilterRef.current) return;
-      if (res.error === 'REQUEST_ABORTED') return;
+      if (res.error === 'REQUEST_ABORTED' || signalParam?.aborted) return;
       if (!res.ok) {
         const errorMsg = toSafeErrorMessage(res.message || res.error || 'Failed to refresh customer directory.');
         setCustomers((prev) => {
@@ -333,8 +353,8 @@ function CustomersDirectoryContent() {
         }
       }
     } catch (err: any) {
-      if (err?.message === 'REQUEST_SUPERSEDED') return;
-      if (reqId !== reqIdRef.current) return;
+      if (err?.name === 'AbortError' || err?.message === 'REQUEST_SUPERSEDED') return;
+      if (reqId !== reqIdRef.current || statusParam !== statusFilterRef.current) return;
       console.error('request failed', err);
       const errorMsg = toSafeErrorMessage(err?.message || 'Failed to load customer directory.');
       setCustomers((prev) => {
@@ -659,57 +679,77 @@ function CustomersDirectoryContent() {
           <button
             id="filter-all"
             type="button"
+            disabled={loading && statusFilter === 'all'}
             onClick={() => handleStatusFilterChange('all')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'all'
-                ? 'bg-slate-900 text-white border-slate-900'
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'all'
+                ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
               }`}
           >
-            All Members
+            {loading && statusFilter === 'all' && (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-white shrink-0" />
+            )}
+            <span>All Members</span>
           </button>
           <button
             id="filter-needs-reg"
             type="button"
+            disabled={loading && statusFilter === 'needs_registration'}
             onClick={() => handleStatusFilterChange('needs_registration')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'needs_registration'
-                ? 'bg-amber-600 text-white border-amber-600'
+                ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
                 : 'bg-white text-amber-800 border-amber-200 hover:bg-amber-50'
               }`}
           >
-            Needs Registration
+            {loading && statusFilter === 'needs_registration' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-white shrink-0" />
+            ) : null}
+            <span>Needs Registration</span>
           </button>
           <button
             id="filter-active"
             type="button"
+            disabled={loading && statusFilter === 'active'}
             onClick={() => handleStatusFilterChange('active')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'active'
-                ? 'bg-emerald-700 text-white border-emerald-700'
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'active'
+                ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
               }`}
           >
-            Active
+            {loading && statusFilter === 'active' && (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-white shrink-0" />
+            )}
+            <span>Active</span>
           </button>
           <button
             id="filter-suspended"
             type="button"
+            disabled={loading && statusFilter === 'suspended'}
             onClick={() => handleStatusFilterChange('suspended')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'suspended'
-                ? 'bg-rose-700 text-white border-rose-700'
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'suspended'
+                ? 'bg-rose-700 text-white border-rose-700 shadow-xs'
                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
               }`}
           >
-            Suspended
+            {loading && statusFilter === 'suspended' && (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-white shrink-0" />
+            )}
+            <span>Suspended</span>
           </button>
           <button
             id="filter-strikes"
             type="button"
+            disabled={loading && statusFilter === 'strikes'}
             onClick={() => handleStatusFilterChange('strikes')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'strikes'
-                ? 'bg-amber-600 text-white border-amber-600'
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'strikes'
+                ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
               }`}
           >
-            Has Strikes
+            {loading && statusFilter === 'strikes' && (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-white shrink-0" />
+            )}
+            <span>Has Strikes</span>
           </button>
         </div>
       </div>

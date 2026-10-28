@@ -61,6 +61,7 @@ function SalesHistoryContent() {
   const [session, setSession] = useState<AdminSession | null>(null);
   const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
+  const [filterLoading, setFilterLoading] = useState<boolean>(false);
   const [items, setItems] = useState<SalesHistoryItem[]>([]);
   const [kpis, setKpis] = useState<SalesHistoryKpis>({
     totalPlotsSold: 0,
@@ -88,8 +89,10 @@ function SalesHistoryContent() {
   const [isPrinting, setIsPrinting] = useState<boolean>(false);
   const [printItems, setPrintItems] = useState<SalesHistoryItem[] | null>(null);
   const reqIdRef = React.useRef(0);
+  const filterLoadingRef = React.useRef(false);
   const sessionRef = React.useRef<AdminSession | null>(null);
   useEffect(() => { sessionRef.current = session; }, [session]);
+  useEffect(() => { filterLoadingRef.current = filterLoading; }, [filterLoading]);
 
   const filtersRef = React.useRef({ datePreset, dateFrom, dateTo, adminFilter, blockFilter, categoryFilter, search, page });
   useEffect(() => {
@@ -212,6 +215,7 @@ function SalesHistoryContent() {
         setItems(res.items || []);
         setKpis(res.kpis);
         setTotalRecords(res.total || 0);
+        setFilterLoading(false);
         setCache(key, { items: res.items || [], kpis: res.kpis, total: res.total || 0 });
 
         // Prefetch next page into cache if next page exists using Lane 2
@@ -244,7 +248,10 @@ function SalesHistoryContent() {
     } finally {
       if (currentReq === reqIdRef.current) {
         setHasLoadedOnce(true);
-        if (!background) setLoading(false);
+        if (!background) {
+          setLoading(false);
+          setFilterLoading(false);
+        }
       }
     }
   }, []);
@@ -255,6 +262,8 @@ function SalesHistoryContent() {
       if (search !== searchInput) {
         setSearch(searchInput);
         setPage(1);
+        setFilterLoading(true);
+        setItems([]);
         const cur = sessionRef.current || getActiveAdminSession();
         if (cur) {
           loadData(cur, 1, false, { search: searchInput });
@@ -307,6 +316,7 @@ function SalesHistoryContent() {
 
     // 30-second refresh in background Lane 2
     const interval = setInterval(() => {
+      if (filterLoadingRef.current) return;
       const s = sessionRef.current || getActiveAdminSession();
       if (s) {
         loadData(s, filtersRef.current.page, true);
@@ -336,6 +346,8 @@ function SalesHistoryContent() {
       to = '';
     }
     setPage(1);
+    setFilterLoading(true);
+    setItems([]);
     const s = session || sessionRef.current || getActiveAdminSession();
     if (s) {
       loadData(s, 1, false, { datePreset: preset, dateFrom: from, dateTo: to });
@@ -345,6 +357,8 @@ function SalesHistoryContent() {
   const handleBlockFilterChange = (val: string) => {
     setBlockFilter(val);
     setPage(1);
+    setFilterLoading(true);
+    setItems([]);
     const s = session || sessionRef.current || getActiveAdminSession();
     if (s) {
       loadData(s, 1, false, { blockId: val });
@@ -354,6 +368,8 @@ function SalesHistoryContent() {
   const handleCategoryFilterChange = (val: string) => {
     setCategoryFilter(val);
     setPage(1);
+    setFilterLoading(true);
+    setItems([]);
     const s = session || sessionRef.current || getActiveAdminSession();
     if (s) {
       loadData(s, 1, false, { category: val as any });
@@ -363,6 +379,8 @@ function SalesHistoryContent() {
   const handleAdminFilterChange = (val: string) => {
     setAdminFilter(val);
     setPage(1);
+    setFilterLoading(true);
+    setItems([]);
     const s = session || sessionRef.current || getActiveAdminSession();
     if (s) {
       loadData(s, 1, false, { adminId: val });
@@ -373,6 +391,8 @@ function SalesHistoryContent() {
     setDateFrom(val);
     setDatePreset('all');
     setPage(1);
+    setFilterLoading(true);
+    setItems([]);
     const s = session || sessionRef.current || getActiveAdminSession();
     if (s) {
       loadData(s, 1, false, { dateFrom: val, datePreset: 'all' });
@@ -383,6 +403,8 @@ function SalesHistoryContent() {
     setDateTo(val);
     setDatePreset('all');
     setPage(1);
+    setFilterLoading(true);
+    setItems([]);
     const s = session || sessionRef.current || getActiveAdminSession();
     if (s) {
       loadData(s, 1, false, { dateTo: val, datePreset: 'all' });
@@ -391,6 +413,8 @@ function SalesHistoryContent() {
 
   const handlePageChange = (newPage: number) => {
     setPage(newPage);
+    setFilterLoading(true);
+    setItems([]);
     const url = new URL(window.location.href);
     url.searchParams.set('page', newPage.toString());
     router.push(url.pathname + url.search);
@@ -411,6 +435,8 @@ function SalesHistoryContent() {
     setSearch('');
     setSearchInput('');
     setPage(1);
+    setFilterLoading(true);
+    setItems([]);
     const s = session || sessionRef.current || getActiveAdminSession();
     if (s) {
       loadData(s, 1, false, {
@@ -664,10 +690,11 @@ function SalesHistoryContent() {
                 <button
                   key={preset}
                   onClick={() => handlePresetSelect(preset)}
+                  disabled={filterLoading}
                   className={`px-3 py-1 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${active
                       ? 'bg-slate-900 text-white border-slate-900'
                       : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                    }`}
+                    } ${filterLoading ? 'opacity-50 pointer-events-none' : ''}`}
                 >
                   {labels[preset]}
                 </button>
@@ -691,7 +718,8 @@ function SalesHistoryContent() {
               <select
                 value={adminFilter}
                 onChange={(e) => handleAdminFilterChange(e.target.value)}
-                className="w-full p-2 rounded-xl border border-slate-300 text-xs focus:outline-hidden focus:ring-1 focus:ring-emerald-600 bg-white"
+                disabled={filterLoading}
+                className={`w-full p-2 rounded-xl border border-slate-300 text-xs focus:outline-hidden focus:ring-1 focus:ring-emerald-600 bg-white ${filterLoading ? 'opacity-50' : ''}`}
               >
                 <option value="all">All Admins / Officers</option>
                 {adminOfficers.map((adm) => (
@@ -872,7 +900,7 @@ function SalesHistoryContent() {
 
         {/* Mobile Stacked Cards (< 768px, print:hidden) */}
         <div className="md:hidden print:hidden space-y-3 p-4">
-          {loading && items.length === 0 ? (
+          {(loading || filterLoading) && items.length === 0 ? (
             <div className="space-y-3">
               {[...Array(3)].map((_, i) => (
                 <div key={i} className="bg-slate-50/50 rounded-xl border border-slate-200 p-4 space-y-3 animate-pulse">
@@ -968,7 +996,7 @@ function SalesHistoryContent() {
             </thead>
             {/* Screen-Only Paginated Table Rows */}
             <tbody className="divide-y divide-slate-100 text-xs print:hidden">
-              {loading && items.length === 0 ? (
+              {(loading || filterLoading) && items.length === 0 ? (
                 [...Array(6)].map((_, i) => (
                   <tr key={i} className="animate-pulse">
                     <td className="py-3 px-3 text-center"><div className="h-4 w-4 bg-slate-200 rounded mx-auto" /></td>

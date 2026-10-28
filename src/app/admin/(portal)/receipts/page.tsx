@@ -87,6 +87,7 @@ export default function AdminReceiptsPage() {
   const [rejectModalError, setRejectModalError] = useState<string | null>(null);
 
   const reqIdRef = React.useRef(0);
+  const filterAbortRef = React.useRef<AbortController | null>(null);
   const [searchInput, setSearchInput] = useState('');
 
   const pageRef = React.useRef(page);
@@ -124,7 +125,8 @@ export default function AdminReceiptsPage() {
       p = 1,
       st: 'all' | ReceiptStatus = 'pending',
       search = '',
-      isBackground = false
+      isBackground = false,
+      signalParam?: AbortSignal
     ) => {
       const isSuper = currentSession.role === 'super_admin';
       const hasAuth = Boolean(currentSession.permissions?.can_verify_receipts);
@@ -150,7 +152,8 @@ export default function AdminReceiptsPage() {
 
       const currentReq = ++reqIdRef.current;
       const fetcher = async (signal?: AbortSignal) => {
-        return await getAdminReceipts(currentSession, st, p, PAGE_SIZE, search, signal);
+        const effectiveSignal = signalParam || signal;
+        return await getAdminReceipts(currentSession, st, p, PAGE_SIZE, search, effectiveSignal);
       };
       
       try {
@@ -171,7 +174,7 @@ export default function AdminReceiptsPage() {
         }
 
         if (!res || currentReq !== reqIdRef.current || st !== statusRef.current) return;
-        if (res.error === 'REQUEST_ABORTED') return;
+        if (res.error === 'REQUEST_ABORTED' || signalParam?.aborted) return;
 
         if (res.ok) {
           setReceipts(res.receipts || []);
@@ -199,8 +202,8 @@ export default function AdminReceiptsPage() {
           }
         }
       } catch (err: any) {
-        if (err?.message === 'REQUEST_SUPERSEDED') return;
-        if (currentReq !== reqIdRef.current) return;
+        if (err?.name === 'AbortError' || err?.message === 'REQUEST_SUPERSEDED') return;
+        if (currentReq !== reqIdRef.current || st !== statusRef.current) return;
       } finally {
         if (currentReq === reqIdRef.current && !isBackground) {
           setHasLoadedOnce(true);
@@ -212,10 +215,18 @@ export default function AdminReceiptsPage() {
   );
 
   const handleStatusFilterChange = (newStatus: 'all' | ReceiptStatus) => {
-    if (newStatus === statusFilter) return;
+    if (newStatus === statusFilter && loading) return;
     setStatusFilter(newStatus);
     statusRef.current = newStatus;
     setPage(1);
+
+    // Abort previous in-flight request
+    if (filterAbortRef.current) {
+      filterAbortRef.current.abort();
+    }
+    filterAbortRef.current = new AbortController();
+    const signal = filterAbortRef.current.signal;
+
     const s = session || getActiveAdminSession();
     if (s) {
       const adminId = s.adminId || 'admin';
@@ -226,10 +237,11 @@ export default function AdminReceiptsPage() {
         setTotalCount(cached.totalCount);
         setLoading(false);
       } else {
+        // Clear previous filter's records immediately so old data does not flash under new filter
         setReceipts([]);
         setLoading(true);
       }
-      loadData(s, 1, newStatus, searchInput, false);
+      loadData(s, 1, newStatus, searchInput, false, signal);
     }
   };
 
@@ -666,6 +678,7 @@ export default function AdminReceiptsPage() {
           <button
             id="receipt-filter-pending"
             type="button"
+            disabled={loading && statusFilter === 'pending'}
             onClick={() => handleStatusFilterChange('pending')}
             className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
               statusFilter === 'pending'
@@ -673,13 +686,18 @@ export default function AdminReceiptsPage() {
                 : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
             }`}
           >
-            <Clock className="w-3.5 h-3.5" />
+            {loading && statusFilter === 'pending' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-white shrink-0" />
+            ) : (
+              <Clock className="w-3.5 h-3.5" />
+            )}
             <span>Pending Review</span>
           </button>
 
           <button
             id="receipt-filter-verified"
             type="button"
+            disabled={loading && statusFilter === 'verified'}
             onClick={() => handleStatusFilterChange('verified')}
             className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
               statusFilter === 'verified'
@@ -687,13 +705,18 @@ export default function AdminReceiptsPage() {
                 : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
             }`}
           >
-            <CheckCircle2 className="w-3.5 h-3.5" />
+            {loading && statusFilter === 'verified' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-white shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-3.5 h-3.5" />
+            )}
             <span>Verified &amp; Issued</span>
           </button>
 
           <button
             id="receipt-filter-rejected"
             type="button"
+            disabled={loading && statusFilter === 'rejected'}
             onClick={() => handleStatusFilterChange('rejected')}
             className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
               statusFilter === 'rejected'
@@ -701,20 +724,28 @@ export default function AdminReceiptsPage() {
                 : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
             }`}
           >
-            <XCircle className="w-3.5 h-3.5" />
+            {loading && statusFilter === 'rejected' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-white shrink-0" />
+            ) : (
+              <XCircle className="w-3.5 h-3.5" />
+            )}
             <span>Declined</span>
           </button>
 
           <button
             id="receipt-filter-all"
             type="button"
+            disabled={loading && statusFilter === 'all'}
             onClick={() => handleStatusFilterChange('all')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
               statusFilter === 'all'
                 ? 'bg-slate-900 text-white shadow-xs'
                 : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
             }`}
           >
+            {loading && statusFilter === 'all' && (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-white shrink-0" />
+            )}
             <span>All Submissions</span>
           </button>
         </div>

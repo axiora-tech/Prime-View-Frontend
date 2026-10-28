@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Inbox,
   CheckCircle2,
@@ -19,6 +19,7 @@ import {
   Phone,
   ShieldCheck,
   RotateCcw,
+  Loader2,
 } from 'lucide-react';
 import { AdminSession } from '@/lib/mock/types';
 import { getActiveAdminSession } from '@/lib/dal/adminAuth';
@@ -41,6 +42,9 @@ export default function SuperAdminBookingRequestsPage() {
   const [total, setTotal] = useState<number>(0);
   const [pendingCount, setPendingCount] = useState<number>(0);
 
+  const reqSeqRef = useRef<number>(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
   // Reject modal state
   const [rejectingRequest, setRejectingRequest] = useState<BookingRequestItem | null>(null);
   const [rejectionReason, setRejectionReason] = useState<string>('');
@@ -53,15 +57,29 @@ export default function SuperAdminBookingRequestsPage() {
     setSession(s);
   }, []);
 
-  const fetchRequests = useCallback(async () => {
+  const fetchRequests = useCallback(async (customStatus?: string, customPage?: number) => {
     if (!session) return;
+    const targetStatus = customStatus !== undefined ? customStatus : statusFilter;
+    const targetPage = customPage !== undefined ? customPage : page;
+
+    // Abort previous in-flight request
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    abortControllerRef.current = new AbortController();
+    const signal = abortControllerRef.current.signal;
+    const reqId = ++reqSeqRef.current;
+
     setLoading(true);
     try {
       const res = await getAllBookingRequests(session, {
-        status: statusFilter === 'all' ? undefined : statusFilter,
-        page,
+        status: targetStatus === 'all' ? undefined : targetStatus,
+        page: targetPage,
         pageSize,
-      });
+      }, signal);
+
+      if (reqId !== reqSeqRef.current) return;
+
       if (res.ok) {
         setRequests(res.requests);
         setTotal(res.total);
@@ -71,10 +89,14 @@ export default function SuperAdminBookingRequestsPage() {
       } else {
         setBannerMessage({ type: 'error', text: res.message || 'Failed to load booking requests.' });
       }
-    } catch {
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return;
+      if (reqId !== reqSeqRef.current) return;
       setBannerMessage({ type: 'error', text: 'Error connecting to the server.' });
     } finally {
-      setLoading(false);
+      if (reqId === reqSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [session, statusFilter, page, pageSize]);
 
@@ -83,6 +105,15 @@ export default function SuperAdminBookingRequestsPage() {
       fetchRequests();
     }
   }, [session, fetchRequests]);
+
+  const handleStatusChange = (st: string) => {
+    if (loading && statusFilter === st) return;
+    setStatusFilter(st);
+    setPage(1);
+    // Immediately clear current list so old records do not linger under the new filter
+    setRequests([]);
+    fetchRequests(st, 1);
+  };
 
   const handleApprove = async (req: BookingRequestItem) => {
     if (!session) return;
@@ -171,21 +202,24 @@ export default function SuperAdminBookingRequestsPage() {
         </div>
 
         {/* Status Filter Tabs */}
-        <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200/80 text-xs font-bold">
+        <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200/80 text-xs font-bold gap-1 overflow-x-auto">
           {(['pending', 'all', 'approved', 'rejected', 'cancelled'] as const).map((st) => (
             <button
               key={st}
-              onClick={() => {
-                setStatusFilter(st);
-                setPage(1);
-              }}
-              className={`px-3 py-1.5 rounded-lg capitalize transition-all cursor-pointer ${
+              id={`booking-filter-${st}`}
+              type="button"
+              disabled={loading && statusFilter === st}
+              onClick={() => handleStatusChange(st)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg capitalize transition-all cursor-pointer whitespace-nowrap ${
                 statusFilter === st
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-500 hover:text-slate-900'
               }`}
             >
-              {st}
+              {loading && statusFilter === st && (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600 shrink-0" />
+              )}
+              <span>{st}</span>
               {st === 'pending' && pendingCount > 0 ? ` (${pendingCount})` : ''}
             </button>
           ))}
@@ -218,34 +252,43 @@ export default function SuperAdminBookingRequestsPage() {
       )}
 
       {/* Requests Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-        {loading ? (
-          <div className="p-12 text-center text-xs text-slate-500 flex flex-col items-center justify-center gap-3">
-            <div className="w-7 h-7 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin" />
-            <span>Loading booking requests...</span>
-          </div>
-        ) : requests.length === 0 ? (
-          <div className="p-12 text-center text-xs text-slate-500">
-            <Inbox className="w-10 h-10 text-slate-300 mx-auto mb-2.5" />
-            <p className="font-semibold text-slate-700">No booking requests found</p>
-            <p className="text-slate-400 mt-1">There are currently no requests matching this filter.</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider text-[10px]">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden" aria-busy={loading}>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider text-[10px]">
+              <tr>
+                <th className="py-3.5 px-4 min-w-[140px]">Plot</th>
+                <th className="py-3.5 px-4 min-w-[180px]">Applicant</th>
+                <th className="py-3.5 px-4 min-w-[180px]">Requested Price &amp; Reference</th>
+                <th className="py-3.5 px-4 min-w-[140px]">Sub-Admin</th>
+                <th className="py-3.5 px-4 min-w-[120px]">Submitted</th>
+                <th className="py-3.5 px-4 min-w-[110px]">Status</th>
+                <th className="py-3.5 px-4 text-right min-w-[120px]">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading && requests.length === 0 ? (
+                Array.from({ length: 6 }).map((_, i) => (
+                  <tr key={i} className="animate-pulse">
+                    <td className="py-3 px-4"><div className="h-4 w-24 bg-slate-200 rounded" /></td>
+                    <td className="py-3 px-4"><div className="h-4 w-28 bg-slate-200 rounded" /></td>
+                    <td className="py-3 px-4"><div className="h-4 w-24 bg-slate-200 rounded" /></td>
+                    <td className="py-3 px-4"><div className="h-4 w-20 bg-slate-200 rounded" /></td>
+                    <td className="py-3 px-4"><div className="h-4 w-20 bg-slate-200 rounded" /></td>
+                    <td className="py-3 px-4"><div className="h-5 w-16 bg-slate-200 rounded-full" /></td>
+                    <td className="py-3 px-4 text-right"><div className="h-7 w-16 bg-slate-200 rounded ml-auto" /></td>
+                  </tr>
+                ))
+              ) : requests.length === 0 ? (
                 <tr>
-                  <th className="py-3.5 px-4">Plot</th>
-                  <th className="py-3.5 px-4">Applicant</th>
-                  <th className="py-3.5 px-4">Requested Price &amp; Reference</th>
-                  <th className="py-3.5 px-4">Sub-Admin</th>
-                  <th className="py-3.5 px-4">Submitted</th>
-                  <th className="py-3.5 px-4">Status</th>
-                  <th className="py-3.5 px-4 text-right">Actions</th>
+                  <td colSpan={7} className="py-12 text-center text-xs text-slate-500">
+                    <Inbox className="w-10 h-10 text-slate-300 mx-auto mb-2.5" />
+                    <p className="font-semibold text-slate-700">No booking requests found</p>
+                    <p className="text-slate-400 mt-1">There are currently no requests matching this filter.</p>
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {requests.map((req) => {
+              ) : (
+                requests.map((req) => {
                   const hasPriceChange = req.plotPrice && req.plotPrice !== req.price;
                   const isPending = req.status === 'pending';
                   const waitingOverdue = isPending && isOlderThan48Hours(req.createdAt);
@@ -390,11 +433,11 @@ export default function SuperAdminBookingRequestsPage() {
                       </td>
                     </tr>
                   );
-                })}
+                })
+              )}
               </tbody>
             </table>
           </div>
-        )}
 
         {/* Pagination Footer */}
         {total > pageSize && (

@@ -586,7 +586,7 @@ export async function getCustomersDirectory(
   if (params?.page) queryParams.append('page', params.page.toString());
   if (params?.pageSize) queryParams.append('pageSize', params.pageSize.toString());
   if (params?.search) queryParams.append('search', params.search);
-  if (params?.status) queryParams.append('status', params.status);
+  if (params?.status && params.status !== 'all') queryParams.append('status', params.status);
 
   const path = `/customers?${queryParams.toString()}`;
   const res = await apiGet<any>(path, session?.token, signal);
