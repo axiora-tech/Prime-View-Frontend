@@ -197,9 +197,9 @@ export function ReferenceAboutView() {
             />
 
             {/* Content Container (unmasked) */}
-            <div className="relative h-full flex flex-col justify-between gap-2.5 p-3.5 text-white">
+            <div className="relative h-full flex flex-col justify-center gap-1.5 p-4 pr-20 text-white">
               {/* Top row */}
-              <div className="flex items-start justify-between gap-2 pr-16">
+              <div className="flex items-start justify-between gap-2">
                 <div className="space-y-0.5">
                   <span className="text-[9px] uppercase tracking-wider font-extrabold text-emerald-400">
                     NOC &amp; Statutory Approval
@@ -209,42 +209,6 @@ export function ReferenceAboutView() {
                   </h3>
                 </div>
                 <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-              </div>
-
-              {/* Bottom Nested Pill */}
-              <div className="relative flex items-center justify-between p-2 px-3 rounded-full bg-[#2A2A2A] border border-white/10 mt-1 h-11 w-[calc(100%-60px)]">
-                {/* Left: Avatars */}
-                <div className="flex items-center gap-2">
-                  <div className="flex items-center -space-x-1.5">
-                    <div className="relative w-5 h-5 rounded-full overflow-hidden border border-[#1E1E1E]">
-                      <Image
-                        src="/new assests/team/team new/president.jpeg"
-                        alt="President"
-                        fill
-                        className="object-cover"
-                      />
-                    </div>
-                    <div className="relative w-5 h-5 rounded-full overflow-hidden border border-[#1E1E1E]">
-                      <Image
-                        src="/new assests/team/team new/chairman.jpeg"
-                        alt="Chairman"
-                        fill
-                        className="object-cover"
-                      />
-                    </div>
-                    <div className="relative w-5 h-5 rounded-full overflow-hidden border border-[#1E1E1E]">
-                      <Image
-                        src="/new assests/team/team new/director.jpeg"
-                        alt="Director"
-                        fill
-                        className="object-cover"
-                      />
-                    </div>
-                  </div>
-                  <span className="text-[10.5px] font-bold text-white/90">
-                    500+ Allottees
-                  </span>
-                </div>
               </div>
             </div>
 
@@ -384,37 +348,8 @@ export function ReferenceAboutView() {
               </div>
               <ShieldCheck className="w-4 h-4 text-emerald-400" />
             </div>
-            <div className="flex items-center justify-between p-2 px-3 rounded-full bg-[#2A2A2A]">
-              <div className="flex items-center gap-2">
-                <div className="flex items-center -space-x-1.5">
-                  <div className="relative w-5 h-5 rounded-full overflow-hidden border border-[#1E1E1E]">
-                    <Image
-                      src="/new assests/team/team new/president.jpeg"
-                      alt="President"
-                      fill
-                      className="object-cover"
-                    />
-                  </div>
-                  <div className="relative w-5 h-5 rounded-full overflow-hidden border border-[#1E1E1E]">
-                    <Image
-                      src="/new assests/team/team new/chairman.jpeg"
-                      alt="Chairman"
-                      fill
-                      className="object-cover"
-                    />
-                  </div>
-                  <div className="relative w-5 h-5 rounded-full overflow-hidden border border-[#1E1E1E]">
-                    <Image
-                      src="/new assests/team/team new/director.jpeg"
-                      alt="Director"
-                      fill
-                      className="object-cover"
-                    />
-                  </div>
-                </div>
-                <span className="text-[11px] font-bold text-white/90">500+ Allottees</span>
-              </div>
-              <span className="text-[10px] font-bold text-emerald-400 bg-[#1B1B1B] px-2 py-0.5 rounded-full">
+            <div className="flex items-center justify-between pt-1">
+              <span className="text-[10px] font-bold text-emerald-400 bg-[#2A2A2A] px-2.5 py-1 rounded-full border border-white/10">
                 Verified Land Bank
               </span>
             </div>

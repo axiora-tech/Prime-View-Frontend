@@ -3,7 +3,7 @@
  */
 export const SOCIETY_CONTACT = {
   name: 'Prime View Cooperative Housing Society',
-  email: 'secretary@primeview.pk',
+  email: 'info@primeview.pk',
   headOffice: 'House No. CB-946/2, Near Silk Plaza, Supply, Abbottabad',
   siteOffice: 'Rajoiya Road, Near Bypass Havelian, Abbottabad',
   phones: '0333 01 111 12 | +92 312 9980707',

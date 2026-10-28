@@ -5,7 +5,7 @@ import { TeamMemberProfile } from "@/data/team";
 
 
 export const metadata = {
-  title: "Software Developers - PrimeView Cooperative Housing Society Abt",
+  title: "Software Developer and Engineer - PrimeView Cooperative Housing Society Abt",
   description: "Meet the software development team that built the Prime View Cooperative Housing Society website.",
 };
 
@@ -20,7 +20,7 @@ export default function SoftwareDevelopersPage() {
       category: "Software Developers",
       bio: "Spearheading the engineering and architecture of the Prime View platform, ensuring robust backend systems and a seamless, high-performance web experience.",
       photoPath: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
-      email: "hassan@primeview.org",
+      email: "info@primeview.pk",
       linkedinUrl: "https://linkedin.com",
     },
     {
@@ -32,7 +32,7 @@ export default function SoftwareDevelopersPage() {
       category: "Software Developers",
       bio: "Specializes in building modern interfaces and scalable applications, bringing the vision of Prime View to life through clean code and innovative design.",
       photoPath: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
-      email: "umer@primeview.org",
+      email: "info@primeview.pk",
       linkedinUrl: "https://linkedin.com",
     },
     {
@@ -44,7 +44,7 @@ export default function SoftwareDevelopersPage() {
       category: "Software Developers",
       bio: "Focuses on crafting intuitive user experiences and optimizing platform performance to deliver a premium digital environment for all members.",
       photoPath: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
-      email: "taifoor@primeview.org",
+      email: "info@primeview.pk",
       linkedinUrl: "https://linkedin.com",
     },
     {
@@ -56,7 +56,7 @@ export default function SoftwareDevelopersPage() {
       category: "Software Developers",
       bio: "Drives the development of core features and integrations, ensuring the Prime View portals operate smoothly and securely.",
       photoPath: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
-      email: "aalyan@primeview.org",
+      email: "info@primeview.pk",
       linkedinUrl: "https://linkedin.com",
     }
   ];
@@ -87,7 +87,7 @@ export default function SoftwareDevelopersPage() {
 
         <div className="relative z-10 max-w-4xl mx-auto space-y-4">
           <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl text-white tracking-tight font-bold leading-[1.05] uppercase drop-shadow-[0_2px_16px_rgba(0,0,0,0.85)]">
-            Software Developers
+            Software Developer and Engineer
           </h1>
           <p className="text-white/90 text-sm sm:text-base font-medium drop-shadow-[0_1px_8px_rgba(0,0,0,0.8)] tracking-wide max-w-2xl mx-auto leading-relaxed">
             The Technology & Engineering Team Behind the Prime View Platform

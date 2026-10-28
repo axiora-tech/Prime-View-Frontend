@@ -162,10 +162,10 @@ export default function CookiesPolicyPage() {
               <p>
                 Email:{" "}
                 <a
-                  href="mailto:secretariat@primeview.org"
+                  href="mailto:info@primeview.pk"
                   className="text-[#43612B] underline font-medium"
                 >
-                  secretariat@primeview.org
+                  info@primeview.pk
                 </a>
               </p>
             </div>

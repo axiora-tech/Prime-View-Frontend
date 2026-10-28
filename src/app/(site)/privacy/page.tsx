@@ -90,7 +90,7 @@ export default function PrivacyPolicyPage() {
               <p className="font-bold text-[#151914]">Prime View Main Secretariat</p>
               <p>Supply Road, Abbottabad, Khyber Pakhtunkhwa, Pakistan</p>
               <p>Telephone: +92 51 9876543 / (051) 111-PRIME</p>
-              <p>Email: secretariat@primeview.org</p>
+              <p>Email: info@primeview.pk</p>
             </div>
           </section>
         </div>

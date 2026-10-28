@@ -65,7 +65,7 @@ export default function RefundPolicyPage() {
               <p className="font-bold text-[#151914]">Prime View Finance &amp; Allotment Committee</p>
               <p>Main Secretariat, Supply Road, Abbottabad, Pakistan</p>
               <p>Telephone: +92 51 9876543 / (051) 111-PRIME</p>
-              <p>Email: finance@primeview.org</p>
+              <p>Email: info@primeview.pk</p>
             </div>
           </section>
         </div>
