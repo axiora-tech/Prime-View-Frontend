@@ -275,8 +275,12 @@ export async function searchMembersForPicker(
   signal?: AbortSignal
 ): Promise<{ ok: boolean; members: PickerMember[]; error?: string }> {
   const q = (query || '').trim();
-  if (!q) {
+  if (q.length < 2) {
     return { ok: true, members: [] };
+  }
+
+  if (signal?.aborted) {
+    return { ok: false, members: [], error: 'REQUEST_ABORTED' };
   }
 
   // 1. Primary endpoint: /customers/picker-search
@@ -294,31 +298,33 @@ export async function searchMembersForPicker(
     return { ok: false, members: [], error: 'REQUEST_ABORTED' };
   }
 
-  // 2. Resilient fallback: /customers?search=
-  try {
-    const fallbackRes = await apiGet<any>(
-      `/customers?search=${encodeURIComponent(q)}&pageSize=8`,
-      session?.token,
-      signal
-    );
-    if (fallbackRes.ok && fallbackRes.data && Array.isArray(fallbackRes.data.customers)) {
-      const mapped: PickerMember[] = fallbackRes.data.customers.map((c: any) => ({
-        id: c.id,
-        fullName: c.fullName,
-        membershipNo: c.membershipNo || '',
-        cnic: c.cnic,
-        phone: c.phone || '',
-        email: c.email || '',
-        city: c.city || c.mailingAddress || '',
-        nokCnic: c.nokCnic || '',
-        nokName: c.nokName || '',
-        plotCount: c.plotCount || c.propertiesCount || c.bookings?.length || 0,
-        registrationStatus: c.registrationStatus || 'minimal',
-      }));
-      return { ok: true, members: mapped };
+  // 2. Resilient fallback: /customers?search= (only if not aborted)
+  if (!signal?.aborted) {
+    try {
+      const fallbackRes = await apiGet<any>(
+        `/customers?search=${encodeURIComponent(q)}&pageSize=8`,
+        session?.token,
+        signal
+      );
+      if (fallbackRes.ok && fallbackRes.data && Array.isArray(fallbackRes.data.customers)) {
+        const mapped: PickerMember[] = fallbackRes.data.customers.map((c: any) => ({
+          id: c.id,
+          fullName: c.fullName,
+          membershipNo: c.membershipNo || '',
+          cnic: c.cnic,
+          phone: c.phone || '',
+          email: c.email || '',
+          city: c.city || c.mailingAddress || '',
+          nokCnic: c.nokCnic || '',
+          nokName: c.nokName || '',
+          plotCount: c.plotCount || c.propertiesCount || c.bookings?.length || 0,
+          registrationStatus: c.registrationStatus || 'minimal',
+        }));
+        return { ok: true, members: mapped };
+      }
+    } catch {
+      // Ignore fallback failure
     }
-  } catch {
-    // Ignore fallback failure
   }
 
   return { ok: false, members: [], error: res.error || 'Failed to search members' };

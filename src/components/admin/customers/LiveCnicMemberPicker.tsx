@@ -43,6 +43,8 @@ export default function LiveCnicMemberPicker({
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const reqSeqRef = useRef<number>(0);
+  const lastQueryRef = useRef<string>('');
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -55,17 +57,17 @@ export default function LiveCnicMemberPicker({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Debounced search with 250ms delay
-  // One digit is enough. Dashes do not matter.
+  // Debounced search with 300ms delay, sequence tracking, and cancellation
   useEffect(() => {
     const rawVal = value || '';
     const digitsOnly = rawVal.replace(/\D/g, '');
 
-    // If a member is already selected or no digits/characters typed, do not show live search results
-    if (selectedMember || (!rawVal.trim() && digitsOnly.length === 0)) {
+    // 1. If a member is already selected or under 2 digits typed, clear & close
+    if (selectedMember || digitsOnly.length < 2) {
       setResults([]);
       setIsOpen(false);
       setIsLoading(false);
+      lastQueryRef.current = '';
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
         abortControllerRef.current = null;
@@ -73,38 +75,54 @@ export default function LiveCnicMemberPicker({
       return;
     }
 
+    // 2. Prevent duplicate search for the exact same digits
+    if (digitsOnly === lastQueryRef.current && results.length > 0) {
+      setIsLoading(false);
+      return;
+    }
+
     setIsLoading(true);
     setHighlightedIndex(-1);
 
+    // 3. Cancel previous in-flight request
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
+    // 4. Sequence token to guarantee older responses cannot overwrite newer results
+    const currentSeq = ++reqSeqRef.current;
+
     const timer = setTimeout(async () => {
       try {
         const session = getActiveAdminSession();
-        // Query with raw value or digits - backend handles dash-insensitivity
-        const res = await searchMembersForPicker(session, rawVal, controller.signal);
-        if (!controller.signal.aborted) {
-          if (res.ok && res.members && res.members.length > 0) {
-            setResults(res.members.slice(0, 8));
-            setIsOpen(true);
-          } else {
-            setResults([]);
-            setIsOpen(false);
-          }
-          setIsLoading(false);
+        // Query with digitsOnly or rawVal - backend handles dash-insensitivity
+        const res = await searchMembersForPicker(session, digitsOnly, controller.signal);
+
+        // Discard if superseded by a newer search or aborted
+        if (currentSeq !== reqSeqRef.current || controller.signal.aborted) {
+          return;
         }
+
+        if (res.ok && res.members && res.members.length > 0) {
+          lastQueryRef.current = digitsOnly;
+          setResults(res.members.slice(0, 8));
+          setIsOpen(true);
+        } else {
+          lastQueryRef.current = digitsOnly;
+          setResults([]);
+          setIsOpen(false);
+        }
+        setIsLoading(false);
       } catch (err: any) {
-        if (err.name !== 'AbortError') {
+        if (err.name !== 'AbortError' && currentSeq === reqSeqRef.current) {
           setIsLoading(false);
           setResults([]);
           setIsOpen(false);
         }
       }
-    }, 75);
+    }, 300);
 
     return () => {
       clearTimeout(timer);

@@ -42,6 +42,8 @@ export default function LiveMemberPicker({
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const reqSeqRef = useRef<number>(0);
+  const lastQueryRef = useRef<string>('');
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -54,13 +56,16 @@ export default function LiveMemberPicker({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Debounced search with 250ms delay and cancellation
+  // Debounced search with 300ms delay, sequence tracking, and cancellation
   useEffect(() => {
-    // If a member is already selected or query is empty, do not show live search results
-    if (selectedMember || !value.trim()) {
+    const trimmed = (value || '').trim();
+
+    // 1. If a member is already selected or query is under 2 characters, clear & close
+    if (selectedMember || trimmed.length < 2) {
       setResults([]);
       setIsOpen(false);
       setIsLoading(false);
+      lastQueryRef.current = '';
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
         abortControllerRef.current = null;
@@ -68,37 +73,53 @@ export default function LiveMemberPicker({
       return;
     }
 
+    // 2. Prevent duplicate search for the exact same query if results are already showing
+    if (trimmed === lastQueryRef.current && results.length > 0) {
+      setIsLoading(false);
+      return;
+    }
+
     setIsLoading(true);
     setHighlightedIndex(-1);
 
+    // 3. Cancel previous in-flight request
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
+    // 4. Sequence token to guarantee older responses cannot overwrite newer results
+    const currentSeq = ++reqSeqRef.current;
+
     const timer = setTimeout(async () => {
       try {
         const session = getActiveAdminSession();
-        const res = await searchMembersForPicker(session, value, controller.signal);
-        if (!controller.signal.aborted) {
-          if (res.ok && res.members && res.members.length > 0) {
-            setResults(res.members.slice(0, 8));
-            setIsOpen(true);
-          } else {
-            setResults([]);
-            setIsOpen(false);
-          }
-          setIsLoading(false);
+        const res = await searchMembersForPicker(session, trimmed, controller.signal);
+
+        // Discard if superseded by a newer search or aborted
+        if (currentSeq !== reqSeqRef.current || controller.signal.aborted) {
+          return;
         }
+
+        if (res.ok && res.members && res.members.length > 0) {
+          lastQueryRef.current = trimmed;
+          setResults(res.members.slice(0, 8));
+          setIsOpen(true);
+        } else {
+          lastQueryRef.current = trimmed;
+          setResults([]);
+          setIsOpen(false);
+        }
+        setIsLoading(false);
       } catch (err: any) {
-        if (err.name !== 'AbortError') {
+        if (err.name !== 'AbortError' && currentSeq === reqSeqRef.current) {
           setIsLoading(false);
           setResults([]);
           setIsOpen(false);
         }
       }
-    }, 75);
+    }, 300);
 
     return () => {
       clearTimeout(timer);
