@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { MemberHeader } from '@/components/member-portal/MemberHeader';
 import { useMemberStore } from '@/lib/store/useMemberStore';
