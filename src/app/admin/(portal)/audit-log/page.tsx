@@ -66,6 +66,7 @@ export default function AuditLogPage() {
   const [endDate, setEndDate] = useState('');
 
   const reqIdRef = React.useRef(0);
+  const filterAbortRef = React.useRef<AbortController | null>(null);
   const pageRef = React.useRef(page);
   const searchRef = React.useRef(searchQuery);
   const actorRef = React.useRef(actorFilter);
@@ -89,7 +90,8 @@ export default function AuditLogPage() {
     entity = entityFilter,
     start = startDate,
     end = endDate,
-    isBackground = false
+    isBackground = false,
+    signalParam?: AbortSignal
   ) => {
     if (currentSession.role !== 'super_admin') {
       setLoading(false);
@@ -151,15 +153,14 @@ export default function AuditLogPage() {
         return;
       }
 
-      // Not cached: pulse the 10 table rows until page arrives; do not leave previous page's rows on screen
-      setLogs([]);
+      // Keep previous rows visible while loading (no blank table)
       setLoading(true);
     }
 
     const currentReq = ++reqIdRef.current;
 
     const fetcher = async (signal?: AbortSignal) => {
-      return await getAuditLogs(currentSession, filters, signal);
+      return await getAuditLogs(currentSession, filters, signalParam || signal);
     };
 
     try {
@@ -203,13 +204,30 @@ export default function AuditLogPage() {
   }, [searchQuery, actorFilter, entityFilter, startDate, endDate, page]);
 
   useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed.length === 1) return; // 2-character minimum
     const t = setTimeout(() => {
-      setSearchQuery(searchInput);
+      setSearchQuery(trimmed);
       setPage(1);
-      if (session) loadData(session, 1, searchInput, actorFilter, entityFilter, startDate, endDate, false);
-    }, 300);
+      if (session) {
+        if (filterAbortRef.current) filterAbortRef.current.abort();
+        filterAbortRef.current = new AbortController();
+        loadData(session, 1, trimmed, actorFilter, entityFilter, startDate, endDate, false, filterAbortRef.current.signal);
+      }
+    }, 250);
     return () => clearTimeout(t);
   }, [searchInput]);
+
+  useEffect(() => {
+    syncQueryToUrl({
+      search: searchQuery,
+      actor: actorFilter,
+      entity: entityFilter,
+      start: startDate,
+      end: endDate,
+      page,
+    });
+  }, [searchQuery, actorFilter, entityFilter, startDate, endDate, page]);
 
   useEffect(() => {
     setPage(1);
@@ -416,7 +434,7 @@ export default function AuditLogPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-              {loading ? (
+              {loading && !hasLoadedOnce && logs.length === 0 ? (
                 [...Array(10)].map((_, i) => (
                   <tr key={i} className="animate-pulse">
                     <td className="py-3.5 px-4"><div className="h-4 w-28 bg-slate-200 rounded" /></td>
