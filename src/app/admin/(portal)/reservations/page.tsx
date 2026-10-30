@@ -66,6 +66,7 @@ export default function ReservationsPage() {
 
   const reqIdRef = React.useRef(0);
   const filterAbortRef = React.useRef<AbortController | null>(null);
+  const debounceTimerRef = React.useRef<NodeJS.Timeout | null>(null);
   const pageRef = React.useRef(page);
   const searchRef = React.useRef(search);
   const blockRef = React.useRef(blockFilter);

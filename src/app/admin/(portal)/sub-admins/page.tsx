@@ -277,6 +277,7 @@ export default function TeamsPage() {
 
   const reqIdRef = React.useRef(0);
   const filterAbortRef = React.useRef<AbortController | null>(null);
+  const debounceTimerRef = React.useRef<NodeJS.Timeout | null>(null);
   const statusFilterRef = React.useRef(statusFilter);
   useEffect(() => {
     statusFilterRef.current = statusFilter;

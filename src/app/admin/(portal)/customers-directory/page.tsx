@@ -233,6 +233,7 @@ function CustomersDirectoryContent() {
   const statusFilterRef = useRef(statusFilter);
   useEffect(() => { statusFilterRef.current = statusFilter; }, [statusFilter]);
   const filterAbortRef = useRef<AbortController | null>(null);
+  const debounceTimerRef = React.useRef<NodeJS.Timeout | null>(null);
 
   const handleStatusFilterChange = (newStatus: 'all' | 'needs_registration' | 'active' | 'suspended' | 'strikes') => {
     if (newStatus === statusFilter && loading) return;

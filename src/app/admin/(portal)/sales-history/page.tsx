@@ -92,6 +92,7 @@ function SalesHistoryContent() {
   const reqIdRef = React.useRef(0);
   const filterLoadingRef = React.useRef(false);
   const filterAbortRef = React.useRef<AbortController | null>(null);
+  const debounceTimerRef = React.useRef<NodeJS.Timeout | null>(null);
   const sessionRef = React.useRef<AdminSession | null>(null);
   useEffect(() => { sessionRef.current = session; }, [session]);
   useEffect(() => { filterLoadingRef.current = filterLoading; }, [filterLoading]);
@@ -261,19 +262,41 @@ function SalesHistoryContent() {
 
   // Search input debouncer (250ms)
   useEffect(() => {
-    const t = setTimeout(() => {
-      if (search !== searchInput) {
-        setSearch(searchInput);
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+
+    const trimmed = searchInput.trim();
+    const isSingleNonDigit = trimmed.length === 1 && !/^\d$/.test(trimmed);
+    if (isSingleNonDigit) return;
+
+    if (search !== trimmed) {
+      debounceTimerRef.current = setTimeout(() => {
+        setSearch(trimmed);
         setPage(1);
         setFilterLoading(true);
-            const cur = sessionRef.current || getActiveAdminSession();
+        const cur = sessionRef.current || getActiveAdminSession();
         if (cur) {
-          loadData(cur, 1, false, { search: searchInput });
+          loadData(cur, 1, false, { search: trimmed });
         }
-      }
-    }, 250);
-    return () => clearTimeout(t);
+      }, 250);
+    }
+    return () => {
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    };
   }, [searchInput, search, loadData]);
+
+  // Two-way URL synchronization
+  useEffect(() => {
+    syncQueryToUrl({
+      search,
+      datePreset,
+      dateFrom,
+      dateTo,
+      admin: adminFilter,
+      block: blockFilter,
+      category: categoryFilter,
+      page,
+    });
+  }, [search, datePreset, dateFrom, dateTo, adminFilter, blockFilter, categoryFilter, page]);
 
   // Initial mount: load session and dropdowns ONCE in parallel. Never reload on filter changes or keystrokes.
   useEffect(() => {
