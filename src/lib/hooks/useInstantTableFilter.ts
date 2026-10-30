@@ -44,6 +44,29 @@ export function syncQueryToUrl(params: Record<string, string | number | boolean 
 /**
  * Read query parameters from URL on initial load / reload.
  */
+
+/**
+ * Safely read a single query param from the URL on initial mount / reload.
+ */
+export function readUrlParam<T extends string | number | boolean = string>(key: string, fallback: T): T {
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    const val = sp.get(key);
+    if (val === null) return fallback;
+    if (typeof fallback === 'number') {
+      const num = Number(val);
+      return (isNaN(num) ? fallback : num) as T;
+    }
+    if (typeof fallback === 'boolean') {
+      return (val === 'true') as T;
+    }
+    return val as T;
+  } catch {
+    return fallback;
+  }
+}
+
 export function readQueryFromUrl<T extends Record<string, any>>(defaults: T): T {
   if (typeof window === 'undefined') return defaults;
   try {

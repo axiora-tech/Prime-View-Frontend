@@ -30,7 +30,7 @@ import { AdminTableSkeleton } from '@/components/ui/skeleton';
 import { getCache, setCache, reconcileItems, clearCachePrefix } from '@/lib/dal/apiCache';
 import { AdminTableShell } from '@/components/admin/table/AdminTableShell';
 import { runLane1, runLane2, enqueueLane2 } from '@/lib/requestLanes';
-import { syncQueryToUrl } from '@/lib/hooks/useInstantTableFilter';
+import { syncQueryToUrl, readUrlParam } from '@/lib/hooks/useInstantTableFilter';
 
 const PAGE_SIZE = 10;
 
@@ -50,12 +50,12 @@ export default function ReservationsPage() {
   const [session, setSession] = useState<AdminSession | null>(null);
   const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(false);
   const [reservations, setReservations] = useState<ReservationWithConflict[]>([]);
-  const [activeTab, setActiveTab] = useState<'active' | 'history'>('active');
-  const [search, setSearch] = useState<string>('');
-  const [searchInput, setSearchInput] = useState<string>('');
-  const [blockFilter, setBlockFilter] = useState<string>('all');
+  const [activeTab, setActiveTab] = useState<'active' | 'history'>(() => readUrlParam('tab', 'active') as any);
+  const [search, setSearch] = useState<string>(() => readUrlParam('search', ''));
+  const [searchInput, setSearchInput] = useState<string>(() => readUrlParam('search', ''));
+  const [blockFilter, setBlockFilter] = useState<string>(() => readUrlParam('block', 'all'));
   const [loading, setLoading] = useState<boolean>(true);
-  const [page, setPage] = useState<number>(1);
+  const [page, setPage] = useState<number>(() => readUrlParam('page', 1));
   const [totalRecords, setTotalRecords] = useState<number>(0);
 
   // Edit Note Modal State

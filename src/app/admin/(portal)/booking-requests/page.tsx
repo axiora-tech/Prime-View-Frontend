@@ -31,15 +31,15 @@ import {
 } from '@/lib/dal/booking-requests';
 import { formatCnic } from '@/lib/utils/cnic';
 import { formatPhone } from '@/lib/utils/phone';
-import { syncQueryToUrl } from '@/lib/hooks/useInstantTableFilter';
+import { syncQueryToUrl, readUrlParam } from '@/lib/hooks/useInstantTableFilter';
 
 export default function SuperAdminBookingRequestsPage() {
   const [session, setSession] = useState<AdminSession | null>(null);
   const [requests, setRequests] = useState<BookingRequestItem[]>([]);
   const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
-  const [statusFilter, setStatusFilter] = useState<string>('pending');
-  const [page, setPage] = useState<number>(1);
+  const [statusFilter, setStatusFilter] = useState<string>(() => readUrlParam('status', 'pending'));
+  const [page, setPage] = useState<number>(() => readUrlParam('page', 1));
   const [pageSize] = useState<number>(15);
   const [total, setTotal] = useState<number>(0);
   const [pendingCount, setPendingCount] = useState<number>(0);

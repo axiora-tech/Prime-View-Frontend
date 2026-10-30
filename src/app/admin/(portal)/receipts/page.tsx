@@ -35,7 +35,7 @@ import { getCache, setCache, reconcileItems, clearCachePrefix } from '@/lib/dal/
 import { AdminTableShell } from '@/components/admin/table/AdminTableShell';
 import { runLane1, runLane2, enqueueLane2 } from '@/lib/requestLanes';
 import { AdminActionToast } from '@/components/admin/AdminActionToast';
-import { syncQueryToUrl } from '@/lib/hooks/useInstantTableFilter';
+import { syncQueryToUrl, readUrlParam } from '@/lib/hooks/useInstantTableFilter';
 import { toSafeErrorMessage } from '@/lib/safeError';
 import { RecordManualPaymentModal } from '@/components/admin/RecordManualPaymentModal';
 
@@ -54,9 +54,9 @@ export default function AdminReceiptsPage() {
   const [receipts, setReceipts] = useState<ReceiptSubmission[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(1);
-  const [statusFilter, setStatusFilter] = useState<'all' | ReceiptStatus>('pending');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState<number>(() => readUrlParam<number>('page', 1));
+  const [statusFilter, setStatusFilter] = useState<'all' | ReceiptStatus>(() => readUrlParam('status', 'pending') as any);
+  const [searchQuery, setSearchQuery] = useState<string>(() => readUrlParam<string>('search', ''));
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Modals
@@ -89,7 +89,7 @@ export default function AdminReceiptsPage() {
 
   const reqIdRef = React.useRef(0);
   const filterAbortRef = React.useRef<AbortController | null>(null);
-  const [searchInput, setSearchInput] = useState('');
+  const [searchInput, setSearchInput] = useState<string>(() => readUrlParam<string>('search', ''));
 
   const pageRef = React.useRef(page);
   const statusRef = React.useRef(statusFilter);

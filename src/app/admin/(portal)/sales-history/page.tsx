@@ -38,7 +38,7 @@ import {
 } from '@/lib/dal/salesHistory';
 import { AdminSalesHistorySkeleton } from '@/components/ui/skeleton';
 import { AdminActionToast } from '@/components/admin/AdminActionToast';
-import { syncQueryToUrl } from '@/lib/hooks/useInstantTableFilter';
+import { syncQueryToUrl, readUrlParam } from '@/lib/hooks/useInstantTableFilter';
 import { AdminSession, PlotCategory } from '@/lib/mock/types';
 import { getCache, setCache, generateCacheKey, clearCachePrefix } from '@/lib/dal/apiCache';
 import { AdminTableShell } from '@/components/admin/table/AdminTableShell';
@@ -75,15 +75,15 @@ function SalesHistoryContent() {
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Filter States
-  const [datePreset, setDatePreset] = useState<SalesHistoryFilters['datePreset']>('all');
-  const [dateFrom, setDateFrom] = useState<string>('');
-  const [dateTo, setDateTo] = useState<string>('');
-  const [adminFilter, setAdminFilter] = useState<string>('all');
+  const [datePreset, setDatePreset] = useState<SalesHistoryFilters['datePreset']>(() => readUrlParam('datePreset', 'all') as any);
+  const [dateFrom, setDateFrom] = useState<string>(() => readUrlParam('dateFrom', ''));
+  const [dateTo, setDateTo] = useState<string>(() => readUrlParam('dateTo', ''));
+  const [adminFilter, setAdminFilter] = useState<string>(() => readUrlParam('admin', 'all'));
   const [adminOfficers, setAdminOfficers] = useState<Array<{ id: string; name: string; username: string }>>([]);
-  const [blockFilter, setBlockFilter] = useState<string>('all');
-  const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [search, setSearch] = useState<string>('');
-  const [searchInput, setSearchInput] = useState<string>('');
+  const [blockFilter, setBlockFilter] = useState<string>(() => readUrlParam('block', 'all'));
+  const [categoryFilter, setCategoryFilter] = useState<string>(() => readUrlParam('category', 'all'));
+  const [search, setSearch] = useState<string>(() => readUrlParam('search', ''));
+  const [searchInput, setSearchInput] = useState<string>(() => readUrlParam('search', ''));
   const [page, setPage] = useState<number>(parseInt(searchParams?.get('page') || '1', 10));
 
   const [totalRecords, setTotalRecords] = useState<number>(0);

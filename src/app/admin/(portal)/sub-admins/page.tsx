@@ -40,7 +40,7 @@ import { MODULE_REGISTRY, ModuleRegistryItem } from '@/lib/constants/moduleRegis
 import { getCache, setCache, clearCachePrefix } from '@/lib/dal/apiCache';
 import { runLane1, runLane2, enqueueLane2 } from '@/lib/requestLanes';
 import { AdminActionToast } from '@/components/admin/AdminActionToast';
-import { syncQueryToUrl } from '@/lib/hooks/useInstantTableFilter';
+import { syncQueryToUrl, readUrlParam } from '@/lib/hooks/useInstantTableFilter';
 import { toSafeErrorMessage } from '@/lib/safeError';
 
 const parseAdminTitle = (fullName?: string) => {
@@ -223,9 +223,9 @@ export default function TeamsPage() {
   const [loading, setLoading] = useState(!init);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'suspended'>('all');
-  const [page, setPage] = useState<number>(1);
+  const [searchTerm, setSearchTerm] = useState<string>(() => readUrlParam<string>('search', ''));
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'suspended'>(() => readUrlParam('status', 'all') as any);
+  const [page, setPage] = useState<number>(() => readUrlParam('page', 1));
   const [totalRecords, setTotalRecords] = useState<number>(init?.total || 0);
   const [availableBlocks, setAvailableBlocks] = useState<{ id: BlockId | string; name: string }[]>(() => {
     if (typeof window === 'undefined') return DEFAULT_BLOCKS;
@@ -281,7 +281,7 @@ export default function TeamsPage() {
   useEffect(() => {
     statusFilterRef.current = statusFilter;
   }, [statusFilter]);
-  const [searchInput, setSearchInput] = useState('');
+  const [searchInput, setSearchInput] = useState<string>(() => readUrlParam<string>('search', ''));
 
   const loadData = useCallback(async (currentSession: AdminSession, p = 1, st = statusFilterRef.current, search = '', isBackground = false, signalParam?: AbortSignal) => {
     if (currentSession.role !== 'super_admin') {

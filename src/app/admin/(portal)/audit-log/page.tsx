@@ -23,7 +23,7 @@ import { AdminAuditLogSkeleton } from '@/components/ui/skeleton';
 import { getCache, setCache, reconcileItems } from '@/lib/dal/apiCache';
 import { AdminTableShell } from '@/components/admin/table/AdminTableShell';
 import { runLane1, runLane2, enqueueLane2 } from '@/lib/requestLanes';
-import { syncQueryToUrl } from '@/lib/hooks/useInstantTableFilter';
+import { syncQueryToUrl, readUrlParam } from '@/lib/hooks/useInstantTableFilter';
 
 const PAGE_SIZE = 10;
 
@@ -56,15 +56,15 @@ export default function AuditLogPage() {
   const [logs, setLogs] = useState<AuditEntry[]>(init?.logs || []);
   const [totalCount, setTotalCount] = useState(init?.total || 0);
   const [loading, setLoading] = useState(!init);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState<number>(() => readUrlParam<number>('page', 1));
 
   // Filters
-  const [searchInput, setSearchInput] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [actorFilter, setActorFilter] = useState('all');
-  const [entityFilter, setEntityFilter] = useState('all');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  const [searchInput, setSearchInput] = useState<string>(() => readUrlParam<string>('search', ''));
+  const [searchQuery, setSearchQuery] = useState<string>(() => readUrlParam<string>('search', ''));
+  const [actorFilter, setActorFilter] = useState<string>(() => readUrlParam<string>('actor', 'all'));
+  const [entityFilter, setEntityFilter] = useState<string>(() => readUrlParam<string>('entity', 'all'));
+  const [startDate, setStartDate] = useState<string>(() => readUrlParam<string>('start', ''));
+  const [endDate, setEndDate] = useState<string>(() => readUrlParam<string>('end', ''));
 
   const reqIdRef = React.useRef(0);
   const filterAbortRef = React.useRef<AbortController | null>(null);
