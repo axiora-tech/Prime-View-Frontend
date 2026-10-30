@@ -47,6 +47,7 @@ import {
   CustomerDirectoryPlot
 } from '@/lib/dal/customers';
 import { AdminSession } from '@/lib/mock/types';
+import { syncQueryToUrl } from '@/lib/hooks/useInstantTableFilter';
 import { formatCnic } from '@/lib/utils/cnic';
 import { AdminActionToast } from '@/components/admin/AdminActionToast';
 import { toSafeErrorMessage } from '@/lib/safeError';
@@ -256,8 +257,7 @@ function CustomersDirectoryContent() {
         setTotalRecords(cached.total);
         setLoading(false);
       } else {
-        // Clear previous filter's records immediately so old data does not flash under new filter
-        setCustomers([]);
+        // Keep previous rows visible while loading (no blank table)
         setLoading(true);
       }
       loadData(s, 1, search, newStatus, false, signal);
@@ -375,17 +375,29 @@ function CustomersDirectoryContent() {
 
   useEffect(() => {
     const t = setTimeout(() => {
-      if (search !== searchInput) {
-        setSearch(searchInput);
+      const trimmed = searchInput.trim();
+      if (trimmed.length === 1) return; // 2-character minimum
+      if (search !== trimmed) {
+        setSearch(trimmed);
         setPage(1);
         const s = session || getActiveAdminSession();
         if (s) {
-          loadData(s, 1, searchInput, statusFilterRef.current, false);
+          if (filterAbortRef.current) filterAbortRef.current.abort();
+          filterAbortRef.current = new AbortController();
+          loadData(s, 1, trimmed, statusFilterRef.current, false, filterAbortRef.current.signal);
         }
       }
     }, 250);
     return () => clearTimeout(t);
   }, [searchInput, search, session, loadData]);
+
+  useEffect(() => {
+    syncQueryToUrl({
+      search,
+      statusFilter,
+      page,
+    });
+  }, [search, statusFilter, page]);
 
   useEffect(() => {
     setMounted(true);
@@ -756,7 +768,7 @@ function CustomersDirectoryContent() {
 
       {/* Mobile Stacked Cards (< 768px) */}
       <div className="md:hidden space-y-3">
-        {loading && customers.length === 0 ? (
+        {loading && !hasLoadedOnce && customers.length === 0 ? (
           Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3 animate-pulse">
               <div className="flex items-center gap-2.5">
@@ -1095,7 +1107,7 @@ function CustomersDirectoryContent() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-xs">
-            {loading && customers.length === 0 ? (
+            {loading && !hasLoadedOnce && customers.length === 0 ? (
               Array.from({ length: 6 }).map((_, i) => (
                 <tr key={i} className="animate-pulse">
                   <td className="py-3.5 px-4 min-w-[220px]"><div className="h-4 w-28 bg-slate-200 rounded" /></td>
