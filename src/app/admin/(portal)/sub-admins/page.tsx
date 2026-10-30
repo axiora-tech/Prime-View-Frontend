@@ -40,6 +40,7 @@ import { MODULE_REGISTRY, ModuleRegistryItem } from '@/lib/constants/moduleRegis
 import { getCache, setCache, clearCachePrefix } from '@/lib/dal/apiCache';
 import { runLane1, runLane2, enqueueLane2 } from '@/lib/requestLanes';
 import { AdminActionToast } from '@/components/admin/AdminActionToast';
+import { syncQueryToUrl } from '@/lib/hooks/useInstantTableFilter';
 import { toSafeErrorMessage } from '@/lib/safeError';
 
 const parseAdminTitle = (fullName?: string) => {
@@ -275,6 +276,7 @@ export default function TeamsPage() {
   const [editError, setEditError] = useState<string | null>(null);
 
   const reqIdRef = React.useRef(0);
+  const filterAbortRef = React.useRef<AbortController | null>(null);
   const statusFilterRef = React.useRef(statusFilter);
   useEffect(() => {
     statusFilterRef.current = statusFilter;
@@ -297,7 +299,6 @@ export default function TeamsPage() {
         setTotalRecords(cached.total || 0);
         setLoading(false);
       } else {
-        setSubAdmins([]);
         setLoading(true);
       }
     }
@@ -379,13 +380,27 @@ export default function TeamsPage() {
   }, []);
 
   useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed.length === 1) return; // 2-character minimum
     const t = setTimeout(() => {
-      setSearchTerm(searchInput);
+      setSearchTerm(trimmed);
       setPage(1);
-      if (session) loadData(session, 1, statusFilterRef.current, searchInput, false);
-    }, 300);
+      if (session) {
+        if (filterAbortRef.current) filterAbortRef.current.abort();
+        filterAbortRef.current = new AbortController();
+        loadData(session, 1, statusFilterRef.current, trimmed, false, filterAbortRef.current.signal);
+      }
+    }, 250);
     return () => clearTimeout(t);
   }, [searchInput, session, loadData]);
+
+  useEffect(() => {
+    syncQueryToUrl({
+      search: searchTerm,
+      status: statusFilter,
+      page,
+    });
+  }, [searchTerm, statusFilter, page]);
 
   const handleStatusFilterChange = (newStatus: 'all' | 'active' | 'suspended') => {
     statusFilterRef.current = newStatus;
@@ -400,7 +415,6 @@ export default function TeamsPage() {
       setTotalRecords(cached.total || 0);
       setLoading(false);
     } else {
-      setSubAdmins([]);
       setLoading(true);
     }
     loadData(session, 1, newStatus, searchInput, false);
@@ -878,7 +892,7 @@ export default function TeamsPage() {
       )}
 
       {/* Loading Skeleton Cards */}
-      {!fetchError && loading && filteredAdmins.length === 0 && (
+      {!fetchError && loading && !hasLoadedOnce && filteredAdmins.length === 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
           {[...Array(6)].map((_, i) => (
             <div
