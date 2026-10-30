@@ -64,6 +64,7 @@ export default function ReservationsPage() {
   const [actingResId, setActingResId] = useState<string | null>(null);
 
   const reqIdRef = React.useRef(0);
+  const filterAbortRef = React.useRef<AbortController | null>(null);
   const pageRef = React.useRef(page);
   const searchRef = React.useRef(search);
   const blockRef = React.useRef(blockFilter);
@@ -80,7 +81,8 @@ export default function ReservationsPage() {
     srch = search,
     block = blockFilter,
     tab = activeTab,
-    isBackground = false
+    isBackground = false,
+    signalParam?: AbortSignal
   ) => {
     const adminId = s.adminId || s.username || 'admin';
     const cacheKey = `/reservations:${adminId}:page=${p}:size=${PAGE_SIZE}:search=${srch || ''}:block=${block}:status=${tab}`;
@@ -173,13 +175,28 @@ export default function ReservationsPage() {
   }, [search, blockFilter, activeTab, page]);
 
   useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed.length === 1) return; // 2-character minimum
     const t = setTimeout(() => {
-      setSearch(searchInput);
+      setSearch(trimmed);
       setPage(1);
-      if (session) loadData(session, 1, searchInput, blockFilter, activeTab, false);
-    }, 300);
+      if (session) {
+        if (filterAbortRef.current) filterAbortRef.current.abort();
+        filterAbortRef.current = new AbortController();
+        loadData(session, 1, trimmed, blockFilter, activeTab, false, filterAbortRef.current.signal);
+      }
+    }, 250);
     return () => clearTimeout(t);
   }, [searchInput]);
+
+  useEffect(() => {
+    syncQueryToUrl({
+      search,
+      block: blockFilter,
+      tab: activeTab,
+      page,
+    });
+  }, [search, blockFilter, activeTab, page]);
 
   const handleTabChange = (newTab: 'active' | 'history') => {
     if (newTab === activeTab) return;
@@ -196,7 +213,6 @@ export default function ReservationsPage() {
         setTotalRecords(cached.total);
         setLoading(false);
       } else {
-        setReservations([]);
         setLoading(true);
       }
       loadData(s, 1, search, blockFilter, newTab, false);
@@ -218,7 +234,6 @@ export default function ReservationsPage() {
         setTotalRecords(cached.total);
         setLoading(false);
       } else {
-        setReservations([]);
         setLoading(true);
       }
       loadData(s, 1, search, newBlock, activeTab, false);
@@ -526,7 +541,7 @@ export default function ReservationsPage() {
 
       {/* Reservations Table / Cards - Crisp White List */}
       <AdminTableShell page={page} pageSize={PAGE_SIZE} total={totalRecords} onPageChange={handlePageChange} isTable={false}>
-        {loading && displayedReservations.length === 0 ? (
+        {loading && !hasLoadedOnce && displayedReservations.length === 0 ? (
           <div className="divide-y divide-slate-100">
             {Array.from({ length: 5 }).map((_, i) => (
               <div key={i} className="p-5 animate-pulse flex flex-col md:flex-row md:items-center justify-between gap-4">
