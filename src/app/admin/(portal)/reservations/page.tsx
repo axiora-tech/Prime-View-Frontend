@@ -30,6 +30,7 @@ import { AdminTableSkeleton } from '@/components/ui/skeleton';
 import { getCache, setCache, reconcileItems, clearCachePrefix } from '@/lib/dal/apiCache';
 import { AdminTableShell } from '@/components/admin/table/AdminTableShell';
 import { runLane1, runLane2, enqueueLane2 } from '@/lib/requestLanes';
+import { syncQueryToUrl } from '@/lib/hooks/useInstantTableFilter';
 
 const PAGE_SIZE = 10;
 
