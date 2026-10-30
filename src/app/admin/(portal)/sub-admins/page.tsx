@@ -283,7 +283,7 @@ export default function TeamsPage() {
   }, [statusFilter]);
   const [searchInput, setSearchInput] = useState('');
 
-  const loadData = useCallback(async (currentSession: AdminSession, p = 1, st = statusFilterRef.current, search = '', isBackground = false) => {
+  const loadData = useCallback(async (currentSession: AdminSession, p = 1, st = statusFilterRef.current, search = '', isBackground = false, signalParam?: AbortSignal) => {
     if (currentSession.role !== 'super_admin') {
       setLoading(false);
       return;
@@ -311,7 +311,7 @@ export default function TeamsPage() {
         status: st,
         page: p,
         pageSize: PAGE_SIZE
-      }, signal);
+      }, signalParam || signal);
     };
 
     try {
