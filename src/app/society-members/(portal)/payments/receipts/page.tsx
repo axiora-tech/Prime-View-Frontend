@@ -86,6 +86,7 @@ function SubmittedReceiptsContent() {
     return false;
   });
   const [isRevalidating, setIsRevalidating] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
   // Modals
@@ -126,6 +127,11 @@ function SubmittedReceiptsContent() {
   }, [bottomNotice]);
 
   const loadReceiptsData = useCallback(async (isBackground = false) => {
+    if (!isBackground) {
+      if (abortRef.current) abortRef.current.abort();
+      abortRef.current = new AbortController();
+    }
+    const currentSignal = abortRef.current?.signal;
     const session = getActiveSession();
     const customerId = session?.customerId || profile?.id;
     if (!customerId) return;
@@ -143,7 +149,7 @@ function SubmittedReceiptsContent() {
       const runner = isBackground
         ? (fn: (signal?: AbortSignal) => Promise<any>) => runLane2({ screen: 'member-submitted-receipts', isRefresh: true, fn })
         : (fn: (signal?: AbortSignal) => Promise<any>) => runLane1({ screen: 'member-submitted-receipts', fn });
-      const data = await runner(async (signal) => getCustomerReceipts(customerId, signal));
+      const data = await runner(async (signal) => getCustomerReceipts(customerId, currentSignal || signal));
       if (Array.isArray(data)) {
         setReceipts(data);
         setFetchError(null);
@@ -857,7 +863,7 @@ function SubmittedReceiptsContent() {
         </div>
 
         {/* Content: Grouped by Plot */}
-        {loadingReceipts && receipts.length === 0 ? (
+        {loadingReceipts && !hasLoadedOnce && receipts.length === 0 ? (
           <div className="space-y-4">
             {[...Array(2)].map((_, i) => (
               <div
