@@ -177,7 +177,8 @@ export default function ReservationsPage() {
 
   useEffect(() => {
     const trimmed = searchInput.trim();
-    if (trimmed.length === 1) return; // 2-character minimum
+    const isSingleNonDigit = trimmed.length === 1 && !/^\d$/.test(trimmed);
+    if (isSingleNonDigit) return; // 2-character minimum unless single digit
     const t = setTimeout(() => {
       setSearch(trimmed);
       setPage(1);
@@ -508,6 +509,18 @@ export default function ReservationsPage() {
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                const trimmed = searchInput.trim();
+                setSearch(trimmed);
+                setPage(1);
+                if (session) {
+                  if (filterAbortRef.current) filterAbortRef.current.abort();
+                  filterAbortRef.current = new AbortController();
+                  loadData(session, 1, trimmed, blockFilter, activeTab, false, filterAbortRef.current.signal);
+                }
+              }
+            }}
             placeholder="Search by customer name, phone, plot number, or admin..."
             className="w-full pl-10 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-emerald-600"
           />

@@ -376,7 +376,8 @@ function CustomersDirectoryContent() {
   useEffect(() => {
     const t = setTimeout(() => {
       const trimmed = searchInput.trim();
-      if (trimmed.length === 1) return; // 2-character minimum
+      const isSingleNonDigit = trimmed.length === 1 && !/^\d$/.test(trimmed);
+      if (isSingleNonDigit) return; // 2-character minimum unless single digit
       if (search !== trimmed) {
         setSearch(trimmed);
         setPage(1);
@@ -677,6 +678,19 @@ function CustomersDirectoryContent() {
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                const trimmed = searchInput.trim();
+                setSearch(trimmed);
+                setPage(1);
+                const s = session || getActiveAdminSession();
+                if (s) {
+                  if (filterAbortRef.current) filterAbortRef.current.abort();
+                  filterAbortRef.current = new AbortController();
+                  loadData(s, 1, trimmed, statusFilterRef.current, false, filterAbortRef.current.signal);
+                }
+              }
+            }}
             placeholder="Search by Name, Membership #, CNIC, Plot..."
             className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
           />

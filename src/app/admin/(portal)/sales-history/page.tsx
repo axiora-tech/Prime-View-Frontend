@@ -788,6 +788,20 @@ function SalesHistoryContent() {
                 type="text"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    const trimmed = searchInput.trim();
+                    setSearch(trimmed);
+                    setPage(1);
+                    setFilterLoading(true);
+                    const cur = sessionRef.current || getActiveAdminSession();
+                    if (cur) {
+                      if (filterAbortRef.current) filterAbortRef.current.abort();
+                      filterAbortRef.current = new AbortController();
+                      loadData(cur, 1, false, { search: trimmed }, filterAbortRef.current.signal);
+                    }
+                  }
+                }}
                 placeholder="Plot, Customer, Member #..."
                 className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-hidden focus:ring-1 focus:ring-emerald-600"
               />

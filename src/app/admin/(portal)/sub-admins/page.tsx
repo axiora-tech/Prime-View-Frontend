@@ -381,7 +381,8 @@ export default function TeamsPage() {
 
   useEffect(() => {
     const trimmed = searchInput.trim();
-    if (trimmed.length === 1) return; // 2-character minimum
+    const isSingleNonDigit = trimmed.length === 1 && !/^\d$/.test(trimmed);
+    if (isSingleNonDigit) return; // 2-character minimum unless single digit
     const t = setTimeout(() => {
       setSearchTerm(trimmed);
       setPage(1);
@@ -856,6 +857,18 @@ export default function TeamsPage() {
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                const trimmed = searchInput.trim();
+                setSearchTerm(trimmed);
+                setPage(1);
+                if (session) {
+                  if (filterAbortRef.current) filterAbortRef.current.abort();
+                  filterAbortRef.current = new AbortController();
+                  loadData(session, 1, statusFilterRef.current, trimmed, false, filterAbortRef.current.signal);
+                }
+              }
+            }}
             placeholder="Search by name, username, or email..."
             className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-colors"
           />

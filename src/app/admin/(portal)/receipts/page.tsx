@@ -248,8 +248,9 @@ export default function AdminReceiptsPage() {
   // Search input debounce (fires once per search change, suppresses 1-character inputs)
   useEffect(() => {
     const trimmed = searchInput.trim();
-    if (trimmed.length === 1) {
-      return; // 2-character minimum
+    const isSingleNonDigit = trimmed.length === 1 && !/^\d$/.test(trimmed);
+    if (isSingleNonDigit) {
+      return; // 2-character minimum unless single digit
     }
     const t = setTimeout(() => {
       if (trimmed !== searchRef.current) {
@@ -768,6 +769,18 @@ export default function AdminReceiptsPage() {
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  const trimmed = searchInput.trim();
+                  setSearchQuery(trimmed);
+                  setPage(1);
+                  if (session) {
+                    if (filterAbortRef.current) filterAbortRef.current.abort();
+                    filterAbortRef.current = new AbortController();
+                    loadData(session, 1, statusRef.current, trimmed, false, filterAbortRef.current.signal);
+                  }
+                }
+              }}
               placeholder="Search member, plot, slip #..."
               className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:outline-hidden focus:border-teal-600"
             />

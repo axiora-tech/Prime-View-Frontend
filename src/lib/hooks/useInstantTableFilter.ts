@@ -42,12 +42,41 @@ export function syncQueryToUrl(params: Record<string, string | number | boolean 
 }
 
 /**
+ * Read query parameters from URL on initial load / reload.
+ */
+export function readQueryFromUrl<T extends Record<string, any>>(defaults: T): T {
+  if (typeof window === 'undefined') return defaults;
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    const result: any = { ...defaults };
+    for (const key of Object.keys(defaults)) {
+      const val = sp.get(key);
+      if (val !== null) {
+        const defaultVal = defaults[key];
+        if (typeof defaultVal === 'number') {
+          result[key] = Number(val);
+        } else if (typeof defaultVal === 'boolean') {
+          result[key] = val === 'true';
+        } else {
+          result[key] = val;
+        }
+      }
+    }
+    return result;
+  } catch {
+    return defaults;
+  }
+}
+
+/**
  * Universal hook providing instant table filtering:
- * 1. 250 ms search debounce with a 2-character minimum (discards 1-character keystroke network spam).
- * 2. AbortController lifecycle for every in-flight fetch request.
- * 3. Zero-flicker loading state (keeps previous rows rendered instead of blanking table).
- * 4. Distinct first-load skeleton flag (isInitialLoading) vs background refetching (isRefetching).
- * 5. Automatic two-way URL searchParams synchronization.
+ * 1. 250 ms search debounce with a 2-character minimum, with 1-character numeric allowed after debounce.
+ * 2. Enter key or Search-button triggers immediate search at any length.
+ * 3. Dropdown and status filters apply immediately with no debounce.
+ * 4. AbortController lifecycle for every in-flight fetch request.
+ * 5. Zero-flicker loading state (keeps previous rows rendered instead of blanking table).
+ * 6. Distinct first-load skeleton flag (isInitialLoading) vs background refetching (isRefetching).
+ * 7. Automatic two-way URL searchParams synchronization (reading on first load and updating on change).
  */
 export function useInstantTableFilter<TFilters extends Record<string, any>>({
   initialSearch = '',
@@ -66,22 +95,7 @@ export function useInstantTableFilter<TFilters extends Record<string, any>>({
 
   const getUrlInitialFilters = (): TFilters => {
     if (typeof window === 'undefined') return initialFilters;
-    const sp = new URLSearchParams(window.location.search);
-    const merged = { ...initialFilters };
-    for (const key of Object.keys(initialFilters)) {
-      const val = sp.get(key);
-      if (val !== null) {
-        const defaultVal = initialFilters[key];
-        if (typeof defaultVal === 'number') {
-          (merged as any)[key] = Number(val);
-        } else if (typeof defaultVal === 'boolean') {
-          (merged as any)[key] = val === 'true';
-        } else {
-          (merged as any)[key] = val;
-        }
-      }
-    }
-    return merged;
+    return readQueryFromUrl(initialFilters);
   };
 
   const [searchInput, setSearchInput] = useState<string>(getUrlInitialSearch);
@@ -112,9 +126,8 @@ export function useInstantTableFilter<TFilters extends Record<string, any>>({
     });
   }, [committedSearch, filters, syncToUrl]);
 
-  // Debounced search with 2-character minimum
+  // Debounced search with 2-character minimum (numeric-only 1-character allowed after debounce)
   useEffect(() => {
-    // Skip on first render if already initialized
     if (isFirstRender.current) {
       isFirstRender.current = false;
       return;
@@ -127,12 +140,13 @@ export function useInstantTableFilter<TFilters extends Record<string, any>>({
     const trimmed = searchInput.trim();
 
     // 2-character minimum check:
-    // If length is 1, do NOT commit search (do not trigger network request)
-    if (trimmed.length === 1) {
+    // If length is 1 and NOT a single digit (0-9), do NOT commit search
+    const isSingleNonDigit = trimmed.length === 1 && !/^\d$/.test(trimmed);
+    if (isSingleNonDigit) {
       return;
     }
 
-    // If length is 0 (cleared) or >= 2, debounce commit
+    // If length is 0 (cleared), 1-digit, or >= 2 chars, debounce commit
     debounceTimerRef.current = setTimeout(() => {
       setCommittedSearch(trimmed);
     }, debounceMs);
@@ -143,6 +157,22 @@ export function useInstantTableFilter<TFilters extends Record<string, any>>({
       }
     };
   }, [searchInput, debounceMs, minSearchLength]);
+
+  // Immediate search execution (Enter key or Search button click)
+  const triggerImmediateSearch = useCallback((explicitValue?: string) => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    const val = (explicitValue !== undefined ? explicitValue : searchInput).trim();
+    setCommittedSearch(val);
+  }, [searchInput]);
+
+  const handleSearchKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      triggerImmediateSearch();
+    }
+  }, [triggerImmediateSearch]);
 
   // When committed search or filters change, notify subscriber with AbortSignal
   useEffect(() => {
@@ -166,6 +196,9 @@ export function useInstantTableFilter<TFilters extends Record<string, any>>({
   }, [committedSearch, filters, getAbortSignal, onFilterChange]);
 
   const updateFilter = useCallback(<K extends keyof TFilters>(key: K, value: TFilters[K]) => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
     setFilters((prev) => ({
       ...prev,
       [key]: value,
@@ -173,6 +206,9 @@ export function useInstantTableFilter<TFilters extends Record<string, any>>({
   }, []);
 
   const updateFilters = useCallback((updates: Partial<TFilters>) => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
     setFilters((prev) => ({
       ...prev,
       ...updates,
@@ -180,6 +216,9 @@ export function useInstantTableFilter<TFilters extends Record<string, any>>({
   }, []);
 
   const resetSearch = useCallback(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
     setSearchInput('');
     setCommittedSearch('');
   }, []);
@@ -189,6 +228,8 @@ export function useInstantTableFilter<TFilters extends Record<string, any>>({
     setSearchInput,
     committedSearch,
     setCommittedSearch,
+    triggerImmediateSearch,
+    handleSearchKeyDown,
     filters,
     setFilters,
     updateFilter,
@@ -198,9 +239,7 @@ export function useInstantTableFilter<TFilters extends Record<string, any>>({
     setLoading,
     hasLoadedOnce,
     setHasLoadedOnce,
-    // isInitialLoading: true ONLY on the very first mount before any data arrived
     isInitialLoading: loading && !hasLoadedOnce,
-    // isRefetching: true when filtering/searching while previous rows remain visible
     isRefetching: loading && hasLoadedOnce,
     getAbortSignal,
   };

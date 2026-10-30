@@ -206,7 +206,8 @@ export default function AuditLogPage() {
 
   useEffect(() => {
     const trimmed = searchInput.trim();
-    if (trimmed.length === 1) return; // 2-character minimum
+    const isSingleNonDigit = trimmed.length === 1 && !/^\d$/.test(trimmed);
+    if (isSingleNonDigit) return; // 2-character minimum unless single digit
     const t = setTimeout(() => {
       setSearchQuery(trimmed);
       setPage(1);
@@ -362,6 +363,18 @@ export default function AuditLogPage() {
               placeholder="Search action, details, actor..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  const trimmed = searchInput.trim();
+                  setSearchQuery(trimmed);
+                  setPage(1);
+                  if (session) {
+                    if (filterAbortRef.current) filterAbortRef.current.abort();
+                    filterAbortRef.current = new AbortController();
+                    loadData(session, 1, trimmed, actorFilter, entityFilter, startDate, endDate, false, filterAbortRef.current.signal);
+                  }
+                }
+              }}
               className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-emerald-600"
             />
           </div>
