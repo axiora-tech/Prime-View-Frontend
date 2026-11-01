@@ -1675,9 +1675,9 @@ function CustomersDirectoryContent() {
                                     );
                                   }}
                                   title="Print Official Installment Plan"
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs border border-emerald-300 transition-colors cursor-pointer shadow-2xs"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
                                 >
-                                  <Printer className="w-3.5 h-3.5 text-emerald-700" />
+                                  <Printer className="w-3.5 h-3.5 text-white" />
                                   <span>Print Plan</span>
                                 </button>
                               )}
