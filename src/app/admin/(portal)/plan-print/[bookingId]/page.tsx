@@ -14,7 +14,7 @@ import { stripRoleFromOfficerName } from '@/components/receipts/OfficialA4Paymen
 /**
  * Toggle between remaining row balance (default) vs demo cumulative scheduled balance
  */
-export const USE_CUMULATIVE_DEMO_BALANCE = false;
+const USE_CUMULATIVE_DEMO_BALANCE = false;
 
 interface PlanPrintData {
   customer: {
