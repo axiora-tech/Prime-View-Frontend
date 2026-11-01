@@ -1466,7 +1466,7 @@ function CustomersDirectoryContent() {
             <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
               <div className="flex items-center gap-3">
                 {(() => {
-                  const memberAvatar = dossierCustomer.applicantPhotoUrl || null;
+                  const memberAvatar = (dossierCustomerDetail as any)?.applicantPhotoUrl || dossierCustomer.applicantPhotoUrl || null;
                   if (memberAvatar) {
                     return (
                       <div className="w-10 h-10 rounded-xl overflow-hidden border border-slate-200/90 shadow-xs shrink-0 ring-1 ring-slate-900/5 bg-white">
@@ -1873,7 +1873,8 @@ function CustomersDirectoryContent() {
                     customerId={dossierCustomer.id}
                     customerName={dossierCustomer.fullName}
                     membershipNo={dossierCustomer.membershipNo}
-                    readOnly={true}
+                    applicantPhotoUrl={(dossierCustomerDetail as any)?.applicantPhotoUrl || dossierCustomer.applicantPhotoUrl}
+                    readOnly={false}
                   />
                 </div>
               )}
