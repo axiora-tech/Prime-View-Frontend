@@ -20,6 +20,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { formatCnic } from '@/lib/utils/cnic';
+import { formatDateDDMMYYYY } from '@/lib/utils/dateFormatter';
 import { SOCIETY_CONTACT } from '@/lib/constants/societyContact';
 import { SocietyLetterhead } from './SocietyLetterhead';
 
@@ -358,10 +359,8 @@ export function buildSlipDataFromSubmission(
     isCheque: false,
     bankName: (sub.depositoryBank || sub.bankName || (sub as any).depository_bank || '').trim(),
     transactionRef: (sub.transactionRef || (sub as any).transaction_ref || '').trim(),
-    depositDate: sub.paymentDate ? String(sub.paymentDate).split('T')[0] : '—',
-    verifiedDate: sub.verifiedAt
-      ? String(sub.verifiedAt).split('T')[0]
-      : (sub.paymentDate ? String(sub.paymentDate).split('T')[0] : new Date().toISOString().split('T')[0]),
+    depositDate: formatDateDDMMYYYY(sub.paymentDate),
+    verifiedDate: formatDateDDMMYYYY(sub.verifiedAt || sub.paymentDate || new Date()),
     verifiedBy: stripRoleFromOfficerName(sub.verifiedByAdminName || (sub as any).verifiedBy || (sub as any).issuedByNameSnapshot || 'Society Secretariat / Treasurer'),
     amount,
     amountInWords: formatAmountInWords(amount),
@@ -590,7 +589,7 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
               <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
               <span className="text-[11px] font-semibold text-slate-700 shrink-0">Receipt Date</span>
               <div className="grow border border-slate-400 rounded-md bg-white px-2.5 py-0.5 font-mono font-bold text-[11.5px] text-slate-900 tracking-wider shadow-2xs">
-                {slip.verifiedDate}
+                {formatDateDDMMYYYY(slip.verifiedDate)}
               </div>
             </div>
           </div>
@@ -628,7 +627,7 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
                 />
                 <FormUnderlineField
                   label="Deposit Date"
-                  value={slip.depositDate}
+                  value={formatDateDDMMYYYY(slip.depositDate)}
                   labelWidth="160px"
                 />
               </div>

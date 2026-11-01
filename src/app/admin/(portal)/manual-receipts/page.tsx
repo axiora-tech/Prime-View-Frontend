@@ -42,6 +42,7 @@ import {
   formatSlipCnic,
   buildCleanVerifyCaption,
 } from '@/components/receipts/OfficialA4PaymentSlip';
+import { formatDateDDMMYYYY } from '@/lib/utils/dateFormatter';
 import { SOCIETY_CONTACT } from '@/lib/constants/societyContact';
 
 function getPktDateString(): string {
@@ -461,17 +462,15 @@ export default function ManualReceiptsPage() {
                 setStatusFilter('issued');
                 setSelectedReceiptId(null);
               }}
-              className={`px-3.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                statusFilter === 'issued'
+              className={`px-3.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer ${statusFilter === 'issued'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
-              }`}
+                }`}
             >
               <span>Issued</span>
               <span
-                className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-                  statusFilter === 'issued' ? 'bg-emerald-700 text-white' : 'bg-slate-200 text-slate-700'
-                }`}
+                className={`px-1.5 py-0.2 rounded-full text-[10px] ${statusFilter === 'issued' ? 'bg-emerald-700 text-white' : 'bg-slate-200 text-slate-700'
+                  }`}
               >
                 {counts.issued}
               </span>
@@ -483,17 +482,15 @@ export default function ManualReceiptsPage() {
                 setStatusFilter('cancelled');
                 setSelectedReceiptId(null);
               }}
-              className={`px-3.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                statusFilter === 'cancelled'
+              className={`px-3.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer ${statusFilter === 'cancelled'
                   ? 'bg-rose-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
-              }`}
+                }`}
             >
               <span>Cancelled</span>
               <span
-                className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-                  statusFilter === 'cancelled' ? 'bg-rose-700 text-white' : 'bg-slate-200 text-slate-700'
-                }`}
+                className={`px-1.5 py-0.2 rounded-full text-[10px] ${statusFilter === 'cancelled' ? 'bg-rose-700 text-white' : 'bg-slate-200 text-slate-700'
+                  }`}
               >
                 {counts.cancelled}
               </span>
@@ -504,11 +501,10 @@ export default function ManualReceiptsPage() {
           <button
             type="button"
             onClick={handleStartNewSlip}
-            className={`px-3.5 py-1.5 rounded-xl border text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-              statusFilter === 'new'
+            className={`px-3.5 py-1.5 rounded-xl border text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${statusFilter === 'new'
                 ? 'bg-[#1C3829] text-white border-[#1C3829] shadow-xs'
                 : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-            }`}
+              }`}
           >
             <PlusCircle className="w-3.5 h-3.5" />
             <span>+ New Slip</span>
@@ -694,7 +690,7 @@ export default function ManualReceiptsPage() {
                         DEPOSIT DATE
                       </span>
                       <span className="text-slate-700">
-                        {r.depositDate || r.receiptDate}
+                        {formatDateDDMMYYYY(r.depositDate || r.receiptDate)}
                       </span>
                     </div>
                   </div>
@@ -718,7 +714,7 @@ export default function ManualReceiptsPage() {
                   {r.status === 'cancelled' && (
                     <div className="text-xs text-rose-800 bg-rose-50 p-2.5 rounded-xl border border-rose-200">
                       <strong>Cancellation Reason:</strong> {r.cancelReason || 'Cancelled by admin'}
-                      {r.cancelledAt && ` (${new Date(r.cancelledAt).toLocaleDateString()})`}
+                      {r.cancelledAt && ` (${formatDateDDMMYYYY(r.cancelledAt)})`}
                     </div>
                   )}
                 </div>
@@ -764,9 +760,8 @@ export default function ManualReceiptsPage() {
       <form
         id="editable-a4-slip-form"
         onSubmit={handleIssueAndPrint}
-        className={`${
-          isFilterActive ? 'hidden print:flex' : 'flex'
-        } bg-slate-200/90 p-2 sm:p-5 rounded-3xl border border-slate-300 shadow-inner justify-center print:bg-transparent print:p-0 print:border-none print:shadow-none print:m-0`}
+        className={`${isFilterActive ? 'hidden print:flex' : 'flex'
+          } bg-slate-200/90 p-2 sm:p-5 rounded-3xl border border-slate-300 shadow-inner justify-center print:bg-transparent print:p-0 print:border-none print:shadow-none print:m-0`}
       >
         {/* A4 Sheet Container */}
         <div
@@ -924,17 +919,22 @@ export default function ManualReceiptsPage() {
                   <span className="text-[11px] font-semibold text-slate-700 shrink-0">Receipt Date</span>
                   {isViewingIssued ? (
                     <div className="grow border border-slate-400 rounded-md bg-white px-2.5 py-0.5 font-mono font-bold text-[11.5px] text-slate-900 tracking-wider shadow-2xs">
-                      {activeRecord?.receiptDate}
+                      {formatDateDDMMYYYY(activeRecord?.receiptDate)}
                     </div>
                   ) : (
-                    <input
-                      type="date"
-                      max={maxDate}
-                      value={receiptDate}
-                      onChange={(e) => setReceiptDate(e.target.value)}
-                      required
-                      className="grow border border-slate-400 rounded-md bg-white px-2 py-0.5 font-mono font-bold text-[11px] sm:text-[12px] text-slate-900 focus:outline-hidden focus:border-[#1c3829] focus:ring-1 focus:ring-[#1c3829] shadow-2xs"
-                    />
+                    <>
+                      <div className="hidden print:block grow border border-slate-400 rounded-md bg-white px-2.5 py-0.5 font-mono font-bold text-[11.5px] text-slate-900 tracking-wider shadow-2xs">
+                        {formatDateDDMMYYYY(receiptDate)}
+                      </div>
+                      <input
+                        type="date"
+                        max={maxDate}
+                        value={receiptDate}
+                        onChange={(e) => setReceiptDate(e.target.value)}
+                        required
+                        className="print:hidden grow border border-slate-400 rounded-md bg-white px-2 py-0.5 font-mono font-bold text-[11px] sm:text-[12px] text-slate-900 focus:outline-hidden focus:border-[#1c3829] focus:ring-1 focus:ring-[#1c3829] shadow-2xs"
+                      />
+                    </>
                   )}
                 </div>
               </div>
@@ -966,16 +966,14 @@ export default function ManualReceiptsPage() {
                     return (
                       <label
                         key={mode}
-                        className={`flex items-center gap-1.5 text-[11px] select-none ${
-                          isViewingIssued ? 'cursor-default' : 'cursor-pointer'
-                        }`}
+                        className={`flex items-center gap-1.5 text-[11px] select-none ${isViewingIssued ? 'cursor-default' : 'cursor-pointer'
+                          }`}
                       >
                         <div
-                          className={`w-3.5 h-3.5 rounded-xs flex items-center justify-center font-bold text-[10px] leading-none shrink-0 ${
-                            isChecked
+                          className={`w-3.5 h-3.5 rounded-xs flex items-center justify-center font-bold text-[10px] leading-none shrink-0 ${isChecked
                               ? 'bg-[#1f4a30] text-white border border-[#1f4a30]'
                               : 'bg-white border border-slate-500'
-                          }`}
+                            }`}
                         >
                           {isChecked ? '✔' : ''}
                         </div>
@@ -1044,15 +1042,18 @@ export default function ManualReceiptsPage() {
                       <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
                       <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
                         {isViewingIssued ? (
-                          <span className="font-bold text-slate-900">{activeRecord?.depositDate || '—'}</span>
+                          <span className="font-bold text-slate-900">{formatDateDDMMYYYY(activeRecord?.depositDate)}</span>
                         ) : (
-                          <input
-                            type="date"
-                            max={maxDate}
-                            value={depositDate}
-                            onChange={(e) => setDepositDate(e.target.value)}
-                            className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
-                          />
+                          <>
+                            <span className="hidden print:inline font-bold text-slate-900">{formatDateDDMMYYYY(depositDate)}</span>
+                            <input
+                              type="date"
+                              max={maxDate}
+                              value={depositDate}
+                              onChange={(e) => setDepositDate(e.target.value)}
+                              className="print:hidden w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                            />
+                          </>
                         )}
                       </div>
                     </div>
@@ -1310,16 +1311,14 @@ export default function ManualReceiptsPage() {
                       return (
                         <label
                           key={cat}
-                          className={`flex items-center gap-1.5 text-[11px] select-none ${
-                            isViewingIssued ? 'cursor-default' : 'cursor-pointer'
-                          }`}
+                          className={`flex items-center gap-1.5 text-[11px] select-none ${isViewingIssued ? 'cursor-default' : 'cursor-pointer'
+                            }`}
                         >
                           <div
-                            className={`w-3.5 h-3.5 rounded-xs flex items-center justify-center font-bold text-[10px] leading-none shrink-0 ${
-                              isChecked
+                            className={`w-3.5 h-3.5 rounded-xs flex items-center justify-center font-bold text-[10px] leading-none shrink-0 ${isChecked
                                 ? 'bg-[#1f4a30] text-white border border-[#1f4a30]'
                                 : 'bg-white border border-slate-500'
-                            }`}
+                              }`}
                           >
                             {isChecked ? '✔' : ''}
                           </div>
@@ -1376,16 +1375,14 @@ export default function ManualReceiptsPage() {
                         return (
                           <label
                             key={plan}
-                            className={`flex items-center gap-1.5 text-[11px] select-none ${
-                              isViewingIssued ? 'cursor-default' : 'cursor-pointer'
-                            }`}
+                            className={`flex items-center gap-1.5 text-[11px] select-none ${isViewingIssued ? 'cursor-default' : 'cursor-pointer'
+                              }`}
                           >
                             <div
-                              className={`w-3.5 h-3.5 rounded-xs flex items-center justify-center font-bold text-[10px] leading-none shrink-0 ${
-                                isChecked
+                              className={`w-3.5 h-3.5 rounded-xs flex items-center justify-center font-bold text-[10px] leading-none shrink-0 ${isChecked
                                   ? 'bg-[#1f4a30] text-white border border-[#1f4a30]'
                                   : 'bg-white border border-slate-500'
-                              }`}
+                                }`}
                             >
                               {isChecked ? '✔' : ''}
                             </div>

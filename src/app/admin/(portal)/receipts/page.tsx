@@ -33,6 +33,7 @@ import { getAdminReceipts, verifyReceipt, rejectReceipt, getReceiptFileUrl } fro
 import { AdminTableSkeleton } from '@/components/ui/skeleton';
 import { getCache, setCache, reconcileItems, clearCachePrefix } from '@/lib/dal/apiCache';
 import { AdminTableShell } from '@/components/admin/table/AdminTableShell';
+import { formatDateDDMMYYYY } from '@/lib/utils/dateFormatter';
 import { runLane1, runLane2, enqueueLane2 } from '@/lib/requestLanes';
 import { AdminActionToast } from '@/components/admin/AdminActionToast';
 import { syncQueryToUrl, readUrlParam } from '@/lib/hooks/useInstantTableFilter';
@@ -962,7 +963,7 @@ export default function AdminReceiptsPage() {
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                       Deposit Date
                     </span>
-                    <span className="text-slate-700">{sub.paymentDate ? String(sub.paymentDate).split('T')[0] : '—'}</span>
+                    <span className="text-slate-700">{formatDateDDMMYYYY(sub.paymentDate)}</span>
                   </div>
                 </div>
 
@@ -979,7 +980,7 @@ export default function AdminReceiptsPage() {
                       <div className="text-[10px] text-amber-800 space-y-0.5 pl-5">
                         {strikes.slice(-2).map((st: any, i: number) => (
                           <div key={i} className="flex items-center gap-2">
-                            <span className="font-mono text-slate-500">[{st.assignedAt.split('T')[0]}]</span>
+                            <span className="font-mono text-slate-500">[{formatDateDDMMYYYY(st.assignedAt)}]</span>
                             <span className="font-semibold text-slate-900">{st.reason}</span>
                             <span className="text-slate-500 font-mono">(Admin: {st.assignedBy})</span>
                           </div>

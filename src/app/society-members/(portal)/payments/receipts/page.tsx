@@ -24,6 +24,7 @@ import {
   OfficialA4PaymentSlip,
   buildSlipDataFromSubmission,
 } from '@/components/receipts/OfficialA4PaymentSlip';
+import { formatDateDDMMYYYY } from '@/lib/utils/dateFormatter';
 import {
   Receipt,
   Upload,
@@ -1030,13 +1031,13 @@ function SubmittedReceiptsContent() {
                               </span>
                               <span>&bull;</span>
                               <span>
-                                Deposit Date: <strong className="text-[#151914]">{sub.paymentDate ? String(sub.paymentDate).split('T')[0] : '—'}</strong>
+                                Deposit Date: <strong className="text-[#151914]">{formatDateDDMMYYYY(sub.paymentDate)}</strong>
                               </span>
                               {sub.uploadedAt && (
                                 <>
                                   <span>&bull;</span>
                                   <span>
-                                    Uploaded: {String(sub.uploadedAt).split('T')[0]}
+                                    Uploaded: {formatDateDDMMYYYY(sub.uploadedAt)}
                                   </span>
                                 </>
                               )}
@@ -1184,7 +1185,7 @@ function SubmittedReceiptsContent() {
                     <span>Re-uploading for Declined Bill: {modalBillLabel}</span>
                   </div>
                   <p className="text-[11px] text-rose-800">
-                    Previous Slip: <span className="font-mono font-bold">{replacesReceipt.transactionRef}</span> ({replacesReceipt.depositoryBank || replacesReceipt.bankName || 'Bank'}) on {replacesReceipt.paymentDate ? String(replacesReceipt.paymentDate).split('T')[0] : '—'}
+                    Previous Slip: <span className="font-mono font-bold">{replacesReceipt.transactionRef}</span> ({replacesReceipt.depositoryBank || replacesReceipt.bankName || 'Bank'}) on {formatDateDDMMYYYY(replacesReceipt.paymentDate)}
                   </p>
                   {replacesReceipt.rejectionReason && (
                     <p className="text-[11px] text-rose-900 font-medium">
@@ -1399,7 +1400,7 @@ function SubmittedReceiptsContent() {
                       </div>
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#6B7462]">
                         <div>
-                          Due Date: <span className="font-semibold text-[#151914]">{nextBill.dueDate ? String(nextBill.dueDate).split('T')[0] : '—'}</span>
+                          Due Date: <span className="font-semibold text-[#151914]">{formatDateDDMMYYYY(nextBill.dueDate)}</span>
                         </div>
                         <div>
                           Total Bill: <span className="font-semibold text-[#151914]">{formatPKR(Number(nextBill.amount))}</span>

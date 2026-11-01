@@ -30,6 +30,7 @@ import {
   buildSlipDataFromSubmission,
   stripRoleFromOfficerName,
 } from '@/components/receipts/OfficialA4PaymentSlip';
+import { formatDateDDMMYYYY } from '@/lib/utils/dateFormatter';
 
 export default function VerifySlipPage() {
   const params = useParams();
@@ -320,7 +321,7 @@ export default function VerifySlipPage() {
                             Payment Date
                           </span>
                           <span className="font-mono text-xs text-slate-200">
-                            {submission.paymentDate}
+                            {formatDateDDMMYYYY(submission.paymentDate)}
                           </span>
                         </div>
                       )}
@@ -492,11 +493,7 @@ export default function VerifySlipPage() {
                       Cancelled Date
                     </span>
                     <span className="font-mono text-xs text-slate-200">
-                      {new Date(submission.cancelledAt).toLocaleDateString('en-PK', {
-                        year: 'numeric',
-                        month: 'short',
-                        day: 'numeric',
-                      })}
+                      {formatDateDDMMYYYY(submission.cancelledAt)}
                     </span>
                   </div>
                 )}
@@ -663,11 +660,7 @@ export default function VerifySlipPage() {
                       Payment Date
                     </span>
                     <span className="font-mono text-xs text-slate-200">
-                      {new Date(submission.paymentDate).toLocaleDateString('en-PK', {
-                        year: 'numeric',
-                        month: 'short',
-                        day: 'numeric',
-                      })}
+                      {formatDateDDMMYYYY(submission.paymentDate)}
                     </span>
                   </div>
                 )}
@@ -767,11 +760,7 @@ export default function VerifySlipPage() {
                       Payment Date
                     </span>
                     <span className="font-mono text-xs text-slate-200">
-                      {new Date(submission.paymentDate).toLocaleDateString('en-PK', {
-                        year: 'numeric',
-                        month: 'short',
-                        day: 'numeric',
-                      })}
+                      {formatDateDDMMYYYY(submission.paymentDate)}
                     </span>
                   </div>
                 )}
