@@ -1,4 +1,4 @@
-import { SOCIETY_CONTACT } from "@/lib/constants/societyContact";
+import { SOCIETY_CONTACT, WHATSAPP_PHONE_NUMBER } from "@/lib/constants/societyContact";
 
 export interface SiteConfig {
   name: string;
@@ -29,7 +29,7 @@ export const siteConfig: SiteConfig = {
   location: "Abbottabad, Khyber Pakhtunkhwa, Pakistan",
   phone: "+92 312 9980707",
   phones: SOCIETY_CONTACT.phones,
-  whatsapp: "923129980707",
+  whatsapp: WHATSAPP_PHONE_NUMBER,
   email: SOCIETY_CONTACT.email,
   facebookUrl: "https://www.facebook.com/profile.php?id=61564242827062",
   logoPath: "/logo-trimmed.png",

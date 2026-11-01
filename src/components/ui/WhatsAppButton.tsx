@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { usePathname } from 'next/navigation';
-import { siteConfig } from '@/data/site';
+import { buildWhatsAppLink, getPageNameFromPath } from '@/lib/utils/whatsapp';
 
 export const WhatsAppButton: React.FC = () => {
   const pathname = usePathname();
@@ -15,10 +15,13 @@ export const WhatsAppButton: React.FC = () => {
     return null;
   }
 
+  const pageName = getPageNameFromPath(pathname);
+  const whatsappUrl = buildWhatsAppLink({ pageName });
+
   return (
     <a
       id="global-whatsapp-fab"
-      href={`https://wa.me/${siteConfig.whatsapp}`}
+      href={whatsappUrl}
       target="_blank"
       rel="noopener noreferrer"
       className="no-print print:hidden fixed bottom-6 right-6 z-50 flex items-center justify-center w-14 h-14 bg-[#25D366] hover:bg-[#20bd5a] text-white rounded-full shadow-[0_6px_24px_rgba(37,211,102,0.45)] hover:shadow-[0_8px_30px_rgba(37,211,102,0.65)] transition-all duration-300 ease-out hover:scale-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25D366]"
