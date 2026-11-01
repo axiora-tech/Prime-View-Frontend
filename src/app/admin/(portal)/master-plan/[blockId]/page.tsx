@@ -1779,7 +1779,7 @@ function BlockPlotsContent() {
             <span>
               {block?.name || (blockId?.toLowerCase() === 'abbott' ? 'Abbott Block' : (blockId ? `${blockId.charAt(0).toUpperCase() + blockId.slice(1)} Block` : 'Block'))}
             </span>
-            <span className="text-xs font-sans font-mono bg-emerald-100 text-emerald-800 border border-emerald-300 px-3 py-0.5 rounded-full font-bold">
+            <span suppressHydrationWarning className="text-xs font-sans font-mono bg-emerald-100 text-emerald-800 border border-emerald-300 px-3 py-0.5 rounded-full font-bold">
               {loading && plots.length === 0 ? (
                 <span className="inline-block w-16 h-3 bg-emerald-200 animate-pulse rounded align-middle" />
               ) : (

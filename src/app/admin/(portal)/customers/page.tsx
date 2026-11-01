@@ -1088,12 +1088,16 @@ function CustomersPageContent() {
     } else if (lower.includes('address')) {
       setPathAFieldErrors((prev) => ({ ...prev, mailingAddress: msg }));
       failedField = 'pathA_mailingAddress';
-    } else if (lower.includes('name')) {
+    } else if (lower.includes('father') || lower.includes('husband')) {
+      setPathAFieldErrors((prev) => ({ ...prev, fatherOrHusbandName: msg }));
+      failedField = 'pathA_fatherOrHusbandName';
+    } else if (lower.includes('membership')) {
+      setPathAFieldErrors((prev) => ({ ...prev, membershipNo: msg }));
+      failedField = 'pathA_membershipNo';
+    } else if (lower.includes('applicant') || (lower.includes('name') && !lower.includes('went wrong'))) {
       setPathAFieldErrors((prev) => ({ ...prev, fullName: msg }));
       failedField = 'pathA_fullName';
     } else {
-      setPathAFieldErrors((prev) => ({ ...prev, fullName: msg }));
-      failedField = 'pathA_fullName';
       setFeedback({ type: 'error', message: msg });
     }
     if (failedField) {
@@ -1931,8 +1935,6 @@ function CustomersPageContent() {
         setPathBFieldErrors((prev) => ({ ...prev, customer: msg }));
         failedField = 'pathB_customer';
       } else {
-        setPathBFieldErrors((prev) => ({ ...prev, customer: msg }));
-        failedField = 'pathB_customer';
         setFeedback({ type: 'error', message: msg });
       }
       if (failedField) {
@@ -2083,7 +2085,7 @@ function CustomersPageContent() {
       } else if (lower.includes('city')) {
         setSubAdminFieldErrors((prev) => ({ ...prev, city: msg }));
         failedField = 'subAdmin_city';
-      } else if (lower.includes('name')) {
+      } else if (lower.includes('applicant') || (lower.includes('name') && !lower.includes('went wrong'))) {
         setSubAdminFieldErrors((prev) => ({ ...prev, customerName: msg }));
         failedField = 'subAdmin_customerName';
       } else if (lower.includes('plot') || lower.includes('lock') || lower.includes('block')) {
@@ -2091,8 +2093,6 @@ function CustomersPageContent() {
         setSubAdminPlotError(msg);
         failedField = 'subAdmin_plot';
       } else {
-        setSubAdminFieldErrors((prev) => ({ ...prev, customerName: msg }));
-        failedField = 'subAdmin_customerName';
         setFeedback({ type: 'error', message: msg });
       }
       if (failedField) {
