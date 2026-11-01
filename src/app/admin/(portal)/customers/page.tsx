@@ -206,6 +206,11 @@ function CustomersPageContent() {
   const [setPlanPaperRef, setSetPlanPaperRef] = useState<string>('');
   const [setPlanSubmitting, setSetPlanSubmitting] = useState<boolean>(false);
 
+  const [mounted, setMounted] = useState<boolean>(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   const [session, setSession] = useState<AdminSession | null>(() => (typeof window === 'undefined' ? null : getActiveAdminSession()));
   const sessionRef = useRef<AdminSession | null>(session);
   const [loading, setLoading] = useState(false);
@@ -2331,6 +2336,19 @@ function CustomersPageContent() {
         biannualPercent: biPercentB,
       })
     : null;
+
+  if (!mounted) {
+    return (
+      <div className="max-w-6xl mx-auto space-y-6">
+        <div className="p-8 bg-white border border-slate-200 rounded-2xl animate-pulse flex items-center justify-center min-h-[350px]">
+          <div className="text-center space-y-3">
+            <div className="w-8 h-8 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin mx-auto" />
+            <p className="text-xs text-slate-500 font-medium">Loading customer booking portal...</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
