@@ -31,7 +31,8 @@ import {
   Check,
   Clock,
   Loader2,
-  ChevronDown
+  ChevronDown,
+  Printer
 } from 'lucide-react';
 import { getActiveAdminSession } from '@/lib/dal/adminAuth';
 import { AdminTableSkeleton } from '@/components/ui/skeleton';
@@ -1664,6 +1665,22 @@ function CustomersDirectoryContent() {
                             </div>
 
                             <div className="flex items-center gap-2">
+                              {p.paymentType === 'installment' && p.bookingId && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    window.open(
+                                      `/admin/plan-print/${p.bookingId}?customerId=${dossierCustomer.id}`,
+                                      '_blank'
+                                    );
+                                  }}
+                                  title="Print Official Installment Plan"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs border border-emerald-300 transition-colors cursor-pointer shadow-2xs"
+                                >
+                                  <Printer className="w-3.5 h-3.5 text-emerald-700" />
+                                  <span>Print Plan</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => setExpandedPlotId(isExpanded ? null : plotKey)}
