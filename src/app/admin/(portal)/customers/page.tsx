@@ -206,6 +206,11 @@ function CustomersPageContent() {
   const [setPlanPaperRef, setSetPlanPaperRef] = useState<string>('');
   const [setPlanSubmitting, setSetPlanSubmitting] = useState<boolean>(false);
 
+  const [mounted, setMounted] = useState<boolean>(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   const [session, setSession] = useState<AdminSession | null>(() => (typeof window === 'undefined' ? null : getActiveAdminSession()));
   const sessionRef = useRef<AdminSession | null>(session);
   const [loading, setLoading] = useState(false);
@@ -251,13 +256,13 @@ function CustomersPageContent() {
   const [setPlanBiPercent, setSetPlanBiPercent] = useState<number>(STANDARD_INSTALLMENT_PLAN.BIANNUAL_PERCENT);
 
   const monthlyPercentA = Number((100 - downPercentA - biPercentA - 8).toFixed(2));
-  const isInvalidA = downPercentA < 10 || biPercentA < 0 || downPercentA + biPercentA + 8 > 100 || monthlyPercentA <= 0;
+  const isInvalidA = downPercentA < 0 || biPercentA < 0 || downPercentA + biPercentA + 8 > 100 || monthlyPercentA <= 0;
 
   const monthlyPercentB = Number((100 - downPercentB - biPercentB - 8).toFixed(2));
-  const isInvalidB = downPercentB < 10 || biPercentB < 0 || downPercentB + biPercentB + 8 > 100 || monthlyPercentB <= 0;
+  const isInvalidB = downPercentB < 0 || biPercentB < 0 || downPercentB + biPercentB + 8 > 100 || monthlyPercentB <= 0;
 
   const setPlanMonthlyPercent = Number((100 - setPlanDownPercent - setPlanBiPercent - 8).toFixed(2));
-  const isInvalidSetPlan = setPlanDownPercent < 10 || setPlanBiPercent < 0 || setPlanDownPercent + setPlanBiPercent + 8 > 100 || setPlanMonthlyPercent <= 0;
+  const isInvalidSetPlan = setPlanDownPercent < 0 || setPlanBiPercent < 0 || setPlanDownPercent + setPlanBiPercent + 8 > 100 || setPlanMonthlyPercent <= 0;
 
   // ----------------------------------------------------
   // PATH A: NEW CUSTOMER FORM STATE
@@ -1088,12 +1093,16 @@ function CustomersPageContent() {
     } else if (lower.includes('address')) {
       setPathAFieldErrors((prev) => ({ ...prev, mailingAddress: msg }));
       failedField = 'pathA_mailingAddress';
-    } else if (lower.includes('name')) {
+    } else if (lower.includes('father') || lower.includes('husband')) {
+      setPathAFieldErrors((prev) => ({ ...prev, fatherOrHusbandName: msg }));
+      failedField = 'pathA_fatherOrHusbandName';
+    } else if (lower.includes('membership')) {
+      setPathAFieldErrors((prev) => ({ ...prev, membershipNo: msg }));
+      failedField = 'pathA_membershipNo';
+    } else if (lower.includes('applicant') || (lower.includes('name') && !lower.includes('went wrong'))) {
       setPathAFieldErrors((prev) => ({ ...prev, fullName: msg }));
       failedField = 'pathA_fullName';
     } else {
-      setPathAFieldErrors((prev) => ({ ...prev, fullName: msg }));
-      failedField = 'pathA_fullName';
       setFeedback({ type: 'error', message: msg });
     }
     if (failedField) {
@@ -1253,7 +1262,7 @@ function CustomersPageContent() {
     if (!plot) return;
 
     if (pathAForm.paymentType === 'installment' && isInvalidA) {
-      setFeedback({ type: 'error', message: 'Please correct the installment plan percentages before saving. Down payment must be at least 10% and monthly pool must be greater than 0%.' });
+      setFeedback({ type: 'error', message: 'Please correct the installment plan percentages before saving. Down payment cannot be negative and monthly pool must be greater than 0%.' });
       return;
     }
 
@@ -1584,7 +1593,7 @@ function CustomersPageContent() {
 
     const finalPrice = toPlainNumber(totalPaymentA) || toPlainNumber(targetPlot.price) || 0;
     if (pathAForm.paymentType === 'installment' && isInvalidA) {
-      setFeedback({ type: 'error', message: 'Please correct the installment plan percentages before saving. Down payment must be at least 10% and monthly pool must be greater than 0%.' });
+      setFeedback({ type: 'error', message: 'Please correct the installment plan percentages before saving. Down payment cannot be negative and monthly pool must be greater than 0%.' });
       return;
     }
 
@@ -1851,7 +1860,7 @@ function CustomersPageContent() {
     if (!plot || !selectedCustomer) return;
 
     if (pathBPaymentType === 'installment' && isInvalidB) {
-      setFeedback({ type: 'error', message: 'Please correct the installment plan percentages before saving. Down payment must be at least 10% and monthly pool must be greater than 0%.' });
+      setFeedback({ type: 'error', message: 'Please correct the installment plan percentages before saving. Down payment cannot be negative and monthly pool must be greater than 0%.' });
       return;
     }
 
@@ -1931,8 +1940,6 @@ function CustomersPageContent() {
         setPathBFieldErrors((prev) => ({ ...prev, customer: msg }));
         failedField = 'pathB_customer';
       } else {
-        setPathBFieldErrors((prev) => ({ ...prev, customer: msg }));
-        failedField = 'pathB_customer';
         setFeedback({ type: 'error', message: msg });
       }
       if (failedField) {
@@ -2083,7 +2090,7 @@ function CustomersPageContent() {
       } else if (lower.includes('city')) {
         setSubAdminFieldErrors((prev) => ({ ...prev, city: msg }));
         failedField = 'subAdmin_city';
-      } else if (lower.includes('name')) {
+      } else if (lower.includes('applicant') || (lower.includes('name') && !lower.includes('went wrong'))) {
         setSubAdminFieldErrors((prev) => ({ ...prev, customerName: msg }));
         failedField = 'subAdmin_customerName';
       } else if (lower.includes('plot') || lower.includes('lock') || lower.includes('block')) {
@@ -2091,8 +2098,6 @@ function CustomersPageContent() {
         setSubAdminPlotError(msg);
         failedField = 'subAdmin_plot';
       } else {
-        setSubAdminFieldErrors((prev) => ({ ...prev, customerName: msg }));
-        failedField = 'subAdmin_customerName';
         setFeedback({ type: 'error', message: msg });
       }
       if (failedField) {
@@ -2214,7 +2219,7 @@ function CustomersPageContent() {
     }
 
     if (setPlanPaymentType === 'installment' && isInvalidSetPlan) {
-      setFeedback({ type: 'error', message: 'Please correct the installment plan percentages before saving. Down payment must be at least 10% and monthly pool must be greater than 0%.' });
+      setFeedback({ type: 'error', message: 'Please correct the installment plan percentages before saving. Down payment cannot be negative and monthly pool must be greater than 0%.' });
       return;
     }
 
@@ -2331,6 +2336,10 @@ function CustomersPageContent() {
         biannualPercent: biPercentB,
       })
     : null;
+
+  if (!mounted) {
+    return null;
+  }
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
@@ -3309,7 +3318,7 @@ function CustomersPageContent() {
                         <label className="block text-[10px] font-semibold text-slate-600 mb-1">Down Payment %</label>
                         <input
                           type="number"
-                          min={10}
+                          min={0}
                           max={92}
                           step="0.01"
                           value={downPercentA}
@@ -3365,10 +3374,10 @@ function CustomersPageContent() {
                     </div>
                   )}
 
-                  {downPercentA < 10 && (
+                  {downPercentA < 0 && (
                     <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
                       <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                      Down payment must be at least 10%.
+                      Down payment cannot be negative.
                     </p>
                   )}
                   {monthlyPercentA <= 0 && (
@@ -3388,7 +3397,7 @@ function CustomersPageContent() {
                         <span className="text-sm font-mono font-bold text-emerald-950 mt-0.5 block">
                           PKR {planA[0].amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                         </span>
-                        <span className="text-[10px] text-emerald-700">Paid upfront</span>
+                        <span className="text-[10px] text-emerald-700">{downPercentA === 0 ? 'No upfront down payment' : 'Paid upfront'}</span>
                       </div>
                       <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200">
                         <span className="text-[10px] uppercase font-bold text-blue-800 block">Monthly Pool ({monthlyPercentA}%)</span>
@@ -4319,7 +4328,7 @@ function CustomersPageContent() {
                           <label className="block text-[10px] font-semibold text-slate-600 mb-1">Down Payment %</label>
                           <input
                             type="number"
-                            min={10}
+                            min={0}
                             max={92}
                             step="0.01"
                             value={downPercentB}
@@ -4375,10 +4384,10 @@ function CustomersPageContent() {
                       </div>
                     )}
 
-                    {downPercentB < 10 && (
+                    {downPercentB < 0 && (
                       <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
                         <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                        Down payment must be at least 10%.
+                        Down payment cannot be negative.
                       </p>
                     )}
                     {monthlyPercentB <= 0 && (
@@ -4398,7 +4407,7 @@ function CustomersPageContent() {
                           <span className="text-sm font-mono font-bold text-emerald-950 mt-0.5 block">
                             PKR {planB[0].amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                           </span>
-                          <span className="text-[10px] text-emerald-700">Paid upfront</span>
+                          <span className="text-[10px] text-emerald-700">{downPercentB === 0 ? 'No upfront down payment' : 'Paid upfront'}</span>
                         </div>
                         <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200">
                           <span className="text-[10px] uppercase font-bold text-blue-800 block">Monthly Pool ({monthlyPercentB}%)</span>

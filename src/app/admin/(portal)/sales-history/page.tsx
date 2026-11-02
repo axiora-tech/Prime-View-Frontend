@@ -38,6 +38,7 @@ import {
 } from '@/lib/dal/salesHistory';
 import { AdminSalesHistorySkeleton } from '@/components/ui/skeleton';
 import { AdminActionToast } from '@/components/admin/AdminActionToast';
+import { syncQueryToUrl, readUrlParam } from '@/lib/hooks/useInstantTableFilter';
 import { AdminSession, PlotCategory } from '@/lib/mock/types';
 import { getCache, setCache, generateCacheKey, clearCachePrefix } from '@/lib/dal/apiCache';
 import { AdminTableShell } from '@/components/admin/table/AdminTableShell';
@@ -74,15 +75,15 @@ function SalesHistoryContent() {
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Filter States
-  const [datePreset, setDatePreset] = useState<SalesHistoryFilters['datePreset']>('all');
-  const [dateFrom, setDateFrom] = useState<string>('');
-  const [dateTo, setDateTo] = useState<string>('');
-  const [adminFilter, setAdminFilter] = useState<string>('all');
+  const [datePreset, setDatePreset] = useState<SalesHistoryFilters['datePreset']>(() => readUrlParam('datePreset', 'all') as any);
+  const [dateFrom, setDateFrom] = useState<string>(() => readUrlParam('dateFrom', ''));
+  const [dateTo, setDateTo] = useState<string>(() => readUrlParam('dateTo', ''));
+  const [adminFilter, setAdminFilter] = useState<string>(() => readUrlParam('admin', 'all'));
   const [adminOfficers, setAdminOfficers] = useState<Array<{ id: string; name: string; username: string }>>([]);
-  const [blockFilter, setBlockFilter] = useState<string>('all');
-  const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [search, setSearch] = useState<string>('');
-  const [searchInput, setSearchInput] = useState<string>('');
+  const [blockFilter, setBlockFilter] = useState<string>(() => readUrlParam('block', 'all'));
+  const [categoryFilter, setCategoryFilter] = useState<string>(() => readUrlParam('category', 'all'));
+  const [search, setSearch] = useState<string>(() => readUrlParam('search', ''));
+  const [searchInput, setSearchInput] = useState<string>(() => readUrlParam('search', ''));
   const [page, setPage] = useState<number>(parseInt(searchParams?.get('page') || '1', 10));
 
   const [totalRecords, setTotalRecords] = useState<number>(0);
@@ -90,6 +91,8 @@ function SalesHistoryContent() {
   const [printItems, setPrintItems] = useState<SalesHistoryItem[] | null>(null);
   const reqIdRef = React.useRef(0);
   const filterLoadingRef = React.useRef(false);
+  const filterAbortRef = React.useRef<AbortController | null>(null);
+  const debounceTimerRef = React.useRef<NodeJS.Timeout | null>(null);
   const sessionRef = React.useRef<AdminSession | null>(null);
   useEffect(() => { sessionRef.current = session; }, [session]);
   useEffect(() => { filterLoadingRef.current = filterLoading; }, [filterLoading]);
@@ -139,7 +142,8 @@ function SalesHistoryContent() {
     currentSession: AdminSession,
     pageParam = 1,
     background = false,
-    overrides?: Partial<SalesHistoryFilters>
+    overrides?: Partial<SalesHistoryFilters>,
+    signalParam?: AbortSignal
   ) => {
     const currentReq = ++reqIdRef.current;
     try {
@@ -181,7 +185,7 @@ function SalesHistoryContent() {
       }
 
       const fetcher = async (signal?: AbortSignal) => {
-        return await getSalesHistory(currentSession, filters, signal);
+        return await getSalesHistory(currentSession, filters, signalParam || signal);
       };
 
       let res: any;
@@ -258,20 +262,41 @@ function SalesHistoryContent() {
 
   // Search input debouncer (250ms)
   useEffect(() => {
-    const t = setTimeout(() => {
-      if (search !== searchInput) {
-        setSearch(searchInput);
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+
+    const trimmed = searchInput.trim();
+    const isSingleNonDigit = trimmed.length === 1 && !/^\d$/.test(trimmed);
+    if (isSingleNonDigit) return;
+
+    if (search !== trimmed) {
+      debounceTimerRef.current = setTimeout(() => {
+        setSearch(trimmed);
         setPage(1);
         setFilterLoading(true);
-        setItems([]);
         const cur = sessionRef.current || getActiveAdminSession();
         if (cur) {
-          loadData(cur, 1, false, { search: searchInput });
+          loadData(cur, 1, false, { search: trimmed });
         }
-      }
-    }, 250);
-    return () => clearTimeout(t);
+      }, 250);
+    }
+    return () => {
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    };
   }, [searchInput, search, loadData]);
+
+  // Two-way URL synchronization
+  useEffect(() => {
+    syncQueryToUrl({
+      search,
+      datePreset,
+      dateFrom,
+      dateTo,
+      admin: adminFilter,
+      block: blockFilter,
+      category: categoryFilter,
+      page,
+    });
+  }, [search, datePreset, dateFrom, dateTo, adminFilter, blockFilter, categoryFilter, page]);
 
   // Initial mount: load session and dropdowns ONCE in parallel. Never reload on filter changes or keystrokes.
   useEffect(() => {
@@ -347,7 +372,6 @@ function SalesHistoryContent() {
     }
     setPage(1);
     setFilterLoading(true);
-    setItems([]);
     const s = session || sessionRef.current || getActiveAdminSession();
     if (s) {
       loadData(s, 1, false, { datePreset: preset, dateFrom: from, dateTo: to });
@@ -358,7 +382,6 @@ function SalesHistoryContent() {
     setBlockFilter(val);
     setPage(1);
     setFilterLoading(true);
-    setItems([]);
     const s = session || sessionRef.current || getActiveAdminSession();
     if (s) {
       loadData(s, 1, false, { blockId: val });
@@ -369,7 +392,6 @@ function SalesHistoryContent() {
     setCategoryFilter(val);
     setPage(1);
     setFilterLoading(true);
-    setItems([]);
     const s = session || sessionRef.current || getActiveAdminSession();
     if (s) {
       loadData(s, 1, false, { category: val as any });
@@ -380,7 +402,6 @@ function SalesHistoryContent() {
     setAdminFilter(val);
     setPage(1);
     setFilterLoading(true);
-    setItems([]);
     const s = session || sessionRef.current || getActiveAdminSession();
     if (s) {
       loadData(s, 1, false, { adminId: val });
@@ -392,7 +413,6 @@ function SalesHistoryContent() {
     setDatePreset('all');
     setPage(1);
     setFilterLoading(true);
-    setItems([]);
     const s = session || sessionRef.current || getActiveAdminSession();
     if (s) {
       loadData(s, 1, false, { dateFrom: val, datePreset: 'all' });
@@ -404,7 +424,6 @@ function SalesHistoryContent() {
     setDatePreset('all');
     setPage(1);
     setFilterLoading(true);
-    setItems([]);
     const s = session || sessionRef.current || getActiveAdminSession();
     if (s) {
       loadData(s, 1, false, { dateTo: val, datePreset: 'all' });
@@ -414,7 +433,6 @@ function SalesHistoryContent() {
   const handlePageChange = (newPage: number) => {
     setPage(newPage);
     setFilterLoading(true);
-    setItems([]);
     const url = new URL(window.location.href);
     url.searchParams.set('page', newPage.toString());
     router.push(url.pathname + url.search);
@@ -436,7 +454,6 @@ function SalesHistoryContent() {
     setSearchInput('');
     setPage(1);
     setFilterLoading(true);
-    setItems([]);
     const s = session || sessionRef.current || getActiveAdminSession();
     if (s) {
       loadData(s, 1, false, {
@@ -794,6 +811,20 @@ function SalesHistoryContent() {
                 type="text"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    const trimmed = searchInput.trim();
+                    setSearch(trimmed);
+                    setPage(1);
+                    setFilterLoading(true);
+                    const cur = sessionRef.current || getActiveAdminSession();
+                    if (cur) {
+                      if (filterAbortRef.current) filterAbortRef.current.abort();
+                      filterAbortRef.current = new AbortController();
+                      loadData(cur, 1, false, { search: trimmed }, filterAbortRef.current.signal);
+                    }
+                  }
+                }}
                 placeholder="Plot, Customer, Member #..."
                 className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-hidden focus:ring-1 focus:ring-emerald-600"
               />
@@ -900,7 +931,7 @@ function SalesHistoryContent() {
 
         {/* Mobile Stacked Cards (< 768px, print:hidden) */}
         <div className="md:hidden print:hidden space-y-3 p-4">
-          {(loading || filterLoading) && items.length === 0 ? (
+          {(loading || filterLoading) && !hasLoadedOnce && items.length === 0 ? (
             <div className="space-y-3">
               {[...Array(3)].map((_, i) => (
                 <div key={i} className="bg-slate-50/50 rounded-xl border border-slate-200 p-4 space-y-3 animate-pulse">
@@ -996,7 +1027,7 @@ function SalesHistoryContent() {
             </thead>
             {/* Screen-Only Paginated Table Rows */}
             <tbody className="divide-y divide-slate-100 text-xs print:hidden">
-              {(loading || filterLoading) && items.length === 0 ? (
+              {(loading || filterLoading) && !hasLoadedOnce && items.length === 0 ? (
                 [...Array(6)].map((_, i) => (
                   <tr key={i} className="animate-pulse">
                     <td className="py-3 px-3 text-center"><div className="h-4 w-4 bg-slate-200 rounded mx-auto" /></td>

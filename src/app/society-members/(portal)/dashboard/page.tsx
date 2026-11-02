@@ -23,6 +23,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { MemberDashboardSkeleton } from '@/components/ui/skeleton';
+import { buildWhatsAppLink } from '@/lib/utils/whatsapp';
 import { ReceiptSubmission } from '@/lib/mock/types';
 import { getCustomerReceipts } from '@/lib/dal/receipts';
 import { runLane1, runLane2 } from '@/lib/requestLanes';
@@ -598,7 +599,7 @@ export default function MemberDashboardPage() {
               </div>
               <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-3">
                 <a
-                  href="https://wa.me/923005615600"
+                  href={buildWhatsAppLink({ pageName: 'Member Dashboard', context: 'Member File Allotment Support' })}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[#43612B] hover:bg-[#365222] text-white font-bold text-xs tracking-wide transition-colors"

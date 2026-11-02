@@ -40,6 +40,7 @@ import { MODULE_REGISTRY, ModuleRegistryItem } from '@/lib/constants/moduleRegis
 import { getCache, setCache, clearCachePrefix } from '@/lib/dal/apiCache';
 import { runLane1, runLane2, enqueueLane2 } from '@/lib/requestLanes';
 import { AdminActionToast } from '@/components/admin/AdminActionToast';
+import { syncQueryToUrl, readUrlParam } from '@/lib/hooks/useInstantTableFilter';
 import { toSafeErrorMessage } from '@/lib/safeError';
 
 const parseAdminTitle = (fullName?: string) => {
@@ -222,9 +223,9 @@ export default function TeamsPage() {
   const [loading, setLoading] = useState(!init);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'suspended'>('all');
-  const [page, setPage] = useState<number>(1);
+  const [searchTerm, setSearchTerm] = useState<string>(() => readUrlParam<string>('search', ''));
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'suspended'>(() => readUrlParam('status', 'all') as any);
+  const [page, setPage] = useState<number>(() => readUrlParam('page', 1));
   const [totalRecords, setTotalRecords] = useState<number>(init?.total || 0);
   const [availableBlocks, setAvailableBlocks] = useState<{ id: BlockId | string; name: string }[]>(() => {
     if (typeof window === 'undefined') return DEFAULT_BLOCKS;
@@ -275,13 +276,15 @@ export default function TeamsPage() {
   const [editError, setEditError] = useState<string | null>(null);
 
   const reqIdRef = React.useRef(0);
+  const filterAbortRef = React.useRef<AbortController | null>(null);
+  const debounceTimerRef = React.useRef<NodeJS.Timeout | null>(null);
   const statusFilterRef = React.useRef(statusFilter);
   useEffect(() => {
     statusFilterRef.current = statusFilter;
   }, [statusFilter]);
-  const [searchInput, setSearchInput] = useState('');
+  const [searchInput, setSearchInput] = useState<string>(() => readUrlParam<string>('search', ''));
 
-  const loadData = useCallback(async (currentSession: AdminSession, p = 1, st = statusFilterRef.current, search = '', isBackground = false) => {
+  const loadData = useCallback(async (currentSession: AdminSession, p = 1, st = statusFilterRef.current, search = '', isBackground = false, signalParam?: AbortSignal) => {
     if (currentSession.role !== 'super_admin') {
       setLoading(false);
       return;
@@ -297,7 +300,6 @@ export default function TeamsPage() {
         setTotalRecords(cached.total || 0);
         setLoading(false);
       } else {
-        setSubAdmins([]);
         setLoading(true);
       }
     }
@@ -310,7 +312,7 @@ export default function TeamsPage() {
         status: st,
         page: p,
         pageSize: PAGE_SIZE
-      }, signal);
+      }, signalParam || signal);
     };
 
     try {
@@ -379,13 +381,28 @@ export default function TeamsPage() {
   }, []);
 
   useEffect(() => {
+    const trimmed = searchInput.trim();
+    const isSingleNonDigit = trimmed.length === 1 && !/^\d$/.test(trimmed);
+    if (isSingleNonDigit) return; // 2-character minimum unless single digit
     const t = setTimeout(() => {
-      setSearchTerm(searchInput);
+      setSearchTerm(trimmed);
       setPage(1);
-      if (session) loadData(session, 1, statusFilterRef.current, searchInput, false);
-    }, 300);
+      if (session) {
+        if (filterAbortRef.current) filterAbortRef.current.abort();
+        filterAbortRef.current = new AbortController();
+        loadData(session, 1, statusFilterRef.current, trimmed, false, filterAbortRef.current.signal);
+      }
+    }, 250);
     return () => clearTimeout(t);
   }, [searchInput, session, loadData]);
+
+  useEffect(() => {
+    syncQueryToUrl({
+      search: searchTerm,
+      status: statusFilter,
+      page,
+    });
+  }, [searchTerm, statusFilter, page]);
 
   const handleStatusFilterChange = (newStatus: 'all' | 'active' | 'suspended') => {
     statusFilterRef.current = newStatus;
@@ -400,7 +417,6 @@ export default function TeamsPage() {
       setTotalRecords(cached.total || 0);
       setLoading(false);
     } else {
-      setSubAdmins([]);
       setLoading(true);
     }
     loadData(session, 1, newStatus, searchInput, false);
@@ -842,6 +858,18 @@ export default function TeamsPage() {
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                const trimmed = searchInput.trim();
+                setSearchTerm(trimmed);
+                setPage(1);
+                if (session) {
+                  if (filterAbortRef.current) filterAbortRef.current.abort();
+                  filterAbortRef.current = new AbortController();
+                  loadData(session, 1, statusFilterRef.current, trimmed, false, filterAbortRef.current.signal);
+                }
+              }
+            }}
             placeholder="Search by name, username, or email..."
             className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-colors"
           />
@@ -878,7 +906,7 @@ export default function TeamsPage() {
       )}
 
       {/* Loading Skeleton Cards */}
-      {!fetchError && loading && filteredAdmins.length === 0 && (
+      {!fetchError && loading && !hasLoadedOnce && filteredAdmins.length === 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
           {[...Array(6)].map((_, i) => (
             <div

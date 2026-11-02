@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, Suspense, useRef } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { MemberHeader } from '@/components/member-portal/MemberHeader';
@@ -24,6 +24,7 @@ import {
   OfficialA4PaymentSlip,
   buildSlipDataFromSubmission,
 } from '@/components/receipts/OfficialA4PaymentSlip';
+import { formatDateDDMMYYYY } from '@/lib/utils/dateFormatter';
 import {
   Receipt,
   Upload,
@@ -86,6 +87,7 @@ function SubmittedReceiptsContent() {
     return false;
   });
   const [isRevalidating, setIsRevalidating] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
   // Modals
@@ -126,6 +128,11 @@ function SubmittedReceiptsContent() {
   }, [bottomNotice]);
 
   const loadReceiptsData = useCallback(async (isBackground = false) => {
+    if (!isBackground) {
+      if (abortRef.current) abortRef.current.abort();
+      abortRef.current = new AbortController();
+    }
+    const currentSignal = abortRef.current?.signal;
     const session = getActiveSession();
     const customerId = session?.customerId || profile?.id;
     if (!customerId) return;
@@ -143,7 +150,7 @@ function SubmittedReceiptsContent() {
       const runner = isBackground
         ? (fn: (signal?: AbortSignal) => Promise<any>) => runLane2({ screen: 'member-submitted-receipts', isRefresh: true, fn })
         : (fn: (signal?: AbortSignal) => Promise<any>) => runLane1({ screen: 'member-submitted-receipts', fn });
-      const data = await runner(async (signal) => getCustomerReceipts(customerId, signal));
+      const data = await runner(async (signal) => getCustomerReceipts(customerId, currentSignal || signal));
       if (Array.isArray(data)) {
         setReceipts(data);
         setFetchError(null);
@@ -857,7 +864,7 @@ function SubmittedReceiptsContent() {
         </div>
 
         {/* Content: Grouped by Plot */}
-        {loadingReceipts && receipts.length === 0 ? (
+        {loadingReceipts && !hasLoadedOnce && receipts.length === 0 ? (
           <div className="space-y-4">
             {[...Array(2)].map((_, i) => (
               <div
@@ -1024,13 +1031,13 @@ function SubmittedReceiptsContent() {
                               </span>
                               <span>&bull;</span>
                               <span>
-                                Deposit Date: <strong className="text-[#151914]">{sub.paymentDate ? String(sub.paymentDate).split('T')[0] : '—'}</strong>
+                                Deposit Date: <strong className="text-[#151914]">{formatDateDDMMYYYY(sub.paymentDate)}</strong>
                               </span>
                               {sub.uploadedAt && (
                                 <>
                                   <span>&bull;</span>
                                   <span>
-                                    Uploaded: {String(sub.uploadedAt).split('T')[0]}
+                                    Uploaded: {formatDateDDMMYYYY(sub.uploadedAt)}
                                   </span>
                                 </>
                               )}
@@ -1178,7 +1185,7 @@ function SubmittedReceiptsContent() {
                     <span>Re-uploading for Declined Bill: {modalBillLabel}</span>
                   </div>
                   <p className="text-[11px] text-rose-800">
-                    Previous Slip: <span className="font-mono font-bold">{replacesReceipt.transactionRef}</span> ({replacesReceipt.depositoryBank || replacesReceipt.bankName || 'Bank'}) on {replacesReceipt.paymentDate ? String(replacesReceipt.paymentDate).split('T')[0] : '—'}
+                    Previous Slip: <span className="font-mono font-bold">{replacesReceipt.transactionRef}</span> ({replacesReceipt.depositoryBank || replacesReceipt.bankName || 'Bank'}) on {formatDateDDMMYYYY(replacesReceipt.paymentDate)}
                   </p>
                   {replacesReceipt.rejectionReason && (
                     <p className="text-[11px] text-rose-900 font-medium">
@@ -1393,7 +1400,7 @@ function SubmittedReceiptsContent() {
                       </div>
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#6B7462]">
                         <div>
-                          Due Date: <span className="font-semibold text-[#151914]">{nextBill.dueDate ? String(nextBill.dueDate).split('T')[0] : '—'}</span>
+                          Due Date: <span className="font-semibold text-[#151914]">{formatDateDDMMYYYY(nextBill.dueDate)}</span>
                         </div>
                         <div>
                           Total Bill: <span className="font-semibold text-[#151914]">{formatPKR(Number(nextBill.amount))}</span>

@@ -48,16 +48,14 @@ const HospitalCrossIcon: React.FC<{ className?: string }> = ({ className = "w-5 
 
 export const LocationMapCard: React.FC = () => {
   const [mapMode, setMapMode] = useState<"satellite" | "roadmap">("satellite");
-  const [zoom, setZoom] = useState<number>(12);
+  const [zoom, setZoom] = useState<number>(17);
 
-  const coordinates = "34.0538,73.1534";
-  const googleMapsUrl = `https://maps.google.com/?q=${coordinates}`;
-  const directionsUrl = `https://maps.google.com/maps/dir/?api=1&destination=${coordinates}`;
+  const coordinates = "34.065722,73.196583";
+  const googleMapsUrl = `https://www.google.com/maps?q=${coordinates}`;
+  const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${coordinates}`;
 
-  // Map embed URL with satellite hybrid (!5e1) or roadmap (!5e0)
-  const mapEmbedUrl = `https://www.google.com/maps/embed?origin=mfe&pb=!1m4!2m1!1s${coordinates}!5e${
-    mapMode === "satellite" ? "1" : "0"
-  }!6i${zoom}`;
+  // Map embed URL with specified exact coordinates and zoom
+  const mapEmbedUrl = `https://www.google.com/maps?q=${coordinates}&z=${zoom}&output=embed`;
 
   const handleZoomIn = () => setZoom((prev) => Math.min(prev + 1, 18));
   const handleZoomOut = () => setZoom((prev) => Math.max(prev - 1, 10));

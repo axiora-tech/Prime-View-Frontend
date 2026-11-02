@@ -23,6 +23,7 @@ import { AdminAuditLogSkeleton } from '@/components/ui/skeleton';
 import { getCache, setCache, reconcileItems } from '@/lib/dal/apiCache';
 import { AdminTableShell } from '@/components/admin/table/AdminTableShell';
 import { runLane1, runLane2, enqueueLane2 } from '@/lib/requestLanes';
+import { syncQueryToUrl, readUrlParam } from '@/lib/hooks/useInstantTableFilter';
 
 const PAGE_SIZE = 10;
 
@@ -55,17 +56,18 @@ export default function AuditLogPage() {
   const [logs, setLogs] = useState<AuditEntry[]>(init?.logs || []);
   const [totalCount, setTotalCount] = useState(init?.total || 0);
   const [loading, setLoading] = useState(!init);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState<number>(() => readUrlParam<number>('page', 1));
 
   // Filters
-  const [searchInput, setSearchInput] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [actorFilter, setActorFilter] = useState('all');
-  const [entityFilter, setEntityFilter] = useState('all');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  const [searchInput, setSearchInput] = useState<string>(() => readUrlParam<string>('search', ''));
+  const [searchQuery, setSearchQuery] = useState<string>(() => readUrlParam<string>('search', ''));
+  const [actorFilter, setActorFilter] = useState<string>(() => readUrlParam<string>('actor', 'all'));
+  const [entityFilter, setEntityFilter] = useState<string>(() => readUrlParam<string>('entity', 'all'));
+  const [startDate, setStartDate] = useState<string>(() => readUrlParam<string>('start', ''));
+  const [endDate, setEndDate] = useState<string>(() => readUrlParam<string>('end', ''));
 
   const reqIdRef = React.useRef(0);
+  const filterAbortRef = React.useRef<AbortController | null>(null);
   const pageRef = React.useRef(page);
   const searchRef = React.useRef(searchQuery);
   const actorRef = React.useRef(actorFilter);
@@ -89,7 +91,8 @@ export default function AuditLogPage() {
     entity = entityFilter,
     start = startDate,
     end = endDate,
-    isBackground = false
+    isBackground = false,
+    signalParam?: AbortSignal
   ) => {
     if (currentSession.role !== 'super_admin') {
       setLoading(false);
@@ -151,15 +154,14 @@ export default function AuditLogPage() {
         return;
       }
 
-      // Not cached: pulse the 10 table rows until page arrives; do not leave previous page's rows on screen
-      setLogs([]);
+      // Keep previous rows visible while loading (no blank table)
       setLoading(true);
     }
 
     const currentReq = ++reqIdRef.current;
 
     const fetcher = async (signal?: AbortSignal) => {
-      return await getAuditLogs(currentSession, filters, signal);
+      return await getAuditLogs(currentSession, filters, signalParam || signal);
     };
 
     try {
@@ -203,13 +205,31 @@ export default function AuditLogPage() {
   }, [searchQuery, actorFilter, entityFilter, startDate, endDate, page]);
 
   useEffect(() => {
+    const trimmed = searchInput.trim();
+    const isSingleNonDigit = trimmed.length === 1 && !/^\d$/.test(trimmed);
+    if (isSingleNonDigit) return; // 2-character minimum unless single digit
     const t = setTimeout(() => {
-      setSearchQuery(searchInput);
+      setSearchQuery(trimmed);
       setPage(1);
-      if (session) loadData(session, 1, searchInput, actorFilter, entityFilter, startDate, endDate, false);
-    }, 300);
+      if (session) {
+        if (filterAbortRef.current) filterAbortRef.current.abort();
+        filterAbortRef.current = new AbortController();
+        loadData(session, 1, trimmed, actorFilter, entityFilter, startDate, endDate, false, filterAbortRef.current.signal);
+      }
+    }, 250);
     return () => clearTimeout(t);
   }, [searchInput]);
+
+  useEffect(() => {
+    syncQueryToUrl({
+      search: searchQuery,
+      actor: actorFilter,
+      entity: entityFilter,
+      start: startDate,
+      end: endDate,
+      page,
+    });
+  }, [searchQuery, actorFilter, entityFilter, startDate, endDate, page]);
 
   useEffect(() => {
     setPage(1);
@@ -343,6 +363,18 @@ export default function AuditLogPage() {
               placeholder="Search action, details, actor..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  const trimmed = searchInput.trim();
+                  setSearchQuery(trimmed);
+                  setPage(1);
+                  if (session) {
+                    if (filterAbortRef.current) filterAbortRef.current.abort();
+                    filterAbortRef.current = new AbortController();
+                    loadData(session, 1, trimmed, actorFilter, entityFilter, startDate, endDate, false, filterAbortRef.current.signal);
+                  }
+                }
+              }}
               className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-emerald-600"
             />
           </div>
@@ -416,7 +448,7 @@ export default function AuditLogPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-              {loading ? (
+              {loading && !hasLoadedOnce && logs.length === 0 ? (
                 [...Array(10)].map((_, i) => (
                   <tr key={i} className="animate-pulse">
                     <td className="py-3.5 px-4"><div className="h-4 w-28 bg-slate-200 rounded" /></td>

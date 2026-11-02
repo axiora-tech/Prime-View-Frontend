@@ -25,6 +25,7 @@ interface CustomerDocumentsManagerProps {
   bookingId?: string;
   customerName: string;
   membershipNo?: string;
+  applicantPhotoUrl?: string | null;
   readOnly?: boolean;
 }
 
@@ -34,6 +35,7 @@ export default function CustomerDocumentsManager({
   bookingId,
   customerName,
   membershipNo = '',
+  applicantPhotoUrl,
   readOnly = false,
 }: CustomerDocumentsManagerProps) {
   const [documents, setDocuments] = useState<CustomerDocument[]>([]);
@@ -54,6 +56,25 @@ export default function CustomerDocumentsManager({
 
   // Delete confirmation
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const effectiveDocs = React.useMemo(() => {
+    const list = [...documents];
+    const hasPhoto = list.some((d) => d.type === 'applicant_photo');
+    if (!hasPhoto && applicantPhotoUrl && !applicantPhotoUrl.includes('placeholder')) {
+      list.unshift({
+        id: `photo-${customerId}`,
+        customerId,
+        type: 'applicant_photo' as CustomerDocumentType,
+        fileName: 'applicant_photo.jpg',
+        fileUrl: applicantPhotoUrl,
+        fileSizeKb: 150,
+        uploadedAt: new Date().toISOString(),
+        uploadedByUserId: 'system',
+        uploadedByUserName: 'Registered Profile',
+      });
+    }
+    return list;
+  }, [documents, applicantPhotoUrl, customerId]);
 
   const canUpload = !readOnly && (session.role === 'super_admin' || Boolean(session.permissions?.can_create_customer));
 
@@ -191,11 +212,11 @@ export default function CustomerDocumentsManager({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
         <div>
           <div className="flex items-center gap-2">
-            <FileText className="w-5 h-5 text-emerald-700" />
-            <h3 className="font-bold text-slate-900 text-base">Physical Booking Documents & Paperwork</h3>
+            <User className="w-5 h-5 text-emerald-700" />
+            <h3 className="font-bold text-slate-900 text-base">Applicant Profile Picture</h3>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Official attached paperwork, CNIC scans, applicant photographs, and affidavits for Member{' '}
+            Official verified photograph and profile picture for Member{' '}
             <strong className="text-slate-700">{customerName}</strong> ({membershipNo}).
           </p>
         </div>
@@ -207,7 +228,7 @@ export default function CustomerDocumentsManager({
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-semibold text-xs transition-all shadow-sm shrink-0 cursor-pointer"
           >
             <Upload className="w-4 h-4" />
-            <span>Upload Document Scan</span>
+            <span>Upload Profile Picture</span>
           </button>
         )}
       </div>
@@ -243,15 +264,15 @@ export default function CustomerDocumentsManager({
             </div>
           ))}
         </div>
-      ) : documents.length === 0 ? (
+      ) : effectiveDocs.length === 0 ? (
         /* Empty State */
         <div className="text-center py-16 px-6 bg-slate-50/50 rounded-2xl border-2 border-dashed border-slate-200">
           <div className="w-14 h-14 rounded-2xl bg-white border border-slate-200 flex items-center justify-center mx-auto mb-4 text-slate-400 shadow-xs">
-            <FileText className="w-7 h-7" />
+            <User className="w-7 h-7 text-slate-400" />
           </div>
-          <h4 className="text-sm font-bold text-slate-800 mb-1">No documents uploaded yet</h4>
+          <h4 className="text-sm font-bold text-slate-800 mb-1">No profile picture uploaded yet</h4>
           <p className="text-xs text-slate-500 max-w-sm mx-auto mb-5">
-            Attach physical paper forms, CNIC copies, photographs, or official receipts for this customer record.
+            Attach official applicant photograph or profile picture for this customer record.
           </p>
           {canUpload && (
             <button
@@ -260,14 +281,14 @@ export default function CustomerDocumentsManager({
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-300 hover:border-emerald-600 text-slate-700 hover:text-emerald-800 font-semibold text-xs transition-all shadow-xs cursor-pointer"
             >
               <Upload className="w-4 h-4 text-emerald-700" />
-              <span>Attach First Document</span>
+              <span>Attach Profile Picture</span>
             </button>
           )}
         </div>
       ) : (
         /* Documents Grid */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {documents.map((doc) => {
+          {effectiveDocs.map((doc) => {
             const isPdf = doc.fileName.toLowerCase().endsWith('.pdf');
             const isImage = !isPdf;
 
@@ -370,8 +391,8 @@ export default function CustomerDocumentsManager({
                   <Upload className="w-4 h-4" />
                 </div>
                 <div>
-                  <h4 className="font-bold text-slate-900 text-sm">Attach Customer Document</h4>
-                  <p className="text-[11px] text-slate-500">Attach scan or PDF to member file</p>
+                  <h4 className="font-bold text-slate-900 text-sm">Attach Applicant Profile Picture</h4>
+                  <p className="text-[11px] text-slate-500">Attach official photograph to member file</p>
                 </div>
               </div>
               <button
@@ -392,37 +413,14 @@ export default function CustomerDocumentsManager({
                 </div>
               )}
 
-              {/* Document Type Picker */}
+              {/* Document Type Picker - Enforced Applicant Photo Only */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Document Category</label>
-                <select
-                  value={docType}
-                  onChange={(e) => setDocType(e.target.value as CustomerDocumentType)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-medium text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 bg-white"
-                >
-                  <option value="applicant_photo">Applicant Photograph Scan</option>
-                  <option value="cnic_copy">Applicant CNIC Copy Scan</option>
-                  <option value="nok_cnic_copy">Next of Kin CNIC Copy Scan</option>
-                  <option value="other">Other Paperwork / Document Attachment</option>
-                </select>
-              </div>
-
-              {/* Freeform Label (Required when Other) */}
-              {docType === 'other' && (
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Document Label / Description <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Affidavit Stamp Paper, Bank Guarantee"
-                    value={docLabel}
-                    onChange={(e) => setDocLabel(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
-                  />
+                <div className="w-full px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50/50 text-xs font-semibold text-emerald-900 flex items-center justify-between">
+                  <span>Applicant Photograph</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">Only Permitted Type</span>
                 </div>
-              )}
+              </div>
 
               {/* File Input */}
               <div>

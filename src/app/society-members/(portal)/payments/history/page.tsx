@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { MemberHeader } from '@/components/member-portal/MemberHeader';
 import { useMemberStore } from '@/lib/store/useMemberStore';
@@ -19,6 +19,7 @@ import { MemberHistorySkeleton } from '@/components/ui/skeleton';
 export default function PaymentHistoryPage() {
   const { transactions, plots, fetchPaymentHistory, fetchPlots, profile, isLoading } = useMemberStore();
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const filterAbortRef = useRef<AbortController | null>(null);
   const [selectedFilter, setSelectedFilter] = useState('all');
 
   useEffect(() => {
@@ -28,6 +29,8 @@ export default function PaymentHistoryPage() {
   }, [isLoading]);
 
   useEffect(() => {
+    if (filterAbortRef.current) filterAbortRef.current.abort();
+    filterAbortRef.current = new AbortController();
     fetchPaymentHistory(selectedFilter);
     fetchPlots();
   }, [fetchPaymentHistory, fetchPlots, selectedFilter]);
@@ -163,7 +166,7 @@ export default function PaymentHistoryPage() {
         </div>
 
         {/* Transactions Table / List */}
-        {isLoading && transactions.length === 0 ? (
+        {isLoading && !hasLoadedOnce && transactions.length === 0 ? (
           <div className="md:bg-white md:rounded-2xl md:border md:border-black/[0.08] md:overflow-hidden md:shadow-xs">
             {/* Mobile Stacked Cards (< 768px) */}
             <div className="md:hidden space-y-3">

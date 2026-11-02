@@ -30,6 +30,7 @@ import { AdminTableSkeleton } from '@/components/ui/skeleton';
 import { getCache, setCache, reconcileItems, clearCachePrefix } from '@/lib/dal/apiCache';
 import { AdminTableShell } from '@/components/admin/table/AdminTableShell';
 import { runLane1, runLane2, enqueueLane2 } from '@/lib/requestLanes';
+import { syncQueryToUrl, readUrlParam } from '@/lib/hooks/useInstantTableFilter';
 
 const PAGE_SIZE = 10;
 
@@ -49,12 +50,12 @@ export default function ReservationsPage() {
   const [session, setSession] = useState<AdminSession | null>(null);
   const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(false);
   const [reservations, setReservations] = useState<ReservationWithConflict[]>([]);
-  const [activeTab, setActiveTab] = useState<'active' | 'history'>('active');
-  const [search, setSearch] = useState<string>('');
-  const [searchInput, setSearchInput] = useState<string>('');
-  const [blockFilter, setBlockFilter] = useState<string>('all');
+  const [activeTab, setActiveTab] = useState<'active' | 'history'>(() => readUrlParam('tab', 'active') as any);
+  const [search, setSearch] = useState<string>(() => readUrlParam('search', ''));
+  const [searchInput, setSearchInput] = useState<string>(() => readUrlParam('search', ''));
+  const [blockFilter, setBlockFilter] = useState<string>(() => readUrlParam('block', 'all'));
   const [loading, setLoading] = useState<boolean>(true);
-  const [page, setPage] = useState<number>(1);
+  const [page, setPage] = useState<number>(() => readUrlParam('page', 1));
   const [totalRecords, setTotalRecords] = useState<number>(0);
 
   // Edit Note Modal State
@@ -64,6 +65,8 @@ export default function ReservationsPage() {
   const [actingResId, setActingResId] = useState<string | null>(null);
 
   const reqIdRef = React.useRef(0);
+  const filterAbortRef = React.useRef<AbortController | null>(null);
+  const debounceTimerRef = React.useRef<NodeJS.Timeout | null>(null);
   const pageRef = React.useRef(page);
   const searchRef = React.useRef(search);
   const blockRef = React.useRef(blockFilter);
@@ -80,7 +83,8 @@ export default function ReservationsPage() {
     srch = search,
     block = blockFilter,
     tab = activeTab,
-    isBackground = false
+    isBackground = false,
+    signalParam?: AbortSignal
   ) => {
     const adminId = s.adminId || s.username || 'admin';
     const cacheKey = `/reservations:${adminId}:page=${p}:size=${PAGE_SIZE}:search=${srch || ''}:block=${block}:status=${tab}`;
@@ -173,13 +177,29 @@ export default function ReservationsPage() {
   }, [search, blockFilter, activeTab, page]);
 
   useEffect(() => {
+    const trimmed = searchInput.trim();
+    const isSingleNonDigit = trimmed.length === 1 && !/^\d$/.test(trimmed);
+    if (isSingleNonDigit) return; // 2-character minimum unless single digit
     const t = setTimeout(() => {
-      setSearch(searchInput);
+      setSearch(trimmed);
       setPage(1);
-      if (session) loadData(session, 1, searchInput, blockFilter, activeTab, false);
-    }, 300);
+      if (session) {
+        if (filterAbortRef.current) filterAbortRef.current.abort();
+        filterAbortRef.current = new AbortController();
+        loadData(session, 1, trimmed, blockFilter, activeTab, false, filterAbortRef.current.signal);
+      }
+    }, 250);
     return () => clearTimeout(t);
   }, [searchInput]);
+
+  useEffect(() => {
+    syncQueryToUrl({
+      search,
+      block: blockFilter,
+      tab: activeTab,
+      page,
+    });
+  }, [search, blockFilter, activeTab, page]);
 
   const handleTabChange = (newTab: 'active' | 'history') => {
     if (newTab === activeTab) return;
@@ -196,7 +216,6 @@ export default function ReservationsPage() {
         setTotalRecords(cached.total);
         setLoading(false);
       } else {
-        setReservations([]);
         setLoading(true);
       }
       loadData(s, 1, search, blockFilter, newTab, false);
@@ -218,7 +237,6 @@ export default function ReservationsPage() {
         setTotalRecords(cached.total);
         setLoading(false);
       } else {
-        setReservations([]);
         setLoading(true);
       }
       loadData(s, 1, search, newBlock, activeTab, false);
@@ -492,6 +510,18 @@ export default function ReservationsPage() {
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                const trimmed = searchInput.trim();
+                setSearch(trimmed);
+                setPage(1);
+                if (session) {
+                  if (filterAbortRef.current) filterAbortRef.current.abort();
+                  filterAbortRef.current = new AbortController();
+                  loadData(session, 1, trimmed, blockFilter, activeTab, false, filterAbortRef.current.signal);
+                }
+              }
+            }}
             placeholder="Search by customer name, phone, plot number, or admin..."
             className="w-full pl-10 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-emerald-600"
           />
@@ -526,7 +556,7 @@ export default function ReservationsPage() {
 
       {/* Reservations Table / Cards - Crisp White List */}
       <AdminTableShell page={page} pageSize={PAGE_SIZE} total={totalRecords} onPageChange={handlePageChange} isTable={false}>
-        {loading && displayedReservations.length === 0 ? (
+        {loading && !hasLoadedOnce && displayedReservations.length === 0 ? (
           <div className="divide-y divide-slate-100">
             {Array.from({ length: 5 }).map((_, i) => (
               <div key={i} className="p-5 animate-pulse flex flex-col md:flex-row md:items-center justify-between gap-4">

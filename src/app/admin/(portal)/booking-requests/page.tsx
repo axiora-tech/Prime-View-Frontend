@@ -31,13 +31,15 @@ import {
 } from '@/lib/dal/booking-requests';
 import { formatCnic } from '@/lib/utils/cnic';
 import { formatPhone } from '@/lib/utils/phone';
+import { syncQueryToUrl, readUrlParam } from '@/lib/hooks/useInstantTableFilter';
 
 export default function SuperAdminBookingRequestsPage() {
   const [session, setSession] = useState<AdminSession | null>(null);
   const [requests, setRequests] = useState<BookingRequestItem[]>([]);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
-  const [statusFilter, setStatusFilter] = useState<string>('pending');
-  const [page, setPage] = useState<number>(1);
+  const [statusFilter, setStatusFilter] = useState<string>(() => readUrlParam('status', 'pending'));
+  const [page, setPage] = useState<number>(() => readUrlParam('page', 1));
   const [pageSize] = useState<number>(15);
   const [total, setTotal] = useState<number>(0);
   const [pendingCount, setPendingCount] = useState<number>(0);
@@ -95,6 +97,7 @@ export default function SuperAdminBookingRequestsPage() {
       setBannerMessage({ type: 'error', text: 'Error connecting to the server.' });
     } finally {
       if (reqId === reqSeqRef.current) {
+        setHasLoadedOnce(true);
         setLoading(false);
       }
     }
@@ -106,12 +109,18 @@ export default function SuperAdminBookingRequestsPage() {
     }
   }, [session, fetchRequests]);
 
+  useEffect(() => {
+    syncQueryToUrl({
+      status: statusFilter,
+      page,
+    });
+  }, [statusFilter, page]);
+
   const handleStatusChange = (st: string) => {
     if (loading && statusFilter === st) return;
     setStatusFilter(st);
     setPage(1);
-    // Immediately clear current list so old records do not linger under the new filter
-    setRequests([]);
+    // Keep previous rows visible while loading (no blank table)
     fetchRequests(st, 1);
   };
 
@@ -267,7 +276,7 @@ export default function SuperAdminBookingRequestsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {loading && requests.length === 0 ? (
+              {loading && !hasLoadedOnce && requests.length === 0 ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={i} className="animate-pulse">
                     <td className="py-3 px-4"><div className="h-4 w-24 bg-slate-200 rounded" /></td>

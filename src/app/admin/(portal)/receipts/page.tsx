@@ -33,8 +33,10 @@ import { getAdminReceipts, verifyReceipt, rejectReceipt, getReceiptFileUrl } fro
 import { AdminTableSkeleton } from '@/components/ui/skeleton';
 import { getCache, setCache, reconcileItems, clearCachePrefix } from '@/lib/dal/apiCache';
 import { AdminTableShell } from '@/components/admin/table/AdminTableShell';
+import { formatDateDDMMYYYY } from '@/lib/utils/dateFormatter';
 import { runLane1, runLane2, enqueueLane2 } from '@/lib/requestLanes';
 import { AdminActionToast } from '@/components/admin/AdminActionToast';
+import { syncQueryToUrl, readUrlParam } from '@/lib/hooks/useInstantTableFilter';
 import { toSafeErrorMessage } from '@/lib/safeError';
 import { RecordManualPaymentModal } from '@/components/admin/RecordManualPaymentModal';
 
@@ -53,9 +55,9 @@ export default function AdminReceiptsPage() {
   const [receipts, setReceipts] = useState<ReceiptSubmission[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(1);
-  const [statusFilter, setStatusFilter] = useState<'all' | ReceiptStatus>('pending');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState<number>(() => readUrlParam<number>('page', 1));
+  const [statusFilter, setStatusFilter] = useState<'all' | ReceiptStatus>(() => readUrlParam('status', 'pending') as any);
+  const [searchQuery, setSearchQuery] = useState<string>(() => readUrlParam<string>('search', ''));
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Modals
@@ -88,7 +90,7 @@ export default function AdminReceiptsPage() {
 
   const reqIdRef = React.useRef(0);
   const filterAbortRef = React.useRef<AbortController | null>(null);
-  const [searchInput, setSearchInput] = useState('');
+  const [searchInput, setSearchInput] = useState<string>(() => readUrlParam<string>('search', ''));
 
   const pageRef = React.useRef(page);
   const statusRef = React.useRef(statusFilter);
@@ -237,8 +239,7 @@ export default function AdminReceiptsPage() {
         setTotalCount(cached.totalCount);
         setLoading(false);
       } else {
-        // Clear previous filter's records immediately so old data does not flash under new filter
-        setReceipts([]);
+        // Keep previous rows visible while loading (no blank table)
         setLoading(true);
       }
       loadData(s, 1, newStatus, searchInput, false, signal);
@@ -248,20 +249,31 @@ export default function AdminReceiptsPage() {
   // Search input debounce (fires once per search change, suppresses 1-character inputs)
   useEffect(() => {
     const trimmed = searchInput.trim();
-    if (trimmed.length === 1) {
-      return;
+    const isSingleNonDigit = trimmed.length === 1 && !/^\d$/.test(trimmed);
+    if (isSingleNonDigit) {
+      return; // 2-character minimum unless single digit
     }
     const t = setTimeout(() => {
       if (trimmed !== searchRef.current) {
         setSearchQuery(trimmed);
         setPage(1);
         if (session) {
-          loadData(session, 1, statusRef.current, trimmed, false);
+          if (filterAbortRef.current) filterAbortRef.current.abort();
+          filterAbortRef.current = new AbortController();
+          loadData(session, 1, statusRef.current, trimmed, false, filterAbortRef.current.signal);
         }
       }
-    }, 300);
+    }, 250);
     return () => clearTimeout(t);
   }, [searchInput, session, loadData]);
+
+  useEffect(() => {
+    syncQueryToUrl({
+      search: searchQuery,
+      status: statusFilter,
+      page,
+    });
+  }, [searchQuery, statusFilter, page]);
 
   useEffect(() => {
     setMounted(true);
@@ -758,6 +770,18 @@ export default function AdminReceiptsPage() {
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  const trimmed = searchInput.trim();
+                  setSearchQuery(trimmed);
+                  setPage(1);
+                  if (session) {
+                    if (filterAbortRef.current) filterAbortRef.current.abort();
+                    filterAbortRef.current = new AbortController();
+                    loadData(session, 1, statusRef.current, trimmed, false, filterAbortRef.current.signal);
+                  }
+                }
+              }}
               placeholder="Search member, plot, slip #..."
               className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:outline-hidden focus:border-teal-600"
             />
@@ -778,7 +802,7 @@ export default function AdminReceiptsPage() {
       {/* Receipts List */}
       <AdminTableShell page={page} pageSize={PAGE_SIZE} total={totalCount} onPageChange={handlePageChange} isTable={false} loading={loading}>
       <div className="space-y-4">
-        {loading && filteredReceipts.length === 0 ? (
+        {loading && !hasLoadedOnce && filteredReceipts.length === 0 ? (
           <div className="space-y-4">
             {[...Array(5)].map((_, i) => (
               <div
@@ -939,7 +963,7 @@ export default function AdminReceiptsPage() {
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                       Deposit Date
                     </span>
-                    <span className="text-slate-700">{sub.paymentDate ? String(sub.paymentDate).split('T')[0] : '—'}</span>
+                    <span className="text-slate-700">{formatDateDDMMYYYY(sub.paymentDate)}</span>
                   </div>
                 </div>
 
@@ -956,7 +980,7 @@ export default function AdminReceiptsPage() {
                       <div className="text-[10px] text-amber-800 space-y-0.5 pl-5">
                         {strikes.slice(-2).map((st: any, i: number) => (
                           <div key={i} className="flex items-center gap-2">
-                            <span className="font-mono text-slate-500">[{st.assignedAt.split('T')[0]}]</span>
+                            <span className="font-mono text-slate-500">[{formatDateDDMMYYYY(st.assignedAt)}]</span>
                             <span className="font-semibold text-slate-900">{st.reason}</span>
                             <span className="text-slate-500 font-mono">(Admin: {st.assignedBy})</span>
                           </div>

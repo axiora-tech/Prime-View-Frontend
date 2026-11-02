@@ -900,3 +900,23 @@ export async function matchCustomer(
   }
   return { ok: true, data: res.data };
 }
+
+/**
+ * Fetch focused printable installment plan for a specific booking.
+ */
+export async function getBookingInstallmentPlan(
+  session: AdminSession | null,
+  customerId: string,
+  bookingId: string,
+  signal?: AbortSignal
+): Promise<{ ok: boolean; data?: any; error?: string; status?: number }> {
+  const res = await apiGet<any>(
+    `/customers/${customerId}/bookings/${bookingId}/plan`,
+    session?.token,
+    signal
+  );
+  if (!res.ok || !res.data) {
+    return { ok: false, error: res.error || 'Failed to fetch installment plan.', status: res.status };
+  }
+  return { ok: true, data: res.data };
+}

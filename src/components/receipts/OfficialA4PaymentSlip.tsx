@@ -20,7 +20,9 @@ import {
   Lock,
 } from 'lucide-react';
 import { formatCnic } from '@/lib/utils/cnic';
+import { formatDateDDMMYYYY } from '@/lib/utils/dateFormatter';
 import { SOCIETY_CONTACT } from '@/lib/constants/societyContact';
+import { SocietyLetterhead } from './SocietyLetterhead';
 
 export function stripRoleFromOfficerName(name?: string | null): string {
   if (!name) return '';
@@ -357,10 +359,8 @@ export function buildSlipDataFromSubmission(
     isCheque: false,
     bankName: (sub.depositoryBank || sub.bankName || (sub as any).depository_bank || '').trim(),
     transactionRef: (sub.transactionRef || (sub as any).transaction_ref || '').trim(),
-    depositDate: sub.paymentDate ? String(sub.paymentDate).split('T')[0] : '—',
-    verifiedDate: sub.verifiedAt
-      ? String(sub.verifiedAt).split('T')[0]
-      : (sub.paymentDate ? String(sub.paymentDate).split('T')[0] : new Date().toISOString().split('T')[0]),
+    depositDate: formatDateDDMMYYYY(sub.paymentDate),
+    verifiedDate: formatDateDDMMYYYY(sub.verifiedAt || sub.paymentDate || new Date()),
     verifiedBy: stripRoleFromOfficerName(sub.verifiedByAdminName || (sub as any).verifiedBy || (sub as any).issuedByNameSnapshot || 'Society Secretariat / Treasurer'),
     amount,
     amountInWords: formatAmountInWords(amount),
@@ -469,6 +469,33 @@ const SectionHeader: React.FC<{
   </div>
 );
 
+/**
+ * Sanitizes and builds a clean verification URL or preview placeholder for the QR caption.
+ * Prevents corrupted fragments (such as accidental SUPABASE_ concatenation) and guarantees
+ * valid <origin>/verify/<token> format.
+ */
+export function buildCleanVerifyCaption(target?: string | null, token?: string | null, slipNo?: string | null): string {
+  const origin = (typeof window !== 'undefined' && window.location?.origin) ? window.location.origin : 'https://primeview.pk';
+  if (token && token.trim()) {
+    return `${origin}/verify/${encodeURIComponent(token.trim())}`;
+  }
+  if (target && target.trim()) {
+    let clean = target.trim();
+    if (clean.includes('SUPABASE_')) {
+      clean = clean.split('SUPABASE_')[0].replace(/\/$/, '');
+    }
+    if (!clean.includes('/verify/')) {
+      const slug = token || slipNo || '';
+      return `${origin}/verify/${encodeURIComponent(slug)}`;
+    }
+    return clean;
+  }
+  if (slipNo && slipNo.trim()) {
+    return `${origin}/verify/${encodeURIComponent(slipNo.trim())}`;
+  }
+  return '[Assigned on issue]';
+}
+
 export interface OfficialReceiptCopyProps {
   slip: SlipRenderModel;
   copyBadgeText?: 'ADMIN COPY (OFFICIAL VERIFIED RECEIPT)' | 'MEMBER COPY (OFFICIAL VERIFIED RECEIPT)' | string;
@@ -479,6 +506,7 @@ export interface OfficialReceiptCopyProps {
   otherCategoryLabel?: string;
   receiptType?: string;
   isPreview?: boolean;
+  fillPage?: boolean;
 }
 
 /**
@@ -495,6 +523,7 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
   otherCategoryLabel,
   receiptType,
   isPreview,
+  fillPage = false,
 }) => {
   const isPreviewMode = Boolean(slip.isPreview ?? isPreview);
   const qrDataUri = useSlipQrCode(isPreviewMode ? '' : slip.qrPayload);
@@ -509,12 +538,17 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
     .replace('192.168.1.4:3000', 'localhost:3000')
     .replace('192.168.1.4', 'localhost');
 
+  const verifyCaption = React.useMemo(() => {
+    if (isPreviewMode) return '[Assigned on issue]';
+    return buildCleanVerifyCaption(verifyAddress, (slip as any).verificationToken, slip.slipNumber);
+  }, [isPreviewMode, verifyAddress, slip]);
+
   const badgeString = copyBadgeText || copyBadgeTitle || 'MEMBER COPY';
   const badgeMain = badgeString.includes('ADMIN') ? 'ADMIN COPY' : 'MEMBER COPY';
   const badgeSub = '(OFFICIAL VERIFIED RECEIPT)';
 
   return (
-    <div className="official-slip-page relative bg-white mx-auto select-text">
+    <div className={`official-slip-page relative bg-white mx-auto select-text ${fillPage ? 'fill-page' : ''}`}>
       <div
         className="official-slip-container relative w-full h-full flex flex-col justify-between"
         style={{
@@ -526,103 +560,13 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
         }}
       >
         {/* ═════════════════════════════════════════════════════════════════ */}
-        {/* HEADER SECTION (Left Logo, Center Text, Right Logo + Badge)       */}
+        {/* HEADER SECTION (SocietyLetterhead component)                      */}
         {/* ═════════════════════════════════════════════════════════════════ */}
-        <div className="relative shrink-0">
-          <div className="flex items-start justify-between gap-2">
-            {/* Left logo: Single main Prime View brand mark from public/new assests/updated Logo */}
-            <div className="w-24 shrink-0 flex items-center justify-center pt-0.5">
-              <img
-                src="/new%20assests/updated%20Logo/prime-view-main-brand-logo.png"
-                alt="Prime View Official Brand Mark"
-                className="h-[74px] w-auto object-contain block"
-                onError={(e) => {
-                  e.currentTarget.src = '/invoice/prime-view-main-brand-logo.png';
-                }}
-              />
-            </div>
-
-            {/* Center: EXACT TEXT
-                PRIME VIEW
-                CO-OPERATIVE HOUSING SOCIETY LIMITED
-                HAZARA DIVISION • ABBOTTABAD
-                Under that, the title CASH RECEIPT */}
-            <div className="grow text-center px-1">
-              <h1 className="font-serif font-black text-2xl tracking-[0.14em] text-[#1c3829] leading-tight">
-                {SOCIETY_CONTACT.name.toUpperCase()}
-              </h1>
-              <div className="text-[10px] font-semibold text-[#2d5a3f] mt-1 space-y-0.5 leading-normal">
-                <div><strong>Head Office:</strong> {SOCIETY_CONTACT.headOffice}</div>
-                <div><strong>Site Office:</strong> {SOCIETY_CONTACT.siteOffice} &bull; <strong>Phones:</strong> {SOCIETY_CONTACT.phones}</div>
-              </div>
-
-              {/* Decorative mountain icon line below society header */}
-              <div className="flex items-center justify-center gap-2 mt-1 w-48 mx-auto">
-                <div className="h-[1px] bg-amber-700/50 grow" />
-                <svg
-                  className="w-5 h-3 text-amber-700/80 shrink-0"
-                  viewBox="0 0 24 14"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M2 12 L7 4 L11 9 L15 2 L22 12" />
-                </svg>
-                <div className="h-[1px] bg-amber-700/50 grow" />
-              </div>
-            </div>
-
-            {/* Right logo: Co-operative Department KPK mark from public/new assests/updated Logo + Badge */}
-            <div className="w-28 shrink-0 flex flex-col items-center pt-0.5">
-              <img
-                src="/new%20assests/updated%20Logo/cooperative-department-kpk-logo.png"
-                alt="Co-operative Department KPK"
-                className="h-[68px] w-auto object-contain block"
-                onError={(e) => {
-                  e.currentTarget.src = '/invoice/cooperative-department-kpk-logo.png';
-                }}
-              />
-              {/* Badge: Page 1: ADMIN COPY (OFFICIAL VERIFIED RECEIPT) | Page 2: MEMBER COPY (OFFICIAL VERIFIED RECEIPT) */}
-              <div
-                className="mt-1 px-2.5 py-0.5 rounded-full border border-slate-400 text-center shadow-2xs w-full max-w-[125px]"
-                style={{
-                  backgroundColor: '#f1f5f1',
-                  borderColor: '#94a3b8',
-                  WebkitPrintColorAdjust: 'exact',
-                  printColorAdjust: 'exact',
-                }}
-              >
-                <div className="text-[8px] font-black tracking-wider leading-tight text-[#1c3829] uppercase">
-                  {badgeMain}
-                </div>
-                <div className="text-[6.5px] font-bold text-slate-600 tracking-tight leading-tight uppercase">
-                  {badgeSub}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Title: PAYMENT RECEIPT with side divider lines */}
-          <div className="flex items-center justify-center gap-3 my-1.5">
-            <div className="h-[1.5px] bg-gradient-to-r from-transparent via-amber-700/40 to-amber-700/70 w-24" />
-            <div
-              className="px-7 py-0.5 rounded-full bg-[#edf2ec] border border-[#c6d7c4] shadow-2xs"
-              style={{
-                backgroundColor: '#edf2ec',
-                borderColor: '#c6d7c4',
-                WebkitPrintColorAdjust: 'exact',
-                printColorAdjust: 'exact',
-              }}
-            >
-              <span className="font-serif font-black text-base sm:text-lg tracking-[0.2em] text-[#1a3826]">
-                PAYMENT RECEIPT
-              </span>
-            </div>
-            <div className="h-[1.5px] bg-gradient-to-l from-transparent via-amber-700/40 to-amber-700/70 w-24" />
-          </div>
-        </div>
+        <SocietyLetterhead
+          badgeMain={badgeMain}
+          badgeSub={badgeSub}
+          title="PAYMENT RECEIPT"
+        />
 
         {/* ═════════════════════════════════════════════════════════════════ */}
         {/* 1. RECEIPT DETAILS                                                */}
@@ -645,7 +589,7 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
               <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
               <span className="text-[11px] font-semibold text-slate-700 shrink-0">Receipt Date</span>
               <div className="grow border border-slate-400 rounded-md bg-white px-2.5 py-0.5 font-mono font-bold text-[11.5px] text-slate-900 tracking-wider shadow-2xs">
-                {slip.verifiedDate}
+                {formatDateDDMMYYYY(slip.verifiedDate)}
               </div>
             </div>
           </div>
@@ -683,7 +627,7 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
                 />
                 <FormUnderlineField
                   label="Deposit Date"
-                  value={slip.depositDate}
+                  value={formatDateDDMMYYYY(slip.depositDate)}
                   labelWidth="160px"
                 />
               </div>
@@ -891,7 +835,7 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
             </div>
             <div className="border border-slate-400 rounded-md bg-white p-2 h-[120px] flex flex-col justify-center text-[9px] text-slate-700 leading-relaxed shadow-2xs">
               <ol className="list-decimal pl-3 space-y-1 font-medium">
-                <li>Please make sure to pay the installment {slip.dueDayText || dueDayText || 'before 05th day of each month'}.</li>
+                <li>Please make sure to pay the installment {slip.dueDayText || dueDayText || 'before 01st day of each month'}.</li>
                 <li>Don’t forget to receive the duly stamped receipt from the treasurer.</li>
                 <li>Keep the receipt in original with your plot file, which shall be demanded at time of dues clearance certificate.</li>
               </ol>
@@ -928,9 +872,20 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
             </div>
             <div className="border border-slate-400 rounded-md bg-white p-1 h-[120px] flex flex-col items-center justify-center text-center shadow-2xs overflow-hidden">
               {isPreviewMode ? (
-                <div className="w-[66px] h-[66px] bg-amber-50/80 border border-amber-300 rounded-md flex flex-col items-center justify-center text-amber-900 text-[8px] font-bold select-none p-1 text-center">
-                  <span>PREVIEW ONLY</span>
-                  <span className="text-[6.5px] font-medium text-amber-700 mt-0.5">NO QR CODE</span>
+                <div className="flex flex-col items-center justify-center w-full px-1">
+                  <div className="w-[66px] h-[66px] bg-amber-50/80 border border-amber-300 rounded-md flex flex-col items-center justify-center text-amber-900 text-[8px] font-bold select-none p-1 text-center">
+                    <span>PREVIEW ONLY</span>
+                    <span className="text-[6.5px] font-medium text-amber-700 mt-0.5">NO QR CODE</span>
+                  </div>
+                  <span className="text-[8.5px] font-bold text-slate-700 leading-tight mt-0.5">
+                    Scan to Verify
+                  </span>
+                  <span
+                    className="text-[6.5px] font-mono text-slate-600 leading-[1.1] max-w-full break-all select-all mt-0.5"
+                    title={verifyCaption}
+                  >
+                    {verifyCaption}
+                  </span>
                 </div>
               ) : qrDataUri ? (
                 <div className="flex flex-col items-center justify-center w-full px-1">
@@ -944,9 +899,9 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
                   </span>
                   <span
                     className="text-[6.5px] font-mono text-slate-600 leading-[1.1] max-w-full break-all select-all mt-0.5"
-                    title={verifyAddress}
+                    title={verifyCaption}
                   >
-                    {verifyAddress}
+                    {verifyCaption}
                   </span>
                 </div>
               ) : (
@@ -1098,6 +1053,28 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
           }
+          .official-slip-page.fill-page {
+            width: 210mm !important;
+            min-height: 296mm !important;
+            height: 296mm !important;
+            max-height: 296mm !important;
+            margin: 0 auto !important;
+            padding: 7mm 9mm !important;
+            box-sizing: border-box !important;
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
+            overflow: hidden !important;
+            display: flex !important;
+            flex-direction: column !important;
+            justify-content: space-between !important;
+          }
+          .official-slip-page.fill-page .official-slip-container {
+            height: 100% !important;
+            padding: 6mm 8mm !important;
+            display: flex !important;
+            flex-direction: column !important;
+            justify-content: space-between !important;
+          }
           .official-slip-container {
             width: 100% !important;
             height: 100% !important;
@@ -1114,7 +1091,7 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
   );
 };
 
-interface OfficialA4PaymentSlipProps {
+export interface OfficialA4PaymentSlipProps {
   slip: SlipRenderModel;
   submission?: ReceiptSubmission;
   viewMode?: 'admin' | 'customer' | 'full';
@@ -1125,6 +1102,7 @@ interface OfficialA4PaymentSlipProps {
   otherCategoryLabel?: string;
   receiptType?: string;
   isPreview?: boolean;
+  fillPage?: boolean;
 }
 
 /**
@@ -1144,6 +1122,7 @@ export const OfficialA4PaymentSlip: React.FC<OfficialA4PaymentSlipProps> = ({
   otherCategoryLabel,
   receiptType,
   isPreview,
+  fillPage = false,
 }) => {
   const handlePrint = () => {
     window.print();
@@ -1164,6 +1143,7 @@ export const OfficialA4PaymentSlip: React.FC<OfficialA4PaymentSlipProps> = ({
           otherCategoryLabel={otherCategoryLabel}
           receiptType={receiptType}
           isPreview={isPreview}
+          fillPage={fillPage}
         />
       </div>
     );
@@ -1235,7 +1215,7 @@ export const OfficialA4PaymentSlip: React.FC<OfficialA4PaymentSlipProps> = ({
         <div className="p-4 sm:p-8 space-y-8 bg-slate-200 print:bg-white print:p-0 print:space-y-0 text-slate-900">
           {/* Member Portal Print: Shows Member Copy only (1 Page) */}
           {isCustomerView ? (
-            <div className="official-slip-page-wrapper">
+            <div className={`official-slip-page-wrapper ${fillPage ? 'fill-page' : ''}`}>
               <OfficialReceiptCopy
                 slip={slip}
                 copyBadgeText="MEMBER COPY (OFFICIAL VERIFIED RECEIPT)"
@@ -1244,13 +1224,14 @@ export const OfficialA4PaymentSlip: React.FC<OfficialA4PaymentSlipProps> = ({
                 otherCategoryLabel={otherCategoryLabel}
                 receiptType={receiptType}
                 isPreview={isPreview}
+                fillPage={fillPage}
               />
             </div>
           ) : (
             /* Admin Print: Shows Page 1 (Admin copy) then Page 2 (Member copy) */
             <>
               {/* PAGE 1: ADMIN COPY */}
-              <div className="official-slip-page-wrapper page-break">
+              <div className={`official-slip-page-wrapper page-break ${fillPage ? 'fill-page' : ''}`}>
                 <OfficialReceiptCopy
                   slip={slip}
                   copyBadgeText="ADMIN COPY (OFFICIAL VERIFIED RECEIPT)"
@@ -1259,11 +1240,12 @@ export const OfficialA4PaymentSlip: React.FC<OfficialA4PaymentSlipProps> = ({
                   otherCategoryLabel={otherCategoryLabel}
                   receiptType={receiptType}
                   isPreview={isPreview}
+                  fillPage={fillPage}
                 />
               </div>
 
               {/* PAGE 2: MEMBER COPY */}
-              <div className="official-slip-page-wrapper">
+              <div className={`official-slip-page-wrapper ${fillPage ? 'fill-page' : ''}`}>
                 <OfficialReceiptCopy
                   slip={slip}
                   copyBadgeText="MEMBER COPY (OFFICIAL VERIFIED RECEIPT)"
@@ -1272,6 +1254,7 @@ export const OfficialA4PaymentSlip: React.FC<OfficialA4PaymentSlipProps> = ({
                   otherCategoryLabel={otherCategoryLabel}
                   receiptType={receiptType}
                   isPreview={isPreview}
+                  fillPage={fillPage}
                 />
               </div>
             </>

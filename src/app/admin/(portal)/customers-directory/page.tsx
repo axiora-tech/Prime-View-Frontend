@@ -31,7 +31,8 @@ import {
   Check,
   Clock,
   Loader2,
-  ChevronDown
+  ChevronDown,
+  Printer
 } from 'lucide-react';
 import { getActiveAdminSession } from '@/lib/dal/adminAuth';
 import { AdminTableSkeleton } from '@/components/ui/skeleton';
@@ -47,6 +48,7 @@ import {
   CustomerDirectoryPlot
 } from '@/lib/dal/customers';
 import { AdminSession } from '@/lib/mock/types';
+import { syncQueryToUrl } from '@/lib/hooks/useInstantTableFilter';
 import { formatCnic } from '@/lib/utils/cnic';
 import { AdminActionToast } from '@/components/admin/AdminActionToast';
 import { toSafeErrorMessage } from '@/lib/safeError';
@@ -232,6 +234,7 @@ function CustomersDirectoryContent() {
   const statusFilterRef = useRef(statusFilter);
   useEffect(() => { statusFilterRef.current = statusFilter; }, [statusFilter]);
   const filterAbortRef = useRef<AbortController | null>(null);
+  const debounceTimerRef = React.useRef<NodeJS.Timeout | null>(null);
 
   const handleStatusFilterChange = (newStatus: 'all' | 'needs_registration' | 'active' | 'suspended' | 'strikes') => {
     if (newStatus === statusFilter && loading) return;
@@ -256,8 +259,7 @@ function CustomersDirectoryContent() {
         setTotalRecords(cached.total);
         setLoading(false);
       } else {
-        // Clear previous filter's records immediately so old data does not flash under new filter
-        setCustomers([]);
+        // Keep previous rows visible while loading (no blank table)
         setLoading(true);
       }
       loadData(s, 1, search, newStatus, false, signal);
@@ -375,17 +377,30 @@ function CustomersDirectoryContent() {
 
   useEffect(() => {
     const t = setTimeout(() => {
-      if (search !== searchInput) {
-        setSearch(searchInput);
+      const trimmed = searchInput.trim();
+      const isSingleNonDigit = trimmed.length === 1 && !/^\d$/.test(trimmed);
+      if (isSingleNonDigit) return; // 2-character minimum unless single digit
+      if (search !== trimmed) {
+        setSearch(trimmed);
         setPage(1);
         const s = session || getActiveAdminSession();
         if (s) {
-          loadData(s, 1, searchInput, statusFilterRef.current, false);
+          if (filterAbortRef.current) filterAbortRef.current.abort();
+          filterAbortRef.current = new AbortController();
+          loadData(s, 1, trimmed, statusFilterRef.current, false, filterAbortRef.current.signal);
         }
       }
     }, 250);
     return () => clearTimeout(t);
   }, [searchInput, search, session, loadData]);
+
+  useEffect(() => {
+    syncQueryToUrl({
+      search,
+      statusFilter,
+      page,
+    });
+  }, [search, statusFilter, page]);
 
   useEffect(() => {
     setMounted(true);
@@ -665,6 +680,19 @@ function CustomersDirectoryContent() {
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                const trimmed = searchInput.trim();
+                setSearch(trimmed);
+                setPage(1);
+                const s = session || getActiveAdminSession();
+                if (s) {
+                  if (filterAbortRef.current) filterAbortRef.current.abort();
+                  filterAbortRef.current = new AbortController();
+                  loadData(s, 1, trimmed, statusFilterRef.current, false, filterAbortRef.current.signal);
+                }
+              }
+            }}
             placeholder="Search by Name, Membership #, CNIC, Plot..."
             className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
           />
@@ -756,7 +784,7 @@ function CustomersDirectoryContent() {
 
       {/* Mobile Stacked Cards (< 768px) */}
       <div className="md:hidden space-y-3">
-        {loading && customers.length === 0 ? (
+        {loading && !hasLoadedOnce && customers.length === 0 ? (
           Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3 animate-pulse">
               <div className="flex items-center gap-2.5">
@@ -1095,7 +1123,7 @@ function CustomersDirectoryContent() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-xs">
-            {loading && customers.length === 0 ? (
+            {loading && !hasLoadedOnce && customers.length === 0 ? (
               Array.from({ length: 6 }).map((_, i) => (
                 <tr key={i} className="animate-pulse">
                   <td className="py-3.5 px-4 min-w-[220px]"><div className="h-4 w-28 bg-slate-200 rounded" /></td>
@@ -1438,7 +1466,7 @@ function CustomersDirectoryContent() {
             <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
               <div className="flex items-center gap-3">
                 {(() => {
-                  const memberAvatar = dossierCustomer.applicantPhotoUrl || null;
+                  const memberAvatar = (dossierCustomerDetail as any)?.applicantPhotoUrl || dossierCustomer.applicantPhotoUrl || null;
                   if (memberAvatar) {
                     return (
                       <div className="w-10 h-10 rounded-xl overflow-hidden border border-slate-200/90 shadow-xs shrink-0 ring-1 ring-slate-900/5 bg-white">
@@ -1637,6 +1665,22 @@ function CustomersDirectoryContent() {
                             </div>
 
                             <div className="flex items-center gap-2">
+                              {p.paymentType === 'installment' && p.bookingId && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    window.open(
+                                      `/admin/plan-print/${p.bookingId}?customerId=${dossierCustomer.id}`,
+                                      '_blank'
+                                    );
+                                  }}
+                                  title="Print Official Installment Plan"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
+                                >
+                                  <Printer className="w-3.5 h-3.5 text-white" />
+                                  <span>Print Plan</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => setExpandedPlotId(isExpanded ? null : plotKey)}
@@ -1829,7 +1873,8 @@ function CustomersDirectoryContent() {
                     customerId={dossierCustomer.id}
                     customerName={dossierCustomer.fullName}
                     membershipNo={dossierCustomer.membershipNo}
-                    readOnly={true}
+                    applicantPhotoUrl={(dossierCustomerDetail as any)?.applicantPhotoUrl || dossierCustomer.applicantPhotoUrl}
+                    readOnly={false}
                   />
                 </div>
               )}

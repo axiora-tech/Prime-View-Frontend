@@ -70,7 +70,7 @@ export const MapSection: React.FC = () => {
             {/* Action Buttons */}
             <div className="flex flex-wrap gap-3 pt-1">
               <a
-                href="https://maps.google.com/?q=34.0538,73.1534"
+                href="https://www.google.com/maps/dir/?api=1&destination=34.065722,73.196583"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 bg-verified-green hover:bg-[#137547] text-white font-sans text-xs font-bold px-6 py-3 rounded-xl shadow-xs transition-colors duration-150 uppercase tracking-wider"
@@ -96,7 +96,7 @@ export const MapSection: React.FC = () => {
               <div className="relative w-full h-[360px] sm:h-[420px] rounded-xl overflow-hidden border border-stone bg-[#EFE7DA]/40">
                 <iframe
                   title="Prime View Abbottabad Satellite Location Map"
-                  src="https://www.google.com/maps/embed?origin=mfe&pb=!1m4!2m1!1s34.0538,73.1534!5e1!6i13"
+                  src="https://www.google.com/maps?q=34.065722,73.196583&z=17&output=embed"
                   width="100%"
                   height="100%"
                   style={{ border: 0 }}
