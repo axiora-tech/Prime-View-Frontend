@@ -67,7 +67,14 @@ export async function isExecutableReceiptFile(file: File): Promise<boolean> {
 export async function submitPaymentReceipt(
   _customerId: string,
   input: SubmitReceiptInput
-): Promise<{ ok: boolean; receipt?: ReceiptSubmission; error?: string; message?: string }> {
+): Promise<{
+  ok: boolean;
+  receipt?: ReceiptSubmission;
+  error?: string;
+  message?: string;
+  fieldErrors?: Record<string, string>;
+  referenceId?: string;
+}> {
   const token = getMemberToken();
   const bank = (input.depositoryBank || input.bankName || '').trim();
 
@@ -95,11 +102,13 @@ export async function submitPaymentReceipt(
       rawMsg.includes('disallowed_executable_content') ||
       rawMsg.includes('program content') ||
       rawMsg.includes('disallowed executable');
-    const msg = isExec ? DISALLOWED_EXECUTABLE_MESSAGE : (res.message || 'Failed to submit payment receipt.');
+    const msg = isExec ? DISALLOWED_EXECUTABLE_MESSAGE : (res.message || res.error || 'Failed to submit payment receipt.');
     return {
       ok: false,
       error: msg,
       message: msg,
+      fieldErrors: res.fieldErrors,
+      referenceId: res.referenceId,
     };
   }
 

@@ -4,8 +4,23 @@
  */
 
 import { API_BASE_URL, getApiBaseUrl } from './apiBase';
-import { toSafeErrorMessage, GENERAL_SAFE_ERROR } from './safeError';
-export { API_BASE_URL, getApiBaseUrl, toSafeErrorMessage, GENERAL_SAFE_ERROR };
+import {
+  toSafeErrorMessage,
+  GENERAL_SAFE_ERROR,
+  NETWORK_ERROR_MESSAGE,
+  TIMEOUT_ERROR_MESSAGE,
+  SERVICE_UNAVAILABLE_MESSAGE,
+  extractReferenceId,
+} from './safeError';
+export {
+  API_BASE_URL,
+  getApiBaseUrl,
+  toSafeErrorMessage,
+  GENERAL_SAFE_ERROR,
+  NETWORK_ERROR_MESSAGE,
+  TIMEOUT_ERROR_MESSAGE,
+  SERVICE_UNAVAILABLE_MESSAGE,
+};
 
 const ADMIN_SESSION_KEY = 'prime_view_admin_session';
 const MEMBER_SESSION_KEY = 'prime_view_member_session';
@@ -55,42 +70,75 @@ export interface ApiResponse<T> {
   message?: string;
   status?: number;
   details?: any;
+  fieldErrors?: Record<string, string>;
+  referenceId?: string;
 }
 
-function sanitizeErrorMessage(rawMessage?: any, rawError?: any): string {
-  const combined = `${rawMessage || ''} ${rawError || ''}`.toLowerCase();
-  if (
-    combined.includes('disallowed_executable_content') ||
-    combined.includes('disallowed executable') ||
-    combined.includes('program content')
-  ) {
-    return 'This file was not accepted. A receipt must be a photo or a PDF. This file contains program content, so it cannot be uploaded.';
+function resolveHttpErrorMessage(res: Response, body: any): { message: string; fieldErrors?: Record<string, string>; referenceId?: string } {
+  const status = res.status;
+  const fieldErrors: Record<string, string> | undefined = body?.fieldErrors || undefined;
+  const referenceId: string | undefined = body?.referenceId || res.headers?.get('x-correlation-id') || extractReferenceId(body?.message) || undefined;
+
+  // 1. Session Expiry
+  if (status === 401) {
+    return {
+      message: 'Your session has expired. Please sign in again.',
+      fieldErrors,
+      referenceId,
+    };
   }
 
-  if (Array.isArray(rawMessage)) {
-    return rawMessage.join(', ');
+  // 2. Permission Denied
+  if (status === 403) {
+    const rawForbidden = body?.message || body?.error;
+    const cleanMsg = typeof rawForbidden === 'string' && rawForbidden.trim()
+      ? toSafeErrorMessage(rawForbidden)
+      : 'You do not have permission to perform this action.';
+    return {
+      message: cleanMsg,
+      fieldErrors,
+      referenceId,
+    };
   }
-  if (typeof rawMessage === 'string' && rawMessage.trim()) {
-    const text = rawMessage.trim();
-    if (!text.includes('    at ') && !text.includes('PrismaClient') && !text.includes('syntax error')) {
-      return text;
-    }
+
+  // 3. Rate Limiting
+  if (status === 429) {
+    return {
+      message: 'Too many requests. Please wait a moment before trying again.',
+      fieldErrors,
+      referenceId,
+    };
   }
-  if (typeof rawError === 'string' && rawError.trim()) {
-    const text = rawError.trim();
-    if (!text.includes('    at ') && !text.includes('PrismaClient') && !text.includes('syntax error')) {
-      return text;
-    }
+
+  // 4. Temporary Heavy Load
+  if (status === 503) {
+    return {
+      message: SERVICE_UNAVAILABLE_MESSAGE,
+      fieldErrors,
+      referenceId,
+    };
   }
-  if (rawMessage !== undefined && rawMessage !== null) {
-    const sanitized = toSafeErrorMessage(rawMessage);
-    if (sanitized !== GENERAL_SAFE_ERROR) return sanitized;
+
+  // 5. Unexpected Server Errors (5xx)
+  if (status >= 500) {
+    const message = referenceId
+      ? `We couldn't complete your request right now. Please contact support with reference ID: ${referenceId}.`
+      : "We couldn't complete your request right now. Please try again shortly.";
+    return {
+      message,
+      fieldErrors,
+      referenceId,
+    };
   }
-  if (rawError !== undefined && rawError !== null) {
-    const sanitized = toSafeErrorMessage(rawError);
-    if (sanitized !== GENERAL_SAFE_ERROR) return sanitized;
-  }
-  return typeof rawMessage === 'string' ? rawMessage : typeof rawError === 'string' ? rawError : GENERAL_SAFE_ERROR;
+
+  // 6. Client / Validation / Conflict errors (400, 404, 409)
+  const rawMsg = body?.message || body?.error || '';
+  const safeMsg = toSafeErrorMessage(rawMsg);
+  return {
+    message: safeMsg,
+    fieldErrors,
+    referenceId,
+  };
 }
 
 /**
@@ -104,20 +152,23 @@ export async function apiGet<T>(path: string, token?: string, signal?: AbortSign
     });
     const body = await res.json().catch(() => null);
     if (!res.ok) {
-      const safeMsg = sanitizeErrorMessage(body?.message, body?.error);
+      const errInfo = resolveHttpErrorMessage(res, body);
       return {
         ok: false,
-        error: safeMsg,
-        message: safeMsg,
+        error: errInfo.message,
+        message: errInfo.message,
         status: res.status,
+        details: body,
+        fieldErrors: errInfo.fieldErrors,
+        referenceId: errInfo.referenceId,
       };
     }
     return { ok: true, data: (body?.data !== undefined ? body.data : body) as T, status: res.status };
   } catch (err: any) {
     if (err?.name === 'AbortError') {
-      return { ok: false, error: 'REQUEST_ABORTED' };
+      return { ok: false, error: TIMEOUT_ERROR_MESSAGE, message: TIMEOUT_ERROR_MESSAGE, status: 0 };
     }
-    return { ok: false, error: GENERAL_SAFE_ERROR, message: GENERAL_SAFE_ERROR };
+    return { ok: false, error: NETWORK_ERROR_MESSAGE, message: NETWORK_ERROR_MESSAGE, status: 0 };
   }
 }
 
@@ -142,18 +193,23 @@ export async function apiPost<T>(
     });
     const body = await res.json().catch(() => null);
     if (!res.ok) {
-      const safeMsg = sanitizeErrorMessage(body?.message, body?.error);
+      const errInfo = resolveHttpErrorMessage(res, body);
       return {
         ok: false,
-        error: safeMsg,
-        message: safeMsg,
+        error: errInfo.message,
+        message: errInfo.message,
         status: res.status,
         details: body,
+        fieldErrors: errInfo.fieldErrors,
+        referenceId: errInfo.referenceId,
       };
     }
     return { ok: true, data: (body?.data !== undefined ? body.data : body) as T, status: res.status };
-  } catch {
-    return { ok: false, error: GENERAL_SAFE_ERROR, message: GENERAL_SAFE_ERROR };
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      return { ok: false, error: TIMEOUT_ERROR_MESSAGE, message: TIMEOUT_ERROR_MESSAGE, status: 0 };
+    }
+    return { ok: false, error: NETWORK_ERROR_MESSAGE, message: NETWORK_ERROR_MESSAGE, status: 0 };
   }
 }
 
@@ -169,17 +225,23 @@ export async function apiPatch<T>(path: string, bodyData: any, token?: string): 
     });
     const body = await res.json().catch(() => null);
     if (!res.ok) {
-      const safeMsg = sanitizeErrorMessage(body?.message, body?.error);
+      const errInfo = resolveHttpErrorMessage(res, body);
       return {
         ok: false,
-        error: safeMsg,
-        message: safeMsg,
+        error: errInfo.message,
+        message: errInfo.message,
         status: res.status,
+        details: body,
+        fieldErrors: errInfo.fieldErrors,
+        referenceId: errInfo.referenceId,
       };
     }
     return { ok: true, data: (body?.data !== undefined ? body.data : body) as T, status: res.status };
-  } catch {
-    return { ok: false, error: GENERAL_SAFE_ERROR, message: GENERAL_SAFE_ERROR };
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      return { ok: false, error: TIMEOUT_ERROR_MESSAGE, message: TIMEOUT_ERROR_MESSAGE, status: 0 };
+    }
+    return { ok: false, error: NETWORK_ERROR_MESSAGE, message: NETWORK_ERROR_MESSAGE, status: 0 };
   }
 }
 
@@ -194,21 +256,24 @@ export async function apiDelete<T = any>(path: string, token?: string): Promise<
     });
     const body = await res.json().catch(() => null);
     if (!res.ok) {
-      const safeMsg = sanitizeErrorMessage(body?.message, body?.error);
+      const errInfo = resolveHttpErrorMessage(res, body);
       return {
         ok: false,
-        error: safeMsg,
-        message: safeMsg,
+        error: errInfo.message,
+        message: errInfo.message,
         status: res.status,
+        details: body,
+        fieldErrors: errInfo.fieldErrors,
+        referenceId: errInfo.referenceId,
       };
     }
     return { ok: true, data: (body?.data !== undefined ? body.data : body) as T, status: res.status };
-  } catch {
-    return { ok: false, error: GENERAL_SAFE_ERROR, message: GENERAL_SAFE_ERROR };
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      return { ok: false, error: TIMEOUT_ERROR_MESSAGE, message: TIMEOUT_ERROR_MESSAGE, status: 0 };
+    }
+    return { ok: false, error: NETWORK_ERROR_MESSAGE, message: NETWORK_ERROR_MESSAGE, status: 0 };
   }
 }
 
 export * from './requestLanes';
-
-
-

@@ -8,7 +8,7 @@ import { siteConfig } from '@/data/site';
 import { useAuth } from '@/lib/hooks/useAuth';
 
 import { Shield, ArrowRight, AlertCircle, ArrowLeft, Eye, EyeOff, Ban, Mail, Phone, MapPin } from 'lucide-react';
-import { toSafeErrorMessage } from '@/lib/safeError';
+import { toSafeErrorMessage, NETWORK_ERROR_MESSAGE } from '@/lib/safeError';
 import { SOCIETY_CONTACT } from '@/lib/constants/societyContact';
 
 export default function MemberLoginPage() {
@@ -43,7 +43,7 @@ export default function MemberLoginPage() {
         setErrorMessage(msg);
       }
     } catch {
-      setErrorMessage('Something went wrong. Please try again.');
+      setErrorMessage(NETWORK_ERROR_MESSAGE);
     } finally {
       setIsSubmitting(false);
     }

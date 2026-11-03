@@ -63,6 +63,8 @@ export async function createBookingRequest(
   request?: BookingRequestItem;
   error?: string;
   message?: string;
+  fieldErrors?: Record<string, string>;
+  referenceId?: string;
 }> {
   const res = await apiPost<{ ok: boolean; request: BookingRequestItem }>(
     '/booking-requests',
@@ -73,7 +75,9 @@ export async function createBookingRequest(
     return {
       ok: false,
       error: res.error,
-      message: res.error || 'Failed to submit booking request.',
+      message: res.message || res.error || 'Failed to submit booking request.',
+      fieldErrors: res.fieldErrors,
+      referenceId: res.referenceId,
     };
   }
   return {

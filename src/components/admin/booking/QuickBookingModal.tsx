@@ -5,7 +5,7 @@ import { Lock, X, AlertTriangle, AlertCircle, Check, Send } from 'lucide-react';
 import { AdminSession } from '@/lib/mock/types';
 import { formatCnic } from '@/lib/utils/cnic';
 import { formatPhone } from '@/lib/utils/phone';
-import { toSafeErrorMessage } from '@/lib/safeError';
+import { toSafeErrorMessage, NETWORK_ERROR_MESSAGE } from '@/lib/safeError';
 
 function toPlainNumber(val: any): number {
   if (typeof val === 'number') return isNaN(val) ? 0 : val;
@@ -205,6 +205,7 @@ export function QuickBookingModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setGeneralError(null);
 
     if (!validate()) return;
@@ -249,7 +250,7 @@ export function QuickBookingModal({
           onClose();
         } else {
           const msg = toSafeErrorMessage(res.message || res.error || 'Failed to complete quick booking.');
-          handleServerError(msg);
+          handleServerError(msg, res.fieldErrors, res.referenceId);
         }
       } else {
         // Sub-admin Booking Request (Point 2: sub-admin cannot directly book)
@@ -277,30 +278,63 @@ export function QuickBookingModal({
           onClose();
         } else {
           const msg = toSafeErrorMessage(res.message || res.error || 'Failed to submit booking request.');
-          handleServerError(msg);
+          handleServerError(msg, res.fieldErrors, res.referenceId);
         }
       }
     } catch {
-      setGeneralError('An unexpected network or server error occurred. Please try again.');
+      setGeneralError(NETWORK_ERROR_MESSAGE);
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleServerError = (msg: string) => {
-    const lower = msg.toLowerCase();
+  const handleServerError = (
+    msg: string,
+    incomingFieldErrors?: Record<string, string>,
+    referenceId?: string
+  ) => {
+    let finalMsg = msg;
+    if (referenceId && !finalMsg.includes(referenceId)) {
+      finalMsg = `${finalMsg} (Ref: ${referenceId})`;
+    }
+
+    if (incomingFieldErrors && Object.keys(incomingFieldErrors).length > 0) {
+      const mapped: Record<string, string> = {};
+      const fieldMap: Record<string, string> = {
+        price: 'price',
+        plotPrice: 'price',
+        cnic: 'cnic',
+        phone: 'phone',
+        mobile: 'phone',
+        city: 'city',
+        paymentReference: 'paymentReference',
+        paperInstallmentRef: 'paymentReference',
+        customerName: 'customerName',
+        name: 'customerName',
+        email: 'email',
+      };
+      for (const [k, v] of Object.entries(incomingFieldErrors)) {
+        const target = fieldMap[k] || k;
+        mapped[target] = v;
+      }
+      setFieldErrors((prev) => ({ ...prev, ...mapped }));
+      setGeneralError(finalMsg);
+      return;
+    }
+
+    const lower = finalMsg.toLowerCase();
     if (lower.includes('price')) {
-      setFieldErrors((prev) => ({ ...prev, price: msg }));
+      setFieldErrors((prev) => ({ ...prev, price: finalMsg }));
     } else if (lower.includes('cnic')) {
-      setFieldErrors((prev) => ({ ...prev, cnic: msg }));
-    } else if (lower.includes('phone')) {
-      setFieldErrors((prev) => ({ ...prev, phone: msg }));
+      setFieldErrors((prev) => ({ ...prev, cnic: finalMsg }));
+    } else if (lower.includes('phone') || lower.includes('mobile')) {
+      setFieldErrors((prev) => ({ ...prev, phone: finalMsg }));
     } else if (lower.includes('city')) {
-      setFieldErrors((prev) => ({ ...prev, city: msg }));
+      setFieldErrors((prev) => ({ ...prev, city: finalMsg }));
     } else if (lower.includes('reference')) {
-      setFieldErrors((prev) => ({ ...prev, paymentReference: msg }));
+      setFieldErrors((prev) => ({ ...prev, paymentReference: finalMsg }));
     } else {
-      setGeneralError(msg);
+      setGeneralError(finalMsg);
     }
   };
 
