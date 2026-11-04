@@ -337,7 +337,7 @@ function SalesHistoryContent() {
       return;
     }
 
-    loadData(cur, page, false);
+    loadData(cur, filtersRef.current.page || 1, false);
 
     // 30-second refresh in background Lane 2
     const interval = setInterval(() => {
@@ -349,7 +349,7 @@ function SalesHistoryContent() {
     }, 30000);
 
     return () => clearInterval(interval);
-  }, [router, loadData, page]);
+  }, [router, loadData]);
 
   // Flash feedback auto-clear (8s)
   useEffect(() => {

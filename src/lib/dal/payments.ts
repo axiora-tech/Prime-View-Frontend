@@ -3,7 +3,7 @@ import { requireMemberSession } from './auth';
 import { handleMemberSessionExpired } from './auth';
 import { apiGet } from '../api';
 import { computePlotLedger } from '../ledger/plotLedger';
-import { fetchWith60sCache } from './apiCache';
+import { fetchWith60sCache, setCache } from './apiCache';
 import { getMemberRawPlots } from './plots';
 import { sortLedgerBills } from '../utils/ledgerSort';
 
@@ -43,10 +43,30 @@ export interface PaymentTransaction {
   transactionRef?: string;
 }
 
-export async function getMemberRawPayments(token: string, customerId: string, signal?: AbortSignal): Promise<any[]> {
-  const cacheKey = `/me/payments:${customerId}`;
+export async function getMemberRawPayments(
+  token: string,
+  customerId: string,
+  plotIdOrSignal?: string | AbortSignal,
+  maybeSignal?: AbortSignal
+): Promise<any[]> {
+  let plotId: string | undefined;
+  let signal: AbortSignal | undefined;
+
+  if (typeof plotIdOrSignal === 'string') {
+    plotId = plotIdOrSignal;
+    signal = maybeSignal;
+  } else if (plotIdOrSignal && typeof (plotIdOrSignal as any).aborted === 'boolean') {
+    signal = plotIdOrSignal as AbortSignal;
+  } else {
+    signal = maybeSignal;
+  }
+
+  const normalizedPlotId = plotId && plotId !== 'all' ? plotId.trim() : 'all';
+  const cacheKey = `/me/payments:${customerId}:${normalizedPlotId}`;
+
   return fetchWith60sCache(cacheKey, async () => {
-    const paymentsRes = await apiGet<any[]>('/me/payments', token, signal);
+    const query = normalizedPlotId !== 'all' ? `?plotId=${encodeURIComponent(normalizedPlotId)}` : '';
+    const paymentsRes = await apiGet<any[]>(`/me/payments${query}`, token, signal);
 
     if (!paymentsRes.ok) {
       if (paymentsRes.error === 'REQUEST_ABORTED') {
@@ -60,7 +80,11 @@ export async function getMemberRawPayments(token: string, customerId: string, si
       throw new Error(paymentsRes.error || 'FETCH_FAILED');
     }
 
-    return Array.isArray(paymentsRes.data) ? paymentsRes.data : [];
+    const data = Array.isArray(paymentsRes.data) ? paymentsRes.data : [];
+    if (normalizedPlotId === 'all') {
+      setCache(`/me/payments:${customerId}`, data);
+    }
+    return data;
   });
 }
 
@@ -193,23 +217,25 @@ export async function getPaymentHistory(
   try {
     const session = requireMemberSession();
 
-    const [plotsData, paymentsData] = await Promise.all([
-      getMemberRawPlots(session.token, session.customerId, signal),
-      getMemberRawPayments(session.token, session.customerId, signal),
-    ]);
-
-    const plots = Array.isArray(plotsData) ? plotsData : [];
-    const plotMap = new Map<string, any>(plots.map((p) => [p.id, p]));
+    // Query payments directly using backend plotId filtering (eliminates redundant getMemberRawPlots call)
+    const paymentsData = await getMemberRawPayments(
+      session.token,
+      session.customerId,
+      filterPlotId,
+      signal
+    );
 
     let payments = Array.isArray(paymentsData) ? paymentsData : [];
 
     // Filter out obsolete statutory fees
     payments = payments.filter((p) => p.feeType !== 'admission_fee' && p.feeType !== 'share_subscription_fee');
 
+    // Safety guard for plot filtering
     if (filterPlotId && filterPlotId !== 'all') {
       payments = payments.filter((p) => {
-        const plot = plotMap.get(p.plotId);
-        return p.plotId === filterPlotId || (plot && plot.plotNumber === filterPlotId);
+        const pPlotId = p.plotId || p.booking?.plotId;
+        const pPlotNum = p.plotNumber || p.booking?.plot?.plotNumber;
+        return pPlotId === filterPlotId || (pPlotNum && String(pPlotNum) === filterPlotId);
       });
     }
 
@@ -221,8 +247,9 @@ export async function getPaymentHistory(
       const isPaid = (payment.status === 'paid' || paid >= amt) && !(paid > 0 && paid < amt);
       const isPartial = payment.status === 'partially_paid' || (paid > 0 && paid < amt);
       if (isPaid || isPartial || payment.transactionRef) {
-        const plot = plotMap.get(payment.plotId);
-        const plotNumber = plot ? plot.plotNumber : 'Plot';
+        const rawPlotNumber = payment.plotNumber || payment.booking?.plot?.plotNumber;
+        const plotNumber = rawPlotNumber ? String(rawPlotNumber) : 'Plot';
+        const plotId = payment.plotId || payment.booking?.plotId || '';
 
         let desc = 'Plot Payment';
         if (payment.feeType === 'plot_downpayment') {
@@ -251,7 +278,7 @@ export async function getPaymentHistory(
         transactions.push({
           id: payment.id,
           date: String(rawDate).split('T')[0],
-          plotId: payment.plotId || '',
+          plotId,
           plotNumber,
           description: desc,
           amount: displayAmount,
