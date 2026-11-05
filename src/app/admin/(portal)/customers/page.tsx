@@ -343,6 +343,7 @@ function CustomersPageContent() {
     fullName?: string;
     fatherOrHusbandName?: string;
     cnic?: string;
+    membershipNo?: string;
     phone?: string;
     email?: string;
     city?: string;
@@ -1057,9 +1058,64 @@ function CustomersPageContent() {
     }
   };
 
-  const handleMapPathAError = (errMsg: string) => {
+  const handleMapPathAError = (
+    errMsg: string,
+    incomingFieldErrors?: Record<string, string>,
+    referenceId?: string
+  ) => {
     setPathASubmitting(false);
-    const msg = errMsg || 'Failed to complete booking.';
+    let msg = errMsg || 'Failed to complete booking.';
+    if (referenceId && !msg.includes(referenceId)) {
+      msg = `${msg} (Ref: ${referenceId})`;
+    }
+
+    if (incomingFieldErrors && Object.keys(incomingFieldErrors).length > 0) {
+      const mapped: Record<string, string> = {};
+      let firstField = '';
+
+      const fieldMap: Record<string, string> = {
+        nokCnic: 'nokCnic',
+        nok_cnic: 'nokCnic',
+        cnic: 'cnic',
+        phone: 'phone',
+        email: 'email',
+        price: 'price',
+        plotPrice: 'price',
+        portalPassword: 'portalPassword',
+        password: 'portalPassword',
+        nokName: 'nokName',
+        nok_name: 'nokName',
+        plotId: 'plot',
+        plot: 'plot',
+        city: 'city',
+        mailingAddress: 'mailingAddress',
+        address: 'mailingAddress',
+        fatherOrHusbandName: 'fatherOrHusbandName',
+        father_name: 'fatherOrHusbandName',
+        membershipNo: 'membershipNo',
+        fullName: 'fullName',
+        name: 'fullName',
+      };
+
+      for (const [key, val] of Object.entries(incomingFieldErrors)) {
+        const target = fieldMap[key] || key;
+        mapped[target] = val;
+        if (!firstField) {
+          firstField = `pathA_${target}`;
+        }
+      }
+
+      setPathAFieldErrors((prev) => ({ ...prev, ...mapped }));
+      if (mapped.plot) {
+        setPathAPlotError(mapped.plot);
+      }
+      setFeedback({ type: 'error', message: msg });
+      if (firstField) {
+        setTimeout(() => scrollToField(firstField), 50);
+      }
+      return;
+    }
+
     const lower = msg.toLowerCase();
     let failedField = '';
     if (lower.includes('cnic') && (lower.includes('nok') || lower.includes('kin') || lower.includes('nominee'))) {
@@ -1110,12 +1166,76 @@ function CustomersPageContent() {
     }
   };
 
+  const handleMapPathBError = (
+    errMsg: string,
+    incomingFieldErrors?: Record<string, string>,
+    referenceId?: string
+  ) => {
+    setPathBSubmitting(false);
+    let msg = errMsg || 'Failed to attach booking.';
+    if (referenceId && !msg.includes(referenceId)) {
+      msg = `${msg} (Ref: ${referenceId})`;
+    }
+
+    if (incomingFieldErrors && Object.keys(incomingFieldErrors).length > 0) {
+      const mapped: Record<string, string> = {};
+      let firstField = '';
+
+      const fieldMap: Record<string, string> = {
+        plotId: 'plot',
+        plot: 'plot',
+        price: 'price',
+        plotPrice: 'price',
+        customer: 'customer',
+        customerId: 'customer',
+        paymentType: 'price',
+      };
+
+      for (const [key, val] of Object.entries(incomingFieldErrors)) {
+        const target = fieldMap[key] || key;
+        mapped[target] = val;
+        if (!firstField) {
+          firstField = `pathB_${target}`;
+        }
+      }
+
+      setPathBFieldErrors((prev) => ({ ...prev, ...mapped }));
+      if (mapped.plot) {
+        setPathBPlotError(mapped.plot);
+      }
+      setFeedback({ type: 'error', message: msg });
+      if (firstField) {
+        setTimeout(() => scrollToField(firstField), 50);
+      }
+      return;
+    }
+
+    const lower = msg.toLowerCase();
+    let failedField = '';
+    if (lower.includes('price')) {
+      setPathBFieldErrors((prev) => ({ ...prev, price: msg }));
+      failedField = 'pathB_price';
+    } else if (lower.includes('plot') || lower.includes('lock') || lower.includes('block')) {
+      setPathBFieldErrors((prev) => ({ ...prev, plot: msg }));
+      setPathBPlotError(msg);
+      failedField = 'pathB_plot';
+    } else if (lower.includes('customer') || lower.includes('member')) {
+      setPathBFieldErrors((prev) => ({ ...prev, customer: msg }));
+      failedField = 'pathB_customer';
+    } else {
+      setFeedback({ type: 'error', message: msg });
+    }
+    if (failedField) {
+      setTimeout(() => scrollToField(failedField), 50);
+    }
+  };
+
   // ----------------------------------------------------
   // SUBMIT PATH A (NEW CUSTOMER)
   // ----------------------------------------------------
   const handleSubmitPathA = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!session) return;
+    if (!session || pathASubmitting) return;
     setPathAPlotError(null);
     setPathAFieldErrors({});
 
@@ -1321,11 +1441,19 @@ function CustomersPageContent() {
           });
 
           if (!attachRes.ok) {
-            handleMapPathAError(attachRes.message || attachRes.error || 'Failed to attach plot to member.');
+            handleMapPathAError(
+              attachRes.message || attachRes.error || 'Failed to attach plot to member.',
+              attachRes.fieldErrors,
+              attachRes.referenceId
+            );
             return;
           }
         } else {
-          handleMapPathAError(res.message || res.error || 'Failed to assign payment plan.');
+          handleMapPathAError(
+            res.message || res.error || 'Failed to assign payment plan.',
+            res.fieldErrors,
+            res.referenceId
+          );
           return;
         }
       }
@@ -1396,7 +1524,11 @@ function CustomersPageContent() {
           setPathASubmitting(false);
           return;
         }
-        handleMapPathAError(res.message || res.error || 'Failed to complete registration.');
+        handleMapPathAError(
+          res.message || res.error || 'Failed to complete registration.',
+          res.fieldErrors,
+          res.referenceId
+        );
         return;
       }
 
@@ -1464,7 +1596,11 @@ function CustomersPageContent() {
       });
 
       if (!res.ok) {
-        handleMapPathAError(res.message || res.error || 'Failed to attach plot to member.');
+        handleMapPathAError(
+          res.message || res.error || 'Failed to attach plot to member.',
+          res.fieldErrors,
+          res.referenceId
+        );
         return;
       }
 
@@ -1511,7 +1647,11 @@ function CustomersPageContent() {
 
     if (!res.ok) {
       // NOTE: Form values are preserved on failure per specification!
-      handleMapPathAError(res.message || res.error || 'Failed to complete booking.');
+      handleMapPathAError(
+        res.message || res.error || 'Failed to complete booking.',
+        res.fieldErrors,
+        res.referenceId
+      );
       return;
     }
 
@@ -1636,7 +1776,11 @@ function CustomersPageContent() {
     });
 
     if (!res.ok) {
-      handleMapPathAError(res.message || res.error || 'Failed to complete registration.');
+      handleMapPathAError(
+        res.message || res.error || 'Failed to complete registration.',
+        res.fieldErrors,
+        res.referenceId
+      );
       setPathASubmitting(false);
       return;
     }
@@ -1794,7 +1938,7 @@ function CustomersPageContent() {
   // ----------------------------------------------------
   const handleSubmitPathB = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!session) return;
+    if (!session || pathBSubmitting) return;
     setPathBPlotError(null);
     setPathBFieldErrors({});
 
@@ -1925,26 +2069,11 @@ function CustomersPageContent() {
 
     if (!res.ok) {
       // NOTE: Form values are preserved on failure per specification!
-      setPathBSubmitting(false);
-      const msg = res.message || res.error || 'Failed to attach booking.';
-      const lower = msg.toLowerCase();
-      let failedField = '';
-      if (lower.includes('price')) {
-        setPathBFieldErrors((prev) => ({ ...prev, price: msg }));
-        failedField = 'pathB_price';
-      } else if (lower.includes('plot') || lower.includes('lock') || lower.includes('block')) {
-        setPathBFieldErrors((prev) => ({ ...prev, plot: msg }));
-        setPathBPlotError(msg);
-        failedField = 'pathB_plot';
-      } else if (lower.includes('customer') || lower.includes('member')) {
-        setPathBFieldErrors((prev) => ({ ...prev, customer: msg }));
-        failedField = 'pathB_customer';
-      } else {
-        setFeedback({ type: 'error', message: msg });
-      }
-      if (failedField) {
-        setTimeout(() => scrollToField(failedField), 50);
-      }
+      handleMapPathBError(
+        res.message || res.error || 'Failed to attach booking.',
+        res.fieldErrors,
+        res.referenceId
+      );
       return;
     }
 

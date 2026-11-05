@@ -582,7 +582,20 @@ function PaymentsContent() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (await isExecutableReceiptFile(file)) {
+    const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
+    if (file.size > MAX_FILE_SIZE) {
+      setSelectedReceiptFile(null);
+      setFormFileName('');
+      setUploadError('File size exceeds the 5MB limit. Please upload a smaller receipt image or document.');
+      e.target.value = '';
+      return;
+    }
+
+    const allowedExtensions = ['.jpg', '.jpeg', '.png', '.webp', '.pdf'];
+    const ext = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
+    const isImageOrPdf = file.type.startsWith('image/') || file.type === 'application/pdf' || allowedExtensions.includes(ext);
+
+    if (!isImageOrPdf || (await isExecutableReceiptFile(file))) {
       setSelectedReceiptFile(null);
       setFormFileName('');
       setUploadError(DISALLOWED_EXECUTABLE_MESSAGE);
@@ -800,9 +813,12 @@ function PaymentsContent() {
                 rawMsg.includes('disallowed_executable_content') ||
                 rawMsg.includes('program content') ||
                 rawMsg.includes('disallowed executable');
-              const errMsg = isExec
+              let errMsg = isExec
                 ? DISALLOWED_EXECUTABLE_MESSAGE
                 : toSafeErrorMessage(res.message || res.error || 'Failed to submit receipt.');
+              if (res.referenceId && !errMsg.includes(res.referenceId)) {
+                errMsg = `${errMsg} (Ref: ${res.referenceId})`;
+              }
               setUploadError(errMsg);
               setShowUploadModal(true);
               setReceipts((prev) =>
@@ -832,9 +848,12 @@ function PaymentsContent() {
           rawMsg.includes('disallowed_executable_content') ||
           rawMsg.includes('program content') ||
           rawMsg.includes('disallowed executable');
-        const errMsg = isExec
+        let errMsg = isExec
           ? DISALLOWED_EXECUTABLE_MESSAGE
           : toSafeErrorMessage(err?.message || 'Failed to upload receipt.');
+        if (err?.referenceId && !errMsg.includes(err.referenceId)) {
+          errMsg = `${errMsg} (Ref: ${err.referenceId})`;
+        }
         setUploadError(errMsg);
         setShowUploadModal(true);
         setReceipts((prev) =>

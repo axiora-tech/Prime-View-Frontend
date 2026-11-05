@@ -730,6 +730,10 @@ function BlockPlotsContent() {
     }
     // 1. Hide the card immediately on the same click
     setSelectedPlot(null);
+    setSelectedPlotOwner(null);
+    setSelectedPlotBooking(null);
+    setPlotReservations([]);
+    setIsLoadingPlotDetails(false);
     setActionError(null);
     setIsEditingPrice(false);
 
@@ -795,10 +799,13 @@ function BlockPlotsContent() {
           if (res.reservations) setPlotReservations(res.reservations);
           if (res.owner) setSelectedPlotOwner(res.owner);
           if (res.booking) setSelectedPlotBooking(res.booking);
+        } else {
+          setActionError(toSafeErrorMessage(res.error || 'Failed to load plot details.'));
         }
         setIsLoadingPlotDetails(false);
       }).catch((err) => {
         if (err?.message !== 'REQUEST_SUPERSEDED' && activeSelectedPlotIdRef.current === targetPlotId) {
+          setActionError('Failed to load plot details.');
           setIsLoadingPlotDetails(false);
         }
       });
@@ -2454,7 +2461,17 @@ function BlockPlotsContent() {
                 if (selectedPlot.status === 'booked' || selectedPlot.status === 'allotted') return null;
                 const activeList = plotReservations.filter((r) => r.status === 'active' && r.validUntil && new Date(r.validUntil).getTime() > Date.now());
                 const displayedList = selectedPlot.status === 'reserved' ? activeList.slice(0, 1) : activeList;
-                if (displayedList.length === 0) return null;
+                if (displayedList.length === 0) {
+                  if (selectedPlot.status === 'reserved' && isLoadingPlotDetails) {
+                    return (
+                      <div className="p-3 bg-amber-50/60 border border-amber-200 rounded-xl flex items-center justify-center gap-2 text-xs text-amber-800 shadow-2xs">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600" />
+                        <span>Loading reservation details...</span>
+                      </div>
+                    );
+                  }
+                  return null;
+                }
 
                 return (
                   <div className="space-y-2">
@@ -2580,6 +2597,15 @@ function BlockPlotsContent() {
                 const bookedCustomer = selectedPlotOwner;
                 const isAllotted = selectedPlot.status === 'allotted';
                 
+                if (isLoadingPlotDetails) {
+                  return (
+                    <div className="border border-slate-200 rounded-xl p-3 bg-slate-50/80 flex items-center justify-center gap-2 text-xs text-slate-500 shadow-2xs">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />
+                      <span>Loading member details...</span>
+                    </div>
+                  );
+                }
+
                 if (bookedCustomer?.registrationStatus === 'minimal') {
                   return (
                     <div className="bg-amber-50/80 border border-amber-300 rounded-xl p-3 space-y-2 shadow-2xs">
@@ -2679,7 +2705,9 @@ function BlockPlotsContent() {
                         )}
                       </div>
                     ) : (
-                      <div className="text-xs text-slate-600">Member details linked to active booking record.</div>
+                      <div className="text-xs text-slate-500 italic">
+                        {actionError ? 'Unable to load member details.' : 'Member details linked to active booking record.'}
+                      </div>
                     )}
                   </div>
                 );

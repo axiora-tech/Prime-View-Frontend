@@ -28,21 +28,25 @@ export default function PaymentHistoryPage() {
     }
   }, [isLoading]);
 
+  // Load plot options for the dropdown on initial page entry
+  useEffect(() => {
+    fetchPlots();
+  }, [fetchPlots]);
+
+  // When selected filter changes: refresh payment history only
   useEffect(() => {
     if (filterAbortRef.current) filterAbortRef.current.abort();
     filterAbortRef.current = new AbortController();
     fetchPaymentHistory(selectedFilter);
-    fetchPlots();
-  }, [fetchPaymentHistory, fetchPlots, selectedFilter]);
+  }, [fetchPaymentHistory, selectedFilter]);
 
-  // Real-time 30-second background refresh via Lane 2
+  // Real-time 30-second background refresh via Lane 2 (respects active filter)
   useEffect(() => {
     const intervalId = setInterval(() => {
       fetchPaymentHistory(selectedFilter, true);
-      fetchPlots(true);
     }, 30000);
     return () => clearInterval(intervalId);
-  }, [fetchPaymentHistory, fetchPlots, selectedFilter]);
+  }, [fetchPaymentHistory, selectedFilter]);
 
   const formatPKR = (val: number) =>
     new Intl.NumberFormat('en-PK', {

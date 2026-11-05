@@ -345,6 +345,8 @@ export async function createCustomerWithBooking(
   error?: string;
   reason?: string;
   message?: string;
+  fieldErrors?: Record<string, string>;
+  referenceId?: string;
 }> {
   const payload = {
     plotId: input.plotId,
@@ -375,7 +377,9 @@ export async function createCustomerWithBooking(
       ok: false,
       error: res.error,
       reason: res.error,
-      message: res.error || 'Failed to create customer with booking.',
+      message: res.message || res.error || 'Failed to create customer with booking.',
+      fieldErrors: res.fieldErrors,
+      referenceId: res.referenceId,
     };
   }
 
@@ -399,6 +403,8 @@ export async function addBookingToCustomer(
   error?: string;
   reason?: string;
   message?: string;
+  fieldErrors?: Record<string, string>;
+  referenceId?: string;
 }> {
   const payload = {
     plotId: input.plotId,
@@ -416,7 +422,9 @@ export async function addBookingToCustomer(
       ok: false,
       error: res.error,
       reason: res.error,
-      message: res.error || 'Failed to add booking to customer.',
+      message: res.message || res.error || 'Failed to add booking to customer.',
+      fieldErrors: res.fieldErrors,
+      referenceId: res.referenceId,
     };
   }
 
@@ -726,6 +734,8 @@ export async function issuePortalCredentials(
   error?: string;
   reason?: string;
   message?: string;
+  fieldErrors?: Record<string, string>;
+  referenceId?: string;
 }> {
   const res = await apiPost<{ ok: boolean; username?: string; password?: string }>(
     `/customers/${customerId}/issue-credentials`,
@@ -769,6 +779,8 @@ export async function createMinimalBooking(
   error?: string;
   reason?: string;
   message?: string;
+  fieldErrors?: Record<string, string>;
+  referenceId?: string;
 }> {
   const payload = {
     ...input,
@@ -781,7 +793,9 @@ export async function createMinimalBooking(
       ok: false,
       error: res.error,
       reason: res.error,
-      message: res.error || 'Failed to create minimal booking.',
+      message: res.message || res.error || 'Failed to create minimal booking.',
+      fieldErrors: res.fieldErrors,
+      referenceId: res.referenceId,
     };
   }
 
@@ -808,6 +822,8 @@ export async function completeMemberRegistration(
   message?: string;
   details?: any;
   existingMember?: any;
+  fieldErrors?: Record<string, string>;
+  referenceId?: string;
 }> {
   const { customerId, ...body } = input;
   const res = await apiPost<any>(
@@ -824,6 +840,8 @@ export async function completeMemberRegistration(
       message: res.error || 'Failed to complete member registration.',
       details: res.details,
       existingMember: res.details?.existingMember,
+      fieldErrors: res.fieldErrors,
+      referenceId: res.referenceId,
     };
   }
 
@@ -845,7 +863,7 @@ export async function setPaymentPlanForHeldPlot(
   customerId: string,
   plotId: string,
   input: SetPaymentPlanInput
-): Promise<{ ok: boolean; data?: any; error?: string; message?: string }> {
+): Promise<{ ok: boolean; data?: any; error?: string; message?: string; fieldErrors?: Record<string, string>; referenceId?: string }> {
   try {
     const res = await apiPost<any>(
       `/customers/${customerId}/plots/${plotId}/payment-plan`,
@@ -857,9 +875,21 @@ export async function setPaymentPlanForHeldPlot(
       clearCachePrefix('/me/plots');
       return { ok: true, data: res.data };
     }
-    return { ok: false, error: res.error || 'FAILED_TO_SET_PLAN', message: res.message || 'Failed to set payment plan.' };
+    return {
+      ok: false,
+      error: res.error || 'FAILED_TO_SET_PLAN',
+      message: res.message || 'Failed to set payment plan.',
+      fieldErrors: res.fieldErrors,
+      referenceId: res.referenceId,
+    };
   } catch (err: any) {
-    return { ok: false, error: err.error || 'FAILED_TO_SET_PLAN', message: err.message || 'Failed to set payment plan.' };
+    return {
+      ok: false,
+      error: err.error || 'FAILED_TO_SET_PLAN',
+      message: err.message || 'Failed to set payment plan.',
+      fieldErrors: err.fieldErrors,
+      referenceId: err.referenceId,
+    };
   }
 }
 

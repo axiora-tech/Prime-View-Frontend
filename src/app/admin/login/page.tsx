@@ -7,7 +7,7 @@ import { siteConfig } from '@/data/site';
 import { ShieldCheck, Lock, User, AlertCircle, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { adminLogin } from '@/lib/dal/adminAuth';
 import { warmAdminCache } from '@/lib/dal/cacheWarmer';
-import { toSafeErrorMessage } from '@/lib/safeError';
+import { toSafeErrorMessage, NETWORK_ERROR_MESSAGE } from '@/lib/safeError';
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -38,7 +38,7 @@ export default function AdminLoginPage() {
         setError(msg);
       }
     } catch {
-      setError('Something went wrong. Please try again.');
+      setError(NETWORK_ERROR_MESSAGE);
     } finally {
       setLoading(false);
     }
