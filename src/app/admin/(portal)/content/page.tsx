@@ -6,11 +6,8 @@ import {
   FileEdit,
   Layers,
   Calendar,
-  Lock,
-  Unlock,
   CheckCircle2,
   AlertTriangle,
-  Clock,
   Save,
   X,
   ShieldAlert,
@@ -32,8 +29,6 @@ import { AdminSession, ContentBlock, ContentSection } from '@/lib/mock/types';
 import { getActiveAdminSession } from '@/lib/dal/adminAuth';
 import {
   getContentBlocks,
-  acquireContentLock,
-  releaseContentLock,
   saveContentBlock,
   createContentBlock,
   deleteContentBlock,
@@ -102,9 +97,8 @@ export default function ContentCMSPage() {
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const galleryFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // 30-minute lock countdown timer
-  const [lockSecondsRemaining, setLockSecondsRemaining] = useState<number | null>(null);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  // Optimistic Concurrency Control (OCC) conflict state
+  const [conflictError, setConflictError] = useState<string | null>(null);
 
   const reqIdRef = useRef(0);
   const pageRef = useRef(page);
@@ -260,89 +254,30 @@ export default function ContentCMSPage() {
     }
   }, [feedback]);
 
-  // Countdown timer effect while editing
-  useEffect(() => {
-    if (!editingBlock || !editingBlock.lockedAt) {
-      if (timerRef.current) clearInterval(timerRef.current);
-      setLockSecondsRemaining(null);
-      return;
-    }
-
-    const updateTimer = () => {
-      const now = Date.now();
-      const lockedAtMs = editingBlock.lockedAt
-        ? new Date(editingBlock.lockedAt).getTime()
-        : now;
-      const elapsedMs = isNaN(lockedAtMs) ? 0 : now - lockedAtMs;
-      const remainingMs = Math.max(0, 30 * 60 * 1000 - elapsedMs);
-      const remainingSecs = Math.floor(remainingMs / 1000);
-      setLockSecondsRemaining(isNaN(remainingSecs) ? 1800 : remainingSecs);
-
-      if (remainingSecs <= 0) {
-        if (timerRef.current) clearInterval(timerRef.current);
-        setEditingBlock(null);
-        setFeedback({
-          type: 'error',
-          message: 'Your 30-minute edit lock expired. The block was released.',
-        });
-        if (session) loadData(session, activeSection);
-      }
-    };
-
-    updateTimer();
-    timerRef.current = setInterval(updateTimer, 1000);
-
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [editingBlock, session, activeSection, loadData]);
-
-  // Start editing an existing block (Acquire soft edit lock)
-  const handleStartEdit = async (block: ContentBlock) => {
+  // Start editing an existing block (Optimistic Concurrency Control)
+  const handleStartEdit = (block: ContentBlock) => {
     if (!session) return;
     setEditError(null);
+    setConflictError(null);
     setIsCreating(false);
-
-    const res = await runLane1({
-      screen: 'content-cms',
-      isSave: true,
-      fn: async () => acquireContentLock(session, block.id),
-    });
-    if (!res.ok) {
-      if (res.error === 'LOCKED_BY_ANOTHER') {
-        setFeedback({
-          type: 'error',
-          message: `This content block is currently locked and being edited by ${res.lockedByName || 'another administrator'}.`,
-        });
-      } else {
-        setFeedback({
-          type: 'error',
-          message: toSafeErrorMessage(res.error || 'Failed to acquire content edit lock.'),
-        });
-      }
-      loadData(session, activeSection);
-      return;
-    }
-
-    const locked = res.block || block;
-    setEditingBlock(locked);
+    setEditingBlock(block);
     setEditForm({
-      title: locked.title,
-      subtitle: locked.subtitle || '',
-      category: locked.category || '',
-      content: locked.content,
-      price: locked.metadata.price,
-      size: locked.metadata.size,
-      downPayment: (locked.metadata.downPayment as string) || '',
-      monthly: (locked.metadata.monthly as string) || '',
-      halfYearly: (locked.metadata.halfYearly as string) || '',
-      possession: (locked.metadata.possession as string) || '',
-      date: locked.metadata.date,
-      location: locked.metadata.location,
-      imageUrl: normalizeImagePath(locked.metadata.imageUrl || '') || (locked.id === 'plan-02-kanal' ? '/new assests/our plan assests/card 6.webp' : (locked.id.includes('pre-launch') ? '/new assests/Events and media/event1/QAS07033.JPG_2K_202609031135.webp' : '')),
-      galleryImages: Array.isArray(locked.metadata.galleryImages) && locked.metadata.galleryImages.length > 0 && !locked.metadata.galleryImages[0].includes('sample')
-        ? (locked.metadata.galleryImages as string[]).map((img) => normalizeImagePath(img)).slice(0, 9)
-        : (locked.id.includes('pre-launch')
+      title: block.title,
+      subtitle: block.subtitle || '',
+      category: block.category || '',
+      content: block.content,
+      price: block.metadata.price,
+      size: block.metadata.size,
+      downPayment: (block.metadata.downPayment as string) || '',
+      monthly: (block.metadata.monthly as string) || '',
+      halfYearly: (block.metadata.halfYearly as string) || '',
+      possession: (block.metadata.possession as string) || '',
+      date: block.metadata.date,
+      location: block.metadata.location,
+      imageUrl: normalizeImagePath(block.metadata.imageUrl || '') || (block.id === 'plan-02-kanal' ? '/new assests/our plan assests/card 6.webp' : (block.id.includes('pre-launch') ? '/new assests/Events and media/event1/QAS07033.JPG_2K_202609031135.webp' : '')),
+      galleryImages: Array.isArray(block.metadata.galleryImages) && block.metadata.galleryImages.length > 0 && !block.metadata.galleryImages[0].includes('sample')
+        ? (block.metadata.galleryImages as string[]).map((img) => normalizeImagePath(img)).slice(0, 9)
+        : (block.id.includes('pre-launch')
           ? [
             '/new assests/Events and media/event1/WhatsApp Image 2026-09-06 at 3.10.12 PM.webp',
             '/new assests/Events and media/event1/QAS07025.JPG_202609031129.webp',
@@ -354,13 +289,53 @@ export default function ContentCMSPage() {
             '/new assests/Events and media/event1/QAS07627.JPG_202609031125.webp',
           ]
           : []),
-      videoUrl: (locked.metadata.videoUrl as string) || '',
-      tagsString: Array.isArray(locked.metadata.tags) ? locked.metadata.tags.join(', ') : '',
-      featured: Boolean(locked.metadata.featured),
+      videoUrl: (block.metadata.videoUrl as string) || '',
+      tagsString: Array.isArray(block.metadata.tags) ? block.metadata.tags.join(', ') : '',
+      featured: Boolean(block.metadata.featured),
     });
     setNewGalleryUrl('');
     setGalleryWarning(null);
-    loadData(session, activeSection);
+  };
+
+  // Reload latest version after concurrency conflict (OCC)
+  const handleReloadLatest = async () => {
+    if (!editingBlock || !session) return;
+    setSaving(true);
+    const res = await getContentBlocks(session, editingBlock.section);
+    if (res.ok) {
+      const latest = res.blocks.find((b) => b.id === editingBlock.id);
+      if (latest) {
+        setEditingBlock(latest);
+        setEditForm({
+          title: latest.title,
+          subtitle: latest.subtitle || '',
+          category: latest.category || '',
+          content: latest.content,
+          price: latest.metadata.price,
+          size: latest.metadata.size,
+          downPayment: (latest.metadata.downPayment as string) || '',
+          monthly: (latest.metadata.monthly as string) || '',
+          halfYearly: (latest.metadata.halfYearly as string) || '',
+          possession: (latest.metadata.possession as string) || '',
+          date: latest.metadata.date,
+          location: latest.metadata.location,
+          imageUrl: normalizeImagePath(latest.metadata.imageUrl || ''),
+          galleryImages: Array.isArray(latest.metadata.galleryImages)
+            ? latest.metadata.galleryImages.map((img) => normalizeImagePath(img))
+            : [],
+          videoUrl: (latest.metadata.videoUrl as string) || '',
+          tagsString: Array.isArray(latest.metadata.tags) ? latest.metadata.tags.join(', ') : '',
+          featured: Boolean(latest.metadata.featured),
+        });
+        setConflictError(null);
+        setEditError(null);
+        setFeedback({
+          type: 'success',
+          message: `Reloaded latest version (v${latest.version}) of "${latest.title}".`,
+        });
+      }
+    }
+    setSaving(false);
   };
 
   // Start creating a new block
@@ -394,27 +369,10 @@ export default function ContentCMSPage() {
 
   // Close / Cancel modal instantaneously
   const handleCancelModal = () => {
-    if (isCreating) {
-      setIsCreating(false);
-      setEditError(null);
-      return;
-    }
-
-    if (session && editingBlock) {
-      const blockId = editingBlock.id;
-      // Close IMMEDIATELY so the card closes with zero delay
-      setEditingBlock(null);
-      setEditError(null);
-
-      // Release lock without blocking the UI
-      runLane1({
-        screen: 'content-cms',
-        isSave: true,
-        fn: async () => releaseContentLock(session, blockId),
-      }).finally(() => {
-        loadData(session, activeSection);
-      });
-    }
+    setIsCreating(false);
+    setEditingBlock(null);
+    setEditError(null);
+    setConflictError(null);
   };
 
   // Close modal on Escape key press
@@ -598,6 +556,7 @@ export default function ContentCMSPage() {
         screen: 'content-cms',
         isSave: true,
         fn: async () => saveContentBlock(session, blockId, {
+          version: editingBlock.version,
           title: editForm.title,
           subtitle: editForm.subtitle,
           category: editForm.category,
@@ -608,7 +567,13 @@ export default function ContentCMSPage() {
 
       if (!res.ok) {
         setSaving(false);
-        setEditError(toSafeErrorMessage(res.error || 'Failed to save content block.'));
+        if (res.error === 'CONTENT_VERSION_CONFLICT') {
+          setConflictError(
+            'This content was modified by another administrator while you were editing. Your unsaved changes are preserved below. Review them and click "Reload Latest Version" to update.'
+          );
+        } else {
+          setEditError(toSafeErrorMessage(res.error || 'Failed to save content block.'));
+        }
         return;
       }
 
@@ -715,7 +680,7 @@ export default function ContentCMSPage() {
                 Plans & Events Content CRM
               </h1>
               <p className="text-xs text-slate-500">
-                Manage development plans and official society events with 30-minute concurrent edit locking.
+                Manage development plans and official society events with optimistic concurrency protection.
               </p>
             </div>
           </div>
@@ -788,12 +753,7 @@ export default function ContentCMSPage() {
             return (
               <div
                 key={block.id}
-                className={`bg-white rounded-2xl border transition-all duration-200 shadow-xs overflow-hidden flex flex-col justify-between ${isLockedByMe
-                    ? 'border-emerald-300 ring-2 ring-emerald-500/20'
-                    : isLockedByOther
-                      ? 'border-amber-200 bg-amber-50/20'
-                      : 'border-slate-200/80 hover:border-slate-300'
-                  }`}
+                className="bg-white rounded-2xl border border-slate-200/80 hover:border-slate-300 transition-all duration-200 shadow-xs overflow-hidden flex flex-col justify-between"
               >
                 <div>
                   {/* Image Banner if available */}
@@ -833,25 +793,11 @@ export default function ContentCMSPage() {
                       </div>
                     )}
 
-                    {/* Soft Lock Badge */}
+                    {/* Version Badge */}
                     <div className="flex items-center justify-between">
-                      {isLockedByMe ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-900 border border-emerald-300 animate-pulse">
-                          <Lock className="w-3 h-3 text-emerald-700" />
-                          <span>Editing by You</span>
-                        </span>
-                      ) : isLockedByOther ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300">
-                          <Lock className="w-3 h-3 text-amber-700" />
-                          <span>Locked by {block.lockedByName}</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-50 text-slate-600 border border-slate-200">
-                          <Unlock className="w-3 h-3 text-slate-400" />
-                          <span>Available</span>
-                        </span>
-                      )}
-
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">
+                        v{block.version ?? 1}
+                      </span>
                       {block.metadata.imageUrl && !block.metadata.featured && (
                         <span className="text-[10px] text-slate-400">ID: {block.id}</span>
                       )}
@@ -958,17 +904,11 @@ export default function ContentCMSPage() {
                     {/* Edit Block */}
                     <button
                       type="button"
-                      disabled={Boolean(isLockedByOther)}
                       onClick={() => handleStartEdit(block)}
-                      className={`px-3 py-1.5 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs ${isLockedByOther
-                          ? 'bg-slate-200 text-slate-400 cursor-not-allowed border border-slate-200'
-                          : isLockedByMe
-                            ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
-                            : 'bg-[#10251E] hover:bg-[#18392C] text-white'
-                        }`}
+                      className="px-3 py-1.5 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs bg-[#10251E] hover:bg-[#18392C] text-white"
                     >
                       <FileEdit className="w-3.5 h-3.5 text-[#D4AF37]" />
-                      <span>{isLockedByMe ? 'Resume Edit' : 'Edit Block'}</span>
+                      <span>Edit Block</span>
                     </button>
                   </div>
                 </div>
@@ -1019,12 +959,11 @@ export default function ContentCMSPage() {
                 </div>
               </div>
 
-              {/* 30m countdown badge if editing */}
+              {/* OCC Version Badge */}
               <div className="flex items-center gap-3">
                 {!isCreating && editingBlock && (
-                  <div className="flex items-center gap-1.5 bg-emerald-950/80 border border-emerald-700/60 px-3 py-1 rounded-xl text-xs font-mono font-bold text-emerald-300">
-                    <Clock className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Lock Expiry: {formatCountdown(lockSecondsRemaining)}</span>
+                  <div className="flex items-center gap-1.5 bg-slate-800 border border-slate-700 px-3 py-1 rounded-xl text-xs font-mono font-bold text-slate-300">
+                    <span>Version: v{editingBlock.version ?? 1}</span>
                   </div>
                 )}
                 <button
@@ -1519,6 +1458,26 @@ export default function ContentCMSPage() {
                 </div>
               </div>
 
+              {conflictError && (
+                <div className="mx-6 mb-4 p-4 bg-amber-50 border border-amber-300 rounded-xl flex items-start justify-between gap-3 text-amber-900 text-xs">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-bold text-amber-950">Content Version Conflict</p>
+                      <p className="mt-0.5 text-amber-800">{conflictError}</p>
+                      <p className="text-[11px] text-amber-700 mt-1">Your unsaved form inputs have been preserved. If you click Reload, the form will be updated with the latest saved version.</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleReloadLatest}
+                    className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg shrink-0 transition cursor-pointer"
+                  >
+                    Reload Latest Version
+                  </button>
+                </div>
+              )}
+
               {/* Sticky Footer Action Bar */}
               <div className="p-4 bg-slate-100/90 backdrop-blur-xs border-t border-slate-200 flex items-center justify-between shrink-0">
                 <button
@@ -1526,8 +1485,8 @@ export default function ContentCMSPage() {
                   onClick={handleCancelModal}
                   className="px-5 py-2.5 bg-white hover:bg-rose-50 text-slate-800 hover:text-rose-700 text-xs font-bold rounded-xl border-2 border-slate-300 hover:border-rose-300 transition-all shadow-sm cursor-pointer flex items-center gap-2"
                 >
-                  <Unlock className="w-4 h-4 text-slate-500 hover:text-rose-600" />
-                  <span>{isCreating ? 'Cancel' : 'Discard & Release Lock'}</span>
+                  <X className="w-4 h-4 text-slate-500 hover:text-rose-600" />
+                  <span>Cancel</span>
                 </button>
 
                 <button
