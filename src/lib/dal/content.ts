@@ -91,17 +91,23 @@ export async function saveContentBlock(
   session: AdminSession,
   blockId: string,
   updates: {
+    version: number;
     title?: string;
     subtitle?: string;
     category?: string;
     content?: string;
     metadata?: Record<string, unknown>;
   }
-): Promise<{ ok: boolean; block?: ContentBlock; error?: string }> {
+): Promise<{ ok: boolean; block?: ContentBlock; error?: string; currentVersion?: number; submittedVersion?: number }> {
   const res = await apiPost<any>(`/content/${blockId}/save`, updates, session.token);
 
   if (!res.ok) {
-    return { ok: false, error: res.error || 'SAVE_CONTENT_FAILED' };
+    return {
+      ok: false,
+      error: (res.data as any)?.error || res.error || 'SAVE_CONTENT_FAILED',
+      currentVersion: (res.data as any)?.currentVersion,
+      submittedVersion: (res.data as any)?.submittedVersion,
+    };
   }
 
   clearCachePrefix('/content');

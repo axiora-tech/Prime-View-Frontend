@@ -286,6 +286,7 @@ export interface ContentBlock {
   subtitle?: string;
   category?: string;
   content: string;
+  version: number;
   metadata: {
     price?: number;
     size?: string;
