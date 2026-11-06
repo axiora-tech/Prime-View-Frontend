@@ -198,12 +198,16 @@ export const executiveTeamProfiles: TeamMemberProfile[] = [
   {
     id: "leg-2",
     name: "Raja Gulfam Kayani",
-    title: "Advocate High Court, Chartered Management Accountant, Legal Advisor and Financial Consultant",
+    title: "Advocate & Legal Counsel",
     role: "Advocate & Legal Counsel",
     email: "info@primeview.pk",
     category: "Legal Team",
     photoPath: "/new assests/team/team new/Advocate Raja Gulfam Kiani.png",
     photoDiscovered: true,
+    bio: "Raja Gulfam oversees advisory, compliance, and financial management at Roman Builders & Developers. With deep domain knowledge in financial planning, statutory compliances, and strategic oversight, he ensures every project meets rigorous institutional standards and regulatory integrity.",
+    bioBullets: [
+      "Advocate & Legal Counsel",
+    ],
   },
 ];
 
