@@ -3,7 +3,8 @@
 import React from "react";
 import { Play, Calendar, MapPin, ArrowRight } from "lucide-react";
 import { EventData } from "@/data/events";
-import { getEventImageUrls } from "@/lib/images";
+import { ImageAdjustment } from "@/components/ui/PlotCarousel";
+import { getEventImageUrls, normalizeImagePath } from "@/lib/images";
 import { useFadeInImage } from "@/lib/hooks/useFadeInImage";
 import { isRealVideo } from "@/lib/video";
 
@@ -18,12 +19,16 @@ function EventCoverImage({
   src,
   alt,
   isFirst,
+  imageAdjustment,
 }: {
   src: string;
   alt: string;
   isFirst: boolean;
+  imageAdjustment?: ImageAdjustment;
 }) {
   const { imgRef, isLoaded, handleLoad } = useFadeInImage(src);
+  const adj = imageAdjustment || { zoom: 1, x: 0, y: 0 };
+  const baseTransform = `translate(${adj.x}%, ${adj.y}%) scale(${adj.zoom})`;
 
   return (
     <img
@@ -37,6 +42,8 @@ function EventCoverImage({
       style={{
         opacity: isLoaded ? 1 : 0,
         transition: "opacity 400ms ease-out, transform 500ms ease-out",
+        transform: baseTransform,
+        transformOrigin: "center center",
       }}
     />
   );
@@ -45,11 +52,15 @@ function EventCoverImage({
 function EventGalleryThumb({
   src,
   alt,
+  imageAdjustment,
 }: {
   src: string;
   alt: string;
+  imageAdjustment?: ImageAdjustment;
 }) {
   const { imgRef, isLoaded, handleLoad } = useFadeInImage(src);
+  const adj = imageAdjustment || { zoom: 1, x: 0, y: 0 };
+  const baseTransform = `translate(${adj.x}%, ${adj.y}%) scale(${adj.zoom})`;
 
   return (
     <img
@@ -63,6 +74,8 @@ function EventGalleryThumb({
       style={{
         opacity: isLoaded ? 1 : 0,
         transition: "opacity 400ms ease-out, transform 300ms ease-out",
+        transform: baseTransform,
+        transformOrigin: "center center",
       }}
     />
   );
@@ -96,6 +109,7 @@ export const EventCard: React.FC<EventCardProps> = ({ event, layout = "vertical"
             src={displayCover}
             alt={`${event.title} Cover`}
             isFirst={isFirst}
+            imageAdjustment={event.imageAdjustment}
           />
         )}
         {/* Subtle Gradient Overlay */}
@@ -160,6 +174,7 @@ export const EventCard: React.FC<EventCardProps> = ({ event, layout = "vertical"
               {event.gallery.slice(0, 4).map((img, idx) => {
                 const { thumb: thumbUrl } = getEventImageUrls(img);
                 const displayThumb = thumbUrl || img;
+                const imgAdj = event.galleryAdjustments?.[img] || event.galleryAdjustments?.[normalizeImagePath(img)];
                 return (
                   <div
                     key={idx}
@@ -169,6 +184,7 @@ export const EventCard: React.FC<EventCardProps> = ({ event, layout = "vertical"
                       <EventGalleryThumb
                         src={displayThumb}
                         alt="Gallery Preview"
+                        imageAdjustment={imgAdj}
                       />
                     )}
                   </div>

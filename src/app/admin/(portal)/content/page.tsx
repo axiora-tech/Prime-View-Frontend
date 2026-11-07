@@ -114,6 +114,7 @@ export default function ContentCMSPage() {
     videoUrl?: string;
     tagsString?: string;
     imageAdjustment?: ImageAdjustment;
+    galleryAdjustments?: Record<string, ImageAdjustment>;
     featured: boolean;
   }>({
     title: '',
@@ -123,6 +124,7 @@ export default function ContentCMSPage() {
     galleryImages: [],
     videoUrl: '',
     imageAdjustment: { zoom: 1, x: 0, y: 0 },
+    galleryAdjustments: {},
     featured: false,
   });
   const [newGalleryUrl, setNewGalleryUrl] = useState('');
@@ -137,7 +139,14 @@ export default function ContentCMSPage() {
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const galleryFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Manual Image Adjustment (Position & Zoom) State for Plans
+  // Manual Image Adjustment (Position & Zoom) State for Plans & Events
+  interface AdjustTarget {
+    type: 'cover' | 'gallery';
+    imageUrl: string;
+    imageKey?: string;
+    galleryIndex?: number;
+  }
+  const [adjustTarget, setAdjustTarget] = useState<AdjustTarget | null>(null);
   const [isAdjustingImage, setIsAdjustingImage] = useState(false);
   const [tempAdjustment, setTempAdjustment] = useState<ImageAdjustment>({ zoom: 1, x: 0, y: 0 });
   const [isDraggingImage, setIsDraggingImage] = useState(false);
@@ -346,6 +355,9 @@ export default function ContentCMSPage() {
             y: Number((block.metadata.imageAdjustment as any).y) || 0,
           }
         : { zoom: 1, x: 0, y: 0 },
+      galleryAdjustments: block.metadata?.galleryAdjustments && typeof block.metadata.galleryAdjustments === 'object'
+        ? (block.metadata.galleryAdjustments as Record<string, ImageAdjustment>)
+        : {},
       featured: Boolean(block.metadata.featured),
     });
     setNewGalleryUrl('');
@@ -389,6 +401,9 @@ export default function ContentCMSPage() {
                 y: Number((latest.metadata.imageAdjustment as any).y) || 0,
               }
             : { zoom: 1, x: 0, y: 0 },
+          galleryAdjustments: latest.metadata?.galleryAdjustments && typeof latest.metadata.galleryAdjustments === 'object'
+            ? (latest.metadata.galleryAdjustments as Record<string, ImageAdjustment>)
+            : {},
           featured: Boolean(latest.metadata.featured),
         });
         setConflictError(null);
@@ -426,6 +441,7 @@ export default function ContentCMSPage() {
       videoUrl: '',
       tagsString: '',
       imageAdjustment: { zoom: 1, x: 0, y: 0 },
+      galleryAdjustments: {},
       featured: false,
     });
     setNewGalleryUrl('');
@@ -485,22 +501,55 @@ export default function ContentCMSPage() {
     setUploadSuccessMessage('Cover image uploaded. Click "Save Changes" to publish.');
   };
 
-  // Manual Image Adjustment Handlers for Development Plans
-  const handleOpenAdjustmentModal = () => {
+  // Manual Image Adjustment Handlers for Development Plans & Society Events
+  const handleOpenCoverAdjustment = () => {
+    if (!editForm.imageUrl?.trim()) return;
+    setAdjustTarget({
+      type: 'cover',
+      imageUrl: editForm.imageUrl.trim(),
+    });
     setTempAdjustment(editForm.imageAdjustment || { zoom: 1, x: 0, y: 0 });
     setIsAdjustingImage(true);
   };
 
+  const handleOpenGalleryAdjustment = (imageUrl: string, index: number) => {
+    if (!imageUrl?.trim()) return;
+    const normKey = normalizeImagePath(imageUrl.trim());
+    const current = editForm.galleryAdjustments?.[normKey] || editForm.galleryAdjustments?.[imageUrl.trim()] || { zoom: 1, x: 0, y: 0 };
+    setAdjustTarget({
+      type: 'gallery',
+      imageUrl: imageUrl.trim(),
+      imageKey: normKey,
+      galleryIndex: index,
+    });
+    setTempAdjustment(current);
+    setIsAdjustingImage(true);
+  };
+
   const handleApplyAdjustment = () => {
-    setEditForm((prev) => ({
-      ...prev,
-      imageAdjustment: tempAdjustment,
-    }));
+    if (!adjustTarget) return;
+    if (adjustTarget.type === 'cover') {
+      setEditForm((prev) => ({
+        ...prev,
+        imageAdjustment: tempAdjustment,
+      }));
+    } else {
+      const key = adjustTarget.imageKey || normalizeImagePath(adjustTarget.imageUrl);
+      setEditForm((prev) => ({
+        ...prev,
+        galleryAdjustments: {
+          ...(prev.galleryAdjustments || {}),
+          [key]: tempAdjustment,
+        },
+      }));
+    }
     setIsAdjustingImage(false);
+    setAdjustTarget(null);
   };
 
   const handleCancelAdjustment = () => {
     setIsAdjustingImage(false);
+    setAdjustTarget(null);
   };
 
   const handleResetAdjustment = () => {
@@ -627,10 +676,37 @@ export default function ContentCMSPage() {
         setSaving(false);
         return;
       }
-      metadata.galleryImages = editForm.galleryImages
+      const cleanGallery = editForm.galleryImages
         .map((img) => normalizeImagePath(img.trim()))
         .filter(Boolean)
         .slice(0, 9);
+      metadata.galleryImages = cleanGallery;
+
+      if (editForm.imageAdjustment) {
+        metadata.imageAdjustment = {
+          zoom: Math.min(Math.max(Number(editForm.imageAdjustment.zoom) || 1, 0.5), 4),
+          x: Math.min(Math.max(Number(editForm.imageAdjustment.x) || 0, -100), 100),
+          y: Math.min(Math.max(Number(editForm.imageAdjustment.y) || 0, -100), 100),
+        };
+      }
+
+      if (editForm.galleryAdjustments && typeof editForm.galleryAdjustments === 'object') {
+        const validNormKeys = new Set(cleanGallery);
+        const cleanGalleryAdj: Record<string, ImageAdjustment> = {};
+        for (const [k, adj] of Object.entries(editForm.galleryAdjustments)) {
+          const normK = normalizeImagePath(k);
+          if (validNormKeys.has(normK) || validNormKeys.has(k)) {
+            cleanGalleryAdj[normK] = {
+              zoom: Math.min(Math.max(Number(adj.zoom) || 1, 0.5), 4),
+              x: Math.min(Math.max(Number(adj.x) || 0, -100), 100),
+              y: Math.min(Math.max(Number(adj.y) || 0, -100), 100),
+            };
+          }
+        }
+        if (Object.keys(cleanGalleryAdj).length > 0) {
+          metadata.galleryAdjustments = cleanGalleryAdj;
+        }
+      }
     }
 
     if (isCreating) {
@@ -1365,11 +1441,11 @@ export default function ContentCMSPage() {
                             <span className="font-bold text-slate-700">16:9 Landscape Card Preview</span>
                             <button
                               type="button"
-                              onClick={handleOpenAdjustmentModal}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 rounded-lg transition cursor-pointer shadow-xs"
+                              onClick={handleOpenCoverAdjustment}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-lg transition cursor-pointer shadow-xs"
                             >
-                              <Crop className="w-3.5 h-3.5" />
-                              <span>Adjust Position & Zoom</span>
+                              <Sliders className="w-3.5 h-3.5 text-purple-600" />
+                              <span>Adjust Picture</span>
                             </button>
                           </div>
 
@@ -1474,20 +1550,60 @@ export default function ContentCMSPage() {
                           )}
                         </div>
                         {editForm.imageUrl?.trim() && (
-                          <div className="relative mt-2 h-24 w-40 rounded-lg overflow-hidden border border-slate-200 bg-slate-50 group">
-                            <img
-                              src={normalizeImagePath(editForm.imageUrl.trim())}
-                              alt="Preview"
-                              className="w-full h-full object-cover"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setEditForm({ ...editForm, imageUrl: '' })}
-                              className="absolute top-1.5 right-1.5 bg-black/70 hover:bg-rose-600 text-white p-1 rounded-full text-xs opacity-0 group-hover:opacity-100 transition cursor-pointer shadow-xs"
-                              title="Remove cover picture"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                          <div className="mt-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-bold text-slate-700">16:9 Landscape Cover Preview</span>
+                              <button
+                                type="button"
+                                onClick={handleOpenCoverAdjustment}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-lg transition cursor-pointer shadow-xs"
+                              >
+                                <Sliders className="w-3.5 h-3.5 text-purple-600" />
+                                <span>Adjust Picture</span>
+                              </button>
+                            </div>
+
+                            {/* Fixed 16:9 Landscape Preview Frame */}
+                            <div className="relative w-full max-w-[320px] aspect-[16/9] rounded-xl overflow-hidden border border-slate-300 bg-slate-900 group shadow-xs">
+                              <img
+                                src={normalizeImagePath(editForm.imageUrl.trim())}
+                                alt="Event Cover Preview"
+                                className="w-full h-full object-cover select-none pointer-events-none"
+                                style={{
+                                  transform: editForm.imageAdjustment
+                                    ? `translate(${editForm.imageAdjustment.x || 0}%, ${editForm.imageAdjustment.y || 0}%) scale(${editForm.imageAdjustment.zoom || 1})`
+                                    : undefined,
+                                  transformOrigin: 'center center',
+                                }}
+                                onError={(e) => {
+                                  (e.target as HTMLElement).style.opacity = '0.5';
+                                }}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setEditForm({ ...editForm, imageUrl: '', imageAdjustment: { zoom: 1, x: 0, y: 0 } })}
+                                className="absolute top-2 right-2 bg-black/70 hover:bg-rose-600 text-white p-1 rounded-full text-xs opacity-0 group-hover:opacity-100 transition cursor-pointer shadow-xs"
+                                title="Remove cover picture"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+
+                            {/* Adjustment Stats & Reset */}
+                            <div className="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
+                              <span>
+                                Zoom: <strong>{Number(editForm.imageAdjustment?.zoom || 1).toFixed(2)}x</strong> · Position: (<strong>{Number(editForm.imageAdjustment?.x || 0) > 0 ? '+' : ''}{Number(editForm.imageAdjustment?.x || 0)}%</strong>, <strong>{Number(editForm.imageAdjustment?.y || 0) > 0 ? '+' : ''}{Number(editForm.imageAdjustment?.y || 0)}%</strong>)
+                              </span>
+                              {(Number(editForm.imageAdjustment?.zoom || 1) !== 1 || Number(editForm.imageAdjustment?.x || 0) !== 0 || Number(editForm.imageAdjustment?.y || 0) !== 0) && (
+                                <button
+                                  type="button"
+                                  onClick={() => setEditForm((prev) => ({ ...prev, imageAdjustment: { zoom: 1, x: 0, y: 0 } }))}
+                                  className="text-slate-400 hover:text-rose-600 underline cursor-pointer"
+                                >
+                                  Reset to default
+                                </button>
+                              )}
+                            </div>
                           </div>
                         )}
                       </div>
@@ -1548,26 +1664,73 @@ export default function ContentCMSPage() {
                         </div>
 
                         {editForm.galleryImages.length > 0 && (
-                          <div className="mt-3 grid grid-cols-3 sm:grid-cols-5 gap-2">
-                            {editForm.galleryImages.map((url, idx) => (
-                              <div key={idx} className="relative group rounded-lg overflow-hidden border border-slate-200 bg-slate-50 h-20">
-                                <img src={normalizeImagePath(url)} alt={`Gallery ${idx + 1}`} className="w-full h-full object-cover" />
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setGalleryWarning(null);
-                                    setEditForm({
-                                      ...editForm,
-                                      galleryImages: editForm.galleryImages.filter((_, i) => i !== idx),
-                                    });
-                                  }}
-                                  className="absolute top-1 right-1 bg-black/75 hover:bg-rose-600 text-white p-1 rounded-full text-xs opacity-0 group-hover:opacity-100 transition cursor-pointer shadow-xs"
-                                  title="Remove picture"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </button>
-                              </div>
-                            ))}
+                          <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-3">
+                            {editForm.galleryImages.map((url, idx) => {
+                              const normKey = normalizeImagePath(url);
+                              const adj = editForm.galleryAdjustments?.[normKey] || editForm.galleryAdjustments?.[url] || { zoom: 1, x: 0, y: 0 };
+                              const hasCustomAdj = Number(adj.zoom || 1) !== 1 || Number(adj.x || 0) !== 0 || Number(adj.y || 0) !== 0;
+
+                              return (
+                                <div key={idx} className="relative group rounded-xl border border-slate-200 bg-white p-2 flex flex-col gap-2 shadow-xs hover:border-purple-200 transition">
+                                  {/* 16:9 Thumbnail preview with live CSS transform */}
+                                  <div className="relative w-full aspect-[16/9] rounded-lg overflow-hidden bg-slate-900 border border-slate-200">
+                                    <img
+                                      src={normKey}
+                                      alt={`Gallery ${idx + 1}`}
+                                      className="w-full h-full object-cover pointer-events-none select-none"
+                                      style={{
+                                        transform: `translate(${adj.x || 0}%, ${adj.y || 0}%) scale(${adj.zoom || 1})`,
+                                        transformOrigin: 'center center',
+                                      }}
+                                    />
+                                    {/* Remove button */}
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setGalleryWarning(null);
+                                        const removedUrl = editForm.galleryImages[idx];
+                                        const removedNorm = normalizeImagePath(removedUrl);
+                                        setEditForm((prev) => {
+                                          const nextGallery = prev.galleryImages.filter((_, i) => i !== idx);
+                                          const nextAdjustments = { ...(prev.galleryAdjustments || {}) };
+                                          delete nextAdjustments[removedNorm];
+                                          delete nextAdjustments[removedUrl];
+                                          return {
+                                            ...prev,
+                                            galleryImages: nextGallery,
+                                            galleryAdjustments: nextAdjustments,
+                                          };
+                                        });
+                                      }}
+                                      className="absolute top-1.5 right-1.5 bg-black/75 hover:bg-rose-600 text-white p-1 rounded-full text-xs opacity-0 group-hover:opacity-100 transition cursor-pointer shadow-xs z-10"
+                                      title="Remove picture"
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                    </button>
+                                    {hasCustomAdj && (
+                                      <span className="absolute bottom-1 left-1 bg-purple-700/90 text-white text-[9px] font-mono px-1.5 py-0.5 rounded shadow-xs">
+                                        {Number(adj.zoom || 1).toFixed(1)}x
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {/* Action Row */}
+                                  <div className="flex items-center justify-between pt-0.5">
+                                    <span className="text-[11px] font-bold text-slate-600">
+                                      #{idx + 1}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenGalleryAdjustment(url, idx)}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-md transition cursor-pointer"
+                                    >
+                                      <Sliders className="w-3 h-3 text-purple-600" />
+                                      <span>Adjust Picture</span>
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
                           </div>
                         )}
                       </div>
@@ -1698,18 +1861,22 @@ export default function ContentCMSPage() {
       )}
 
       {/* Manual Image Positioning & Cropping Modal (16:9 Landscape Frame) */}
-      {isAdjustingImage && (
+      {isAdjustingImage && adjustTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs select-none">
           <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 overflow-y-auto max-h-[92vh] space-y-5 animate-in fade-in zoom-in-95 duration-200">
             {/* Modal Header */}
             <div className="flex items-start justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <Crop className="w-4 h-4 text-emerald-600" />
-                  <span>Manual Cover Image Adjustment</span>
+                  <Sliders className="w-4 h-4 text-purple-600" />
+                  <span>
+                    {adjustTarget.type === 'cover'
+                      ? (activeSection === 'plans' ? 'Adjust Plan Picture' : 'Adjust Event Cover Picture')
+                      : `Adjust Gallery Picture #${(adjustTarget.galleryIndex ?? 0) + 1}`}
+                  </span>
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Drag the image inside the 16:9 frame to pan, or adjust zoom and coordinates. Changes are non-destructive and match the public plan card.
+                  Drag the image inside the 16:9 frame to pan, or adjust zoom and coordinates. Changes are non-destructive and preserve original quality.
                 </p>
               </div>
               <button
@@ -1725,7 +1892,7 @@ export default function ContentCMSPage() {
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs text-slate-600">
                 <span className="font-semibold flex items-center gap-1.5">
-                  <Move className="w-3.5 h-3.5 text-emerald-600" />
+                  <Move className="w-3.5 h-3.5 text-purple-600" />
                   <span>16:9 Landscape Frame (Interactive Pan & Drag)</span>
                 </span>
                 <span className="text-[11px] text-slate-400">
@@ -1738,12 +1905,12 @@ export default function ContentCMSPage() {
                 onPointerMove={handlePointerMove}
                 onPointerUp={handlePointerUp}
                 onPointerCancel={handlePointerUp}
-                className="relative w-full aspect-[16/9] rounded-xl overflow-hidden border-2 border-emerald-500 bg-slate-950 shadow-inner cursor-grab active:cursor-grabbing touch-none select-none"
+                className="relative w-full aspect-[16/9] rounded-xl overflow-hidden border-2 border-purple-500 bg-slate-950 shadow-inner cursor-grab active:cursor-grabbing touch-none select-none"
               >
-                {/* Transformed Cover Image */}
+                {/* Transformed Target Image */}
                 <img
-                  src={normalizeImagePath(editForm.imageUrl)}
-                  alt="Adjusting Plan Cover"
+                  src={normalizeImagePath(adjustTarget.imageUrl)}
+                  alt="Adjusting Target"
                   className="w-full h-full object-cover pointer-events-none select-none"
                   style={{
                     transform: `translate(${tempAdjustment.x}%, ${tempAdjustment.y}%) scale(${tempAdjustment.zoom})`,
@@ -1759,26 +1926,44 @@ export default function ContentCMSPage() {
                   <div /><div /><div />
                 </div>
 
-                {/* Badges Preview on Top-Left (matching public card) */}
-                <div className="absolute top-3.5 left-3.5 pointer-events-none z-10 flex flex-wrap gap-1.5 max-w-[calc(100%-28px)]">
-                  {normalizeTags(editForm.tagsString).slice(0, 3).map((tag, idx) => (
-                    <span
-                      key={idx}
-                      className="text-white text-[10px] font-semibold px-2 py-0.5 rounded-[5px] shadow-sm"
-                      style={{ background: '#43612B' }}
-                    >
-                      {tag}
+                {/* Badge Overlay */}
+                {adjustTarget.type === 'cover' && activeSection === 'plans' && (
+                  <div className="absolute top-3.5 left-3.5 pointer-events-none z-10 flex flex-wrap gap-1.5 max-w-[calc(100%-28px)]">
+                    {normalizeTags(editForm.tagsString).slice(0, 3).map((tag, idx) => (
+                      <span
+                        key={idx}
+                        className="text-white text-[10px] font-semibold px-2 py-0.5 rounded-[5px] shadow-sm"
+                        style={{ background: '#43612B' }}
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                    {normalizeTags(editForm.tagsString).length === 0 && (
+                      <span
+                        className="text-white text-[10px] font-semibold px-2 py-0.5 rounded-[5px] shadow-sm"
+                        style={{ background: '#43612B' }}
+                      >
+                        Residential
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {adjustTarget.type === 'cover' && activeSection === 'events' && (
+                  <div className="absolute top-3.5 left-3.5 pointer-events-none z-10 flex items-center gap-1.5">
+                    <span className="text-white text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[#43612B] shadow-sm">
+                      {editForm.category?.trim() || 'Event Cover'}
                     </span>
-                  ))}
-                  {normalizeTags(editForm.tagsString).length === 0 && (
-                    <span
-                      className="text-white text-[10px] font-semibold px-2 py-0.5 rounded-[5px] shadow-sm"
-                      style={{ background: '#43612B' }}
-                    >
-                      Residential
+                  </div>
+                )}
+
+                {adjustTarget.type === 'gallery' && (
+                  <div className="absolute top-3.5 left-3.5 pointer-events-none z-10 flex items-center gap-1.5">
+                    <span className="text-white text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-purple-700 shadow-sm">
+                      Gallery Photo #{(adjustTarget.galleryIndex ?? 0) + 1}
                     </span>
-                  )}
-                </div>
+                  </div>
+                )}
 
                 {/* Helper Badge */}
                 <div className={`absolute bottom-3 right-3 pointer-events-none transition-opacity duration-200 ${isDraggingImage ? 'opacity-0' : 'opacity-85'}`}>
@@ -1798,7 +1983,7 @@ export default function ContentCMSPage() {
                     <ZoomIn className="w-3.5 h-3.5 text-slate-500" />
                     <span>Zoom Scale</span>
                   </span>
-                  <span className="font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                  <span className="font-mono text-purple-700 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
                     {tempAdjustment.zoom.toFixed(2)}x
                   </span>
                 </div>
@@ -1818,7 +2003,7 @@ export default function ContentCMSPage() {
                     step="0.05"
                     value={tempAdjustment.zoom}
                     onChange={(e) => setTempAdjustment({ ...tempAdjustment, zoom: parseFloat(e.target.value) })}
-                    className="w-full accent-emerald-600 cursor-pointer"
+                    className="w-full accent-purple-600 cursor-pointer"
                   />
                   <button
                     type="button"
@@ -1856,7 +2041,7 @@ export default function ContentCMSPage() {
                       step="1"
                       value={tempAdjustment.x}
                       onChange={(e) => setTempAdjustment({ ...tempAdjustment, x: parseInt(e.target.value, 10) })}
-                      className="w-full accent-emerald-600 cursor-pointer"
+                      className="w-full accent-purple-600 cursor-pointer"
                     />
                     <button
                       type="button"
@@ -1891,7 +2076,7 @@ export default function ContentCMSPage() {
                       step="1"
                       value={tempAdjustment.y}
                       onChange={(e) => setTempAdjustment({ ...tempAdjustment, y: parseInt(e.target.value, 10) })}
-                      className="w-full accent-emerald-600 cursor-pointer"
+                      className="w-full accent-purple-600 cursor-pointer"
                     />
                     <button
                       type="button"
@@ -1920,55 +2105,103 @@ export default function ContentCMSPage() {
             {/* Live Mini Card Preview */}
             <div className="space-y-2 pt-1 border-t border-slate-100">
               <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                <Sparkles className="w-3.5 h-3.5 text-purple-600" />
                 <span>Live Public Card Appearance (Preview)</span>
               </span>
-              <div className="max-w-[340px] mx-auto rounded-[18px] overflow-hidden bg-[#FAF9F7] border border-black/[0.08] shadow-sm">
-                <div className="relative w-full aspect-[16/9] overflow-hidden bg-[#FAF9F7]">
-                  <img
-                    src={normalizeImagePath(editForm.imageUrl)}
-                    alt="Preview Card"
-                    className="w-full h-full object-cover pointer-events-none select-none"
-                    style={{
-                      transform: `translate(${tempAdjustment.x}%, ${tempAdjustment.y}%) scale(${tempAdjustment.zoom})`,
-                      transformOrigin: 'center center',
-                    }}
-                  />
-                  <div className="absolute top-3.5 left-3.5 z-10 flex flex-wrap gap-1.5 max-w-[calc(100%-28px)]">
-                    {normalizeTags(editForm.tagsString).slice(0, 3).map((tag, idx) => (
-                      <span
-                        key={idx}
-                        className="text-white text-[11px] font-semibold px-2.5 py-1 rounded-[6px] shadow-xs"
-                        style={{ background: '#43612B' }}
-                      >
-                        {tag}
+
+              {adjustTarget.type === 'cover' && activeSection === 'plans' ? (
+                <div className="max-w-[340px] mx-auto rounded-[18px] overflow-hidden bg-[#FAF9F7] border border-black/[0.08] shadow-sm">
+                  <div className="relative w-full aspect-[16/9] overflow-hidden bg-[#FAF9F7]">
+                    <img
+                      src={normalizeImagePath(adjustTarget.imageUrl)}
+                      alt="Preview Card"
+                      className="w-full h-full object-cover pointer-events-none select-none"
+                      style={{
+                        transform: `translate(${tempAdjustment.x}%, ${tempAdjustment.y}%) scale(${tempAdjustment.zoom})`,
+                        transformOrigin: 'center center',
+                      }}
+                    />
+                    <div className="absolute top-3.5 left-3.5 z-10 flex flex-wrap gap-1.5 max-w-[calc(100%-28px)]">
+                      {normalizeTags(editForm.tagsString).slice(0, 3).map((tag, idx) => (
+                        <span
+                          key={idx}
+                          className="text-white text-[11px] font-semibold px-2.5 py-1 rounded-[6px] shadow-xs"
+                          style={{ background: '#43612B' }}
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                      {normalizeTags(editForm.tagsString).length === 0 && (
+                        <span
+                          className="text-white text-[11px] font-semibold px-2.5 py-1 rounded-[6px] shadow-xs"
+                          style={{ background: '#43612B' }}
+                        >
+                          Residential
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="px-5 pt-3.5 pb-4">
+                    <div className="flex items-baseline justify-between mb-2">
+                      <h4 className="font-bold text-lg text-slate-900 leading-tight">
+                        {editForm.size?.trim() || editForm.title?.trim() || '05 Marla'}
+                      </h4>
+                      <span className="text-xs font-bold text-slate-800">
+                        {editForm.subtitle?.trim() || '25 x 50'}
                       </span>
-                    ))}
-                    {normalizeTags(editForm.tagsString).length === 0 && (
-                      <span
-                        className="text-white text-[11px] font-semibold px-2.5 py-1 rounded-[6px] shadow-xs"
-                        style={{ background: '#43612B' }}
-                      >
-                        Residential
-                      </span>
-                    )}
+                    </div>
+                    <div className="text-[10px] uppercase font-semibold text-slate-500">Total Price</div>
+                    <div className="text-sm font-bold text-slate-900">
+                      Rs {typeof editForm.price === 'number' ? editForm.price.toLocaleString('en-PK') : (editForm.price ? String(editForm.price) : '2,500,000')}
+                    </div>
                   </div>
                 </div>
-                <div className="px-5 pt-3.5 pb-4">
-                  <div className="flex items-baseline justify-between mb-2">
-                    <h4 className="font-bold text-lg text-slate-900 leading-tight">
-                      {editForm.size?.trim() || editForm.title?.trim() || '05 Marla'}
+              ) : adjustTarget.type === 'cover' && activeSection === 'events' ? (
+                <div className="max-w-[340px] mx-auto rounded-[20px] overflow-hidden bg-white border border-black/[0.08] shadow-sm">
+                  <div className="relative w-full aspect-[16/9] overflow-hidden bg-[#FAF9F5]">
+                    <img
+                      src={normalizeImagePath(adjustTarget.imageUrl)}
+                      alt="Event Preview"
+                      className="w-full h-full object-cover pointer-events-none select-none"
+                      style={{
+                        transform: `translate(${tempAdjustment.x}%, ${tempAdjustment.y}%) scale(${tempAdjustment.zoom})`,
+                        transformOrigin: 'center center',
+                      }}
+                    />
+                    <div className="absolute top-3 left-3 z-10">
+                      <span className="text-white text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#43612B] shadow-xs">
+                        {editForm.category?.trim() || 'Pre-Launch'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="p-4">
+                    <h4 className="font-bold text-base text-slate-900 leading-snug line-clamp-1 mb-1">
+                      {editForm.title?.trim() || 'Event Title'}
                     </h4>
-                    <span className="text-xs font-bold text-slate-800">
-                      {editForm.subtitle?.trim() || '25 x 50'}
-                    </span>
-                  </div>
-                  <div className="text-[10px] uppercase font-semibold text-slate-500">Total Price</div>
-                  <div className="text-sm font-bold text-slate-900">
-                    Rs {typeof editForm.price === 'number' ? editForm.price.toLocaleString('en-PK') : (editForm.price ? String(editForm.price) : '2,500,000')}
+                    <p className="text-xs text-slate-500 line-clamp-2">
+                      {editForm.subtitle?.trim() || editForm.content?.slice(0, 80) || 'Prime View Cooperative Housing Society Abbottabad'}
+                    </p>
                   </div>
                 </div>
-              </div>
+              ) : (
+                <div className="max-w-[340px] mx-auto rounded-xl overflow-hidden bg-slate-900 border border-slate-300 shadow-sm">
+                  <div className="relative w-full aspect-[16/9] overflow-hidden">
+                    <img
+                      src={normalizeImagePath(adjustTarget.imageUrl)}
+                      alt="Gallery Preview"
+                      className="w-full h-full object-cover pointer-events-none select-none"
+                      style={{
+                        transform: `translate(${tempAdjustment.x}%, ${tempAdjustment.y}%) scale(${tempAdjustment.zoom})`,
+                        transformOrigin: 'center center',
+                      }}
+                    />
+                  </div>
+                  <div className="p-2.5 bg-slate-800 text-slate-300 text-[11px] flex items-center justify-between">
+                    <span>Gallery Item #{(adjustTarget.galleryIndex ?? 0) + 1}</span>
+                    <span className="font-mono text-purple-300">{tempAdjustment.zoom.toFixed(2)}x</span>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Modal Actions */}
@@ -1983,7 +2216,7 @@ export default function ContentCMSPage() {
               <button
                 type="button"
                 onClick={handleApplyAdjustment}
-                className="px-5 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl transition cursor-pointer shadow-sm flex items-center gap-1.5"
+                className="px-5 py-2 text-xs font-bold text-white bg-purple-700 hover:bg-purple-800 rounded-xl transition cursor-pointer shadow-sm flex items-center gap-1.5"
               >
                 <CheckCircle2 className="w-4 h-4" />
                 <span>Apply Adjustments</span>

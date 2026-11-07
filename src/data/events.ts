@@ -1,3 +1,5 @@
+import { ImageAdjustment } from "@/components/ui/PlotCarousel";
+
 export interface EventData {
   id: string;
   title: string;
@@ -9,6 +11,8 @@ export interface EventData {
   coverImage: string;
   gallery: string[];
   fullDescription: string;
+  imageAdjustment?: ImageAdjustment;
+  galleryAdjustments?: Record<string, ImageAdjustment>;
 }
 
 export const eventsData: EventData[] = [

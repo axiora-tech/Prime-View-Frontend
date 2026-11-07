@@ -59,6 +59,27 @@ export default function EventsAndMediaPage() {
             .map((g: string) => normalizeImagePath(g.trim()))
             .slice(0, 9);
 
+          const imageAdjustment = m?.imageAdjustment && typeof m.imageAdjustment === 'object'
+            ? {
+                zoom: typeof m.imageAdjustment.zoom === 'number' ? m.imageAdjustment.zoom : 1,
+                x: typeof m.imageAdjustment.x === 'number' ? m.imageAdjustment.x : 0,
+                y: typeof m.imageAdjustment.y === 'number' ? m.imageAdjustment.y : 0,
+              }
+            : undefined;
+
+          const galleryAdjustments: Record<string, { zoom: number; x: number; y: number }> = {};
+          if (m?.galleryAdjustments && typeof m.galleryAdjustments === 'object') {
+            for (const [k, adj] of Object.entries(m.galleryAdjustments)) {
+              if (adj && typeof adj === 'object') {
+                galleryAdjustments[k] = {
+                  zoom: typeof (adj as any).zoom === 'number' ? (adj as any).zoom : 1,
+                  x: typeof (adj as any).x === 'number' ? (adj as any).x : 0,
+                  y: typeof (adj as any).y === 'number' ? (adj as any).y : 0,
+                };
+              }
+            }
+          }
+
           mapped.push({
             id: block.id,
             title: block.title,
@@ -70,6 +91,8 @@ export default function EventsAndMediaPage() {
             gallery,
             fullDescription: block.content || '',
             videoPreview: m?.videoUrl && String(m.videoUrl).trim() ? String(m.videoUrl).trim() : undefined,
+            imageAdjustment,
+            galleryAdjustments: Object.keys(galleryAdjustments).length > 0 ? galleryAdjustments : undefined,
           });
         }
         if (mapped.length > 0) {

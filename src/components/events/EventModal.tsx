@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { X, Calendar, MapPin, Maximize2, Play } from "lucide-react";
 import { EventData } from "@/data/events";
 import { formatYouTubeEmbedUrl } from "@/lib/dal/youtube";
-import { getEventImageUrls } from "@/lib/images";
+import { getEventImageUrls, normalizeImagePath } from "@/lib/images";
 import { isRealVideo } from "@/lib/video";
 
 interface EventModalProps {
@@ -157,6 +157,7 @@ export const EventModal: React.FC<EventModalProps> = ({ event, onClose }) => {
                     const { thumb: thumbUrl, full: fullUrl } = getEventImageUrls(img);
                     const displayThumb = thumbUrl || img;
                     const displayFull = fullUrl || img;
+                    const imgAdj = event.galleryAdjustments?.[img] || event.galleryAdjustments?.[normalizeImagePath(img)];
 
                     // Custom layout logic to fit each photo without any cropping
                   let colSpan = "col-span-1";
@@ -197,6 +198,10 @@ export const EventModal: React.FC<EventModalProps> = ({ event, onClose }) => {
                           loading="lazy"
                           decoding="async"
                           className={`w-full h-full ${fit} object-center transition-transform duration-500 group-hover:scale-[1.02]`}
+                          style={imgAdj ? {
+                            transform: `translate(${imgAdj.x}%, ${imgAdj.y}%) scale(${imgAdj.zoom})`,
+                            transformOrigin: 'center center',
+                          } : undefined}
                         />
                       )}
                       <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
