@@ -159,51 +159,32 @@ export const EventModal: React.FC<EventModalProps> = ({ event, onClose }) => {
                     const displayFull = fullUrl || img;
                     const imgAdj = event.galleryAdjustments?.[img] || event.galleryAdjustments?.[normalizeImagePath(img)];
 
-                    // Custom layout logic to fit each photo without any cropping
-                  let colSpan = "col-span-1";
-                  let aspect = "aspect-[3/4]";
-                  let bg = "bg-[#F3F2ED]";
-                  let fit = "object-contain p-1.5 sm:p-2";
+                    // Consistent landscape 16:9 frame with full-image contain
+                    const isBanner = idx === 0 || img.includes("WhatsApp");
+                    const colSpan = isBanner ? "col-span-1 sm:col-span-2 lg:col-span-3" : "col-span-1";
+                    const aspect = "aspect-[16/9]";
+                    const bg = isBanner ? "bg-[#1f362c]" : "bg-[#161D18]";
+                    const fit = "object-contain p-1 sm:p-2";
 
-                  if (idx === 0 || img.includes("WhatsApp")) {
-                    // Pic 1: Full-width invitation banner
-                    colSpan = "col-span-1 sm:col-span-2 lg:col-span-3";
-                    aspect = "aspect-[2/1] sm:aspect-[2.3/1]";
-                    bg = "bg-[#2f4d41]";
-                    fit = "object-contain p-3 sm:p-5";
-                  } else if (idx === 4 || img.includes("QAS07562")) {
-                    // Pic 5: 5 leaders on stage (wide landscape 3:2)
-                    colSpan = "col-span-1 sm:col-span-2";
-                    aspect = "aspect-[16/10]";
-                  } else if (idx === 5 || img.includes("QAS07590")) {
-                    // Pic 6: Shield presentation with Dr. Roman Gul (wide landscape 16:10)
-                    colSpan = "col-span-1 sm:col-span-2";
-                    aspect = "aspect-[16/10]";
-                  } else if (idx === 3 || img.includes("QAS07033")) {
-                    // Pic 4: 3 leaders bouquet presentation (landscape 4:3)
-                    colSpan = "col-span-1";
-                    aspect = "aspect-[4/3] sm:aspect-[3/4]";
-                  }
-
-                  return (
-                    <div
-                      key={idx}
-                      onClick={() => setLightboxImage(displayFull)}
-                      className={`group relative ${colSpan} ${aspect} ${bg} rounded-2xl overflow-hidden border border-black/[0.08] shadow-xs cursor-pointer hover:shadow-xl transition-all duration-300 flex items-center justify-center`}
-                    >
-                      {displayThumb && (
-                        <img
-                          src={displayThumb}
-                          alt={`${event.title} Photo ${idx + 1}`}
-                          loading="lazy"
-                          decoding="async"
-                          className={`w-full h-full ${fit} object-center transition-transform duration-500 group-hover:scale-[1.02]`}
-                          style={imgAdj ? {
-                            transform: `translate(${imgAdj.x}%, ${imgAdj.y}%) scale(${imgAdj.zoom})`,
-                            transformOrigin: 'center center',
-                          } : undefined}
-                        />
-                      )}
+                    return (
+                      <div
+                        key={idx}
+                        onClick={() => setLightboxImage(displayFull)}
+                        className={`group relative ${colSpan} ${aspect} ${bg} rounded-2xl overflow-hidden border border-black/[0.08] shadow-xs cursor-pointer hover:shadow-xl transition-all duration-300 flex items-center justify-center`}
+                      >
+                        {displayThumb && (
+                          <img
+                            src={displayThumb}
+                            alt={`${event.title} Photo ${idx + 1}`}
+                            loading="lazy"
+                            decoding="async"
+                            className={`w-full h-full ${fit} object-center select-none pointer-events-none`}
+                            style={imgAdj ? {
+                              transform: `translate(${imgAdj.x}%, ${imgAdj.y}%) scale(${imgAdj.zoom})`,
+                              transformOrigin: 'center center',
+                            } : undefined}
+                          />
+                        )}
                       <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
                         <div className="w-10 h-10 rounded-full bg-white/95 backdrop-blur-xs flex items-center justify-center text-[#151914] shadow-md transform scale-90 group-hover:scale-100 transition-transform">
                           <Maximize2 className="w-4 h-4" />

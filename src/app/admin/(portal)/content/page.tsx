@@ -966,7 +966,7 @@ export default function ContentCMSPage() {
                       <img
                         src={normalizeImagePath(block.metadata.imageUrl as string)}
                         alt={block.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        className={`w-full h-full ${block.section === 'events' ? 'object-contain' : 'object-cover'} group-hover:scale-105 transition-transform duration-500`}
                         style={{
                           transform: block.metadata?.imageAdjustment && typeof block.metadata.imageAdjustment === 'object'
                             ? `translate(${(block.metadata.imageAdjustment as any).x || 0}%, ${(block.metadata.imageAdjustment as any).y || 0}%) scale(${(block.metadata.imageAdjustment as any).zoom || 1})`
@@ -1564,11 +1564,11 @@ export default function ContentCMSPage() {
                             </div>
 
                             {/* Fixed 16:9 Landscape Preview Frame */}
-                            <div className="relative w-full max-w-[320px] aspect-[16/9] rounded-xl overflow-hidden border border-slate-300 bg-slate-900 group shadow-xs">
+                            <div className="relative w-full max-w-[320px] aspect-[16/9] rounded-xl overflow-hidden border border-slate-300 bg-[#161D18] group shadow-xs">
                               <img
                                 src={normalizeImagePath(editForm.imageUrl.trim())}
                                 alt="Event Cover Preview"
-                                className="w-full h-full object-cover select-none pointer-events-none"
+                                className="w-full h-full object-contain select-none pointer-events-none"
                                 style={{
                                   transform: editForm.imageAdjustment
                                     ? `translate(${editForm.imageAdjustment.x || 0}%, ${editForm.imageAdjustment.y || 0}%) scale(${editForm.imageAdjustment.zoom || 1})`
@@ -1673,11 +1673,11 @@ export default function ContentCMSPage() {
                               return (
                                 <div key={idx} className="relative group rounded-xl border border-slate-200 bg-white p-2 flex flex-col gap-2 shadow-xs hover:border-purple-200 transition">
                                   {/* 16:9 Thumbnail preview with live CSS transform */}
-                                  <div className="relative w-full aspect-[16/9] rounded-lg overflow-hidden bg-slate-900 border border-slate-200">
+                                  <div className="relative w-full aspect-[16/9] rounded-lg overflow-hidden bg-[#161D18] border border-slate-200">
                                     <img
                                       src={normKey}
                                       alt={`Gallery ${idx + 1}`}
-                                      className="w-full h-full object-cover pointer-events-none select-none"
+                                      className="w-full h-full object-contain pointer-events-none select-none"
                                       style={{
                                         transform: `translate(${adj.x || 0}%, ${adj.y || 0}%) scale(${adj.zoom || 1})`,
                                         transformOrigin: 'center center',
@@ -1911,7 +1911,9 @@ export default function ContentCMSPage() {
                 <img
                   src={normalizeImagePath(adjustTarget.imageUrl)}
                   alt="Adjusting Target"
-                  className="w-full h-full object-cover pointer-events-none select-none"
+                  className={`w-full h-full pointer-events-none select-none ${
+                    activeSection === 'plans' ? 'object-cover' : 'object-contain'
+                  }`}
                   style={{
                     transform: `translate(${tempAdjustment.x}%, ${tempAdjustment.y}%) scale(${tempAdjustment.zoom})`,
                     transformOrigin: 'center center',
@@ -2158,11 +2160,11 @@ export default function ContentCMSPage() {
                 </div>
               ) : adjustTarget.type === 'cover' && activeSection === 'events' ? (
                 <div className="max-w-[340px] mx-auto rounded-[20px] overflow-hidden bg-white border border-black/[0.08] shadow-sm">
-                  <div className="relative w-full aspect-[16/9] overflow-hidden bg-[#FAF9F5]">
+                  <div className="relative w-full aspect-[16/9] overflow-hidden bg-[#161D18]">
                     <img
                       src={normalizeImagePath(adjustTarget.imageUrl)}
                       alt="Event Preview"
-                      className="w-full h-full object-cover pointer-events-none select-none"
+                      className="w-full h-full object-contain pointer-events-none select-none"
                       style={{
                         transform: `translate(${tempAdjustment.x}%, ${tempAdjustment.y}%) scale(${tempAdjustment.zoom})`,
                         transformOrigin: 'center center',
@@ -2184,12 +2186,12 @@ export default function ContentCMSPage() {
                   </div>
                 </div>
               ) : (
-                <div className="max-w-[340px] mx-auto rounded-xl overflow-hidden bg-slate-900 border border-slate-300 shadow-sm">
-                  <div className="relative w-full aspect-[16/9] overflow-hidden">
+                <div className="max-w-[340px] mx-auto rounded-xl overflow-hidden bg-[#161D18] border border-slate-700 shadow-sm">
+                  <div className="relative w-full aspect-[16/9] overflow-hidden bg-[#161D18]">
                     <img
                       src={normalizeImagePath(adjustTarget.imageUrl)}
                       alt="Gallery Preview"
-                      className="w-full h-full object-cover pointer-events-none select-none"
+                      className="w-full h-full object-contain pointer-events-none select-none"
                       style={{
                         transform: `translate(${tempAdjustment.x}%, ${tempAdjustment.y}%) scale(${tempAdjustment.zoom})`,
                         transformOrigin: 'center center',

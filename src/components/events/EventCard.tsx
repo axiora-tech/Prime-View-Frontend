@@ -38,10 +38,10 @@ function EventCoverImage({
       loading={isFirst ? "eager" : "lazy"}
       decoding="async"
       onLoad={handleLoad}
-      className="w-full h-full object-cover object-center group-hover:scale-105"
+      className="w-full h-full object-contain object-center pointer-events-none select-none"
       style={{
         opacity: isLoaded ? 1 : 0,
-        transition: "opacity 400ms ease-out, transform 500ms ease-out",
+        transition: "opacity 400ms ease-out",
         transform: baseTransform,
         transformOrigin: "center center",
       }}
@@ -70,10 +70,10 @@ function EventGalleryThumb({
       loading="lazy"
       decoding="async"
       onLoad={handleLoad}
-      className="w-full h-full object-cover group-hover/thumb:scale-110"
+      className="w-full h-full object-contain object-center pointer-events-none select-none"
       style={{
         opacity: isLoaded ? 1 : 0,
-        transition: "opacity 400ms ease-out, transform 300ms ease-out",
+        transition: "opacity 400ms ease-out",
         transform: baseTransform,
         transformOrigin: "center center",
       }}
@@ -96,12 +96,12 @@ export const EventCard: React.FC<EventCardProps> = ({ event, layout = "vertical"
       {/* Decorative Green Glow on Hover */}
       <div className="absolute inset-0 bg-[#43612B]/[0.02] opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-0 pointer-events-none" />
 
-      {/* Cover Image Area */}
+      {/* Cover Image Area — consistent 16:9 landscape frame */}
       <div
-        className={`relative overflow-hidden shrink-0 z-10 bg-[#FAF9F5] ${
+        className={`relative aspect-[16/9] overflow-hidden shrink-0 z-10 bg-[#161D18] ${
           isHorizontal
-            ? "w-full md:w-[48%] h-64 md:h-auto min-h-[260px] md:min-h-[320px]"
-            : "w-full h-56 sm:h-64"
+            ? "w-full md:w-[48%] self-center"
+            : "w-full"
         }`}
       >
         {displayCover && (
@@ -178,7 +178,7 @@ export const EventCard: React.FC<EventCardProps> = ({ event, layout = "vertical"
                 return (
                   <div
                     key={idx}
-                    className="relative w-14 h-10 sm:w-16 sm:h-11 rounded-lg overflow-hidden border border-black/10 shadow-2xs group/thumb shrink-0 self-center bg-[#FAF9F5]"
+                    className="relative w-16 aspect-[16/9] rounded-lg overflow-hidden border border-black/10 shadow-2xs group/thumb shrink-0 self-center bg-[#161D18]"
                   >
                     {displayThumb && (
                       <EventGalleryThumb
