@@ -15,6 +15,7 @@ export interface PlotItem {
   id?: string;
   size: string;
   tag: string;
+  tags?: string[];
   dimensions: string;
   totalPrice: string;
   downPayment: string;
@@ -25,6 +26,7 @@ export interface PlotItem {
   halfYearlyCount?: number;
   possession?: string;
   image: string;
+  svgUrl?: string;
 }
 
 export const plots: PlotItem[] = [
@@ -32,6 +34,7 @@ export const plots: PlotItem[] = [
     id: "plan-05-marla",
     size: "05 Marla",
     tag: "Residential",
+    tags: ["Residential"],
     dimensions: "25 x 50",
     totalPrice: "2,500,000",
     downPayment: "625,000",
@@ -47,6 +50,7 @@ export const plots: PlotItem[] = [
     id: "plan-7-5-marla",
     size: "7.5 Marla",
     tag: "Residential",
+    tags: ["Residential"],
     dimensions: "30 x 40",
     totalPrice: "3,600,000",
     downPayment: "900,000",
@@ -62,6 +66,7 @@ export const plots: PlotItem[] = [
     id: "plan-10-marla",
     size: "10 Marla",
     tag: "Residential",
+    tags: ["Residential"],
     dimensions: "35 x 70",
     totalPrice: "4,900,000",
     downPayment: "1,225,000",
@@ -77,6 +82,7 @@ export const plots: PlotItem[] = [
     id: "plan-13-marla",
     size: "13 Marla",
     tag: "Residential",
+    tags: ["Residential"],
     dimensions: "40 x 80",
     totalPrice: "6,400,000",
     downPayment: "1,600,000",
@@ -92,6 +98,7 @@ export const plots: PlotItem[] = [
     id: "plan-01-kanal",
     size: "01 Kanal",
     tag: "Residential",
+    tags: ["Residential"],
     dimensions: "50 x 100",
     totalPrice: "10,000,000",
     downPayment: "2,500,000",
@@ -107,6 +114,7 @@ export const plots: PlotItem[] = [
     id: "plan-02-kanal",
     size: "02 Kanal",
     tag: "Residential",
+    tags: ["Residential"],
     dimensions: "75 x 120",
     totalPrice: "30,000,000",
     downPayment: "9,000,000",
@@ -259,15 +267,24 @@ export function PlotCarousel({ items }: { items?: PlotItem[] } = {}) {
                 `}
                 style={{ background: "#FAF9F7" }}
               >
-                {/* Tag overlay */}
-                <div className="absolute top-3.5 left-3.5 z-10">
-                  <span
-                    className="text-white text-[11px] font-semibold px-3 py-1 rounded-[6px]"
-                    style={{ background: GREEN }}
-                  >
-                    {plot.tag}
-                  </span>
-                </div>
+                {/* Tag overlay — each tag rendered as an individual badge */}
+                {(() => {
+                  const cardTags = plot.tags && plot.tags.length > 0 ? plot.tags : (plot.tag ? [plot.tag] : []);
+                  if (cardTags.length === 0) return null;
+                  return (
+                    <div className="absolute top-3.5 left-3.5 z-10 flex flex-wrap gap-1.5 max-w-[calc(100%-28px)]">
+                      {cardTags.map((badgeTag, tagIdx) => (
+                        <span
+                          key={tagIdx}
+                          className="text-white text-[11px] font-semibold px-2.5 py-1 rounded-[6px] shadow-xs"
+                          style={{ background: GREEN }}
+                        >
+                          {badgeTag}
+                        </span>
+                      ))}
+                    </div>
+                  );
+                })()}
 
                 {/* Card Image */}
                 <div className="relative w-full overflow-hidden bg-[#FAF9F7]" style={{ height: "260px" }}>

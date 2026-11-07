@@ -43,6 +43,37 @@ const PAGE_SIZE = 10;
 import { formatYouTubeEmbedUrl } from '@/lib/dal/youtube';
 import { normalizeImagePath } from '@/lib/images';
 
+/**
+ * Normalizes multiple tags and legacy category into a clean, deduplicated array of tags.
+ */
+function normalizeTags(tagsInput?: any, legacyCategory?: any): string[] {
+  const list: string[] = [];
+  if (Array.isArray(tagsInput)) {
+    for (const item of tagsInput) {
+      if (typeof item === 'string' && item.trim()) list.push(item.trim());
+    }
+  } else if (typeof tagsInput === 'string' && tagsInput.trim()) {
+    for (const item of tagsInput.split(',')) {
+      if (item.trim()) list.push(item.trim());
+    }
+  }
+
+  if (legacyCategory && typeof legacyCategory === 'string' && legacyCategory.trim()) {
+    list.push(legacyCategory.trim());
+  }
+
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const tag of list) {
+    const key = tag.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(tag);
+    }
+  }
+  return result;
+}
+
 export default function ContentCMSPage() {
   const router = useRouter();
 
@@ -75,6 +106,7 @@ export default function ContentCMSPage() {
     galleryImages: string[];
     videoUrl?: string;
     tagsString?: string;
+    svgUrl?: string;
     featured: boolean;
   }>({
     title: '',
@@ -83,6 +115,7 @@ export default function ContentCMSPage() {
     content: '',
     galleryImages: [],
     videoUrl: '',
+    svgUrl: '',
     featured: false,
   });
   const [newGalleryUrl, setNewGalleryUrl] = useState('');
@@ -90,12 +123,14 @@ export default function ContentCMSPage() {
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
-  // Cloudflare R2 Upload State
+  // Cloudflare R2 / Storage Upload State
   const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadingGallery, setUploadingGallery] = useState(false);
+  const [uploadingSvg, setUploadingSvg] = useState(false);
   const [uploadSuccessMessage, setUploadSuccessMessage] = useState<string | null>(null);
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const galleryFileInputRef = useRef<HTMLInputElement | null>(null);
+  const svgFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Optimistic Concurrency Control (OCC) conflict state
   const [conflictError, setConflictError] = useState<string | null>(null);
@@ -266,7 +301,9 @@ export default function ContentCMSPage() {
       subtitle: block.subtitle || '',
       category: block.category || '',
       content: block.content,
-      price: block.metadata.price,
+      price: typeof block.metadata.price === 'number'
+        ? block.metadata.price
+        : (block.metadata.price ? Number(String(block.metadata.price).replace(/,/g, '')) || undefined : undefined),
       size: block.metadata.size,
       downPayment: (block.metadata.downPayment as string) || '',
       monthly: (block.metadata.monthly as string) || '',
@@ -290,7 +327,8 @@ export default function ContentCMSPage() {
           ]
           : []),
       videoUrl: (block.metadata.videoUrl as string) || '',
-      tagsString: Array.isArray(block.metadata.tags) ? block.metadata.tags.join(', ') : '',
+      tagsString: normalizeTags(block.metadata.tags, block.category || block.metadata.category).join(', '),
+      svgUrl: (block.metadata.svgUrl as string) || (block.metadata.svgAsset as string) || (block.metadata.svgPath as string) || '',
       featured: Boolean(block.metadata.featured),
     });
     setNewGalleryUrl('');
@@ -311,7 +349,9 @@ export default function ContentCMSPage() {
           subtitle: latest.subtitle || '',
           category: latest.category || '',
           content: latest.content,
-          price: latest.metadata.price,
+          price: typeof latest.metadata.price === 'number'
+            ? latest.metadata.price
+            : (latest.metadata.price ? Number(String(latest.metadata.price).replace(/,/g, '')) || undefined : undefined),
           size: latest.metadata.size,
           downPayment: (latest.metadata.downPayment as string) || '',
           monthly: (latest.metadata.monthly as string) || '',
@@ -324,7 +364,8 @@ export default function ContentCMSPage() {
             ? latest.metadata.galleryImages.map((img) => normalizeImagePath(img))
             : [],
           videoUrl: (latest.metadata.videoUrl as string) || '',
-          tagsString: Array.isArray(latest.metadata.tags) ? latest.metadata.tags.join(', ') : '',
+          tagsString: normalizeTags(latest.metadata.tags, latest.category || latest.metadata.category).join(', '),
+          svgUrl: (latest.metadata.svgUrl as string) || (latest.metadata.svgAsset as string) || (latest.metadata.svgPath as string) || '',
           featured: Boolean(latest.metadata.featured),
         });
         setConflictError(null);
@@ -361,6 +402,7 @@ export default function ContentCMSPage() {
       galleryImages: [],
       videoUrl: '',
       tagsString: '',
+      svgUrl: '',
       featured: false,
     });
     setNewGalleryUrl('');
@@ -420,6 +462,39 @@ export default function ContentCMSPage() {
     setUploadSuccessMessage('Cover image uploaded. Click "Save Changes" to publish.');
   };
 
+  const handleSvgFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !session) return;
+    setUploadingSvg(true);
+    setEditError(null);
+    setUploadSuccessMessage(null);
+
+    const contentId = editingBlock?.id || (isCreating ? 'new' : 'general');
+    const res = await uploadContentImage({
+      file,
+      token: session.token,
+      section: activeSection,
+      contentId,
+      purpose: 'svg',
+    });
+
+    setUploadingSvg(false);
+    if (svgFileInputRef.current) {
+      svgFileInputRef.current.value = '';
+    }
+
+    if (!res.ok || !res.fileUrl) {
+      setEditError(res.error || 'Failed to upload SVG asset. Try again later.');
+      return;
+    }
+
+    setEditForm((prev) => ({
+      ...prev,
+      svgUrl: res.fileUrl,
+    }));
+    setUploadSuccessMessage('SVG asset uploaded successfully. Click "Save Changes" to publish.');
+  };
+
   const handleGalleryFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !session) return;
@@ -468,25 +543,28 @@ export default function ContentCMSPage() {
     setSaving(true);
     setEditError(null);
 
-    const tags = editForm.tagsString
-      ? editForm.tagsString.split(',').map((t) => t.trim()).filter(Boolean)
-      : undefined;
+    const normalizedTags = normalizeTags(editForm.tagsString);
+    const primaryCategory = activeSection === 'plans'
+      ? (normalizedTags[0] || 'residential')
+      : (editForm.category?.trim() || normalizedTags[0] || 'ceremony');
 
     const finalImageUrl = normalizeImagePath(editForm.imageUrl?.trim()) || null;
 
     const metadata: Record<string, unknown> = {
       imageUrl: finalImageUrl,
       featured: editForm.featured,
-      tags: tags || [],
+      tags: normalizedTags,
     };
 
     if (activeSection === 'plans') {
+      metadata.category = primaryCategory;
       metadata.price = editForm.price !== undefined && !isNaN(editForm.price) ? editForm.price : null;
       metadata.size = editForm.size?.trim() || null;
       metadata.downPayment = editForm.downPayment?.trim() || null;
       metadata.monthly = editForm.monthly?.trim() || null;
       metadata.halfYearly = editForm.halfYearly?.trim() || null;
       metadata.possession = editForm.possession?.trim() || null;
+      metadata.svgUrl = editForm.svgUrl?.trim() || null;
     } else {
       metadata.date = editForm.date?.trim() || null;
       metadata.location = editForm.location?.trim() || null;
@@ -511,10 +589,10 @@ export default function ContentCMSPage() {
         isSave: true,
         fn: async () => createContentBlock(session, {
           section: activeSection,
-          title: editForm.title,
-          subtitle: editForm.subtitle,
-          category: editForm.category,
-          content: editForm.content,
+          title: editForm.title.trim(),
+          subtitle: editForm.subtitle.trim() || undefined,
+          category: primaryCategory,
+          content: editForm.content.trim(),
           metadata,
         }),
       });
@@ -557,10 +635,10 @@ export default function ContentCMSPage() {
         isSave: true,
         fn: async () => saveContentBlock(session, blockId, {
           version: editingBlock.version,
-          title: editForm.title,
-          subtitle: editForm.subtitle,
-          category: editForm.category,
-          content: editForm.content,
+          title: editForm.title.trim(),
+          subtitle: editForm.subtitle.trim() || undefined,
+          category: primaryCategory,
+          content: editForm.content.trim(),
           metadata,
         }),
       });
@@ -865,22 +943,32 @@ export default function ContentCMSPage() {
                           {String(block.metadata.location)}
                         </span>
                       )}
+                      {Boolean(block.metadata.svgUrl) && (
+                        <span className="flex items-center gap-1 bg-amber-50 text-amber-900 px-2 py-0.5 rounded-md border border-amber-200 font-mono text-[10px] font-semibold" title={String(block.metadata.svgUrl)}>
+                          <Sparkles className="w-3 h-3 text-amber-700" />
+                          SVG Vector Attached
+                        </span>
+                      )}
                     </div>
 
                     {/* Tags */}
-                    {Array.isArray(block.metadata.tags) && block.metadata.tags.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {block.metadata.tags.map((tag: string) => (
-                          <span
-                            key={tag}
-                            className="inline-flex items-center gap-1 text-[10px] bg-slate-50 text-slate-600 px-2 py-0.5 rounded-md border border-slate-200/80"
-                          >
-                            <Tag className="w-2.5 h-2.5 text-slate-400" />
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
-                    )}
+                    {(() => {
+                      const displayTags = normalizeTags(block.metadata.tags, block.category || block.metadata.category);
+                      if (displayTags.length === 0) return null;
+                      return (
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {displayTags.map((tag: string) => (
+                            <span
+                              key={tag}
+                              className="inline-flex items-center gap-1 text-[10px] bg-slate-50 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200/80 font-medium"
+                            >
+                              <Tag className="w-2.5 h-2.5 text-slate-400" />
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -1001,7 +1089,7 @@ export default function ContentCMSPage() {
                     />
                   </div>
 
-                  <div>
+                  <div className={activeSection === 'plans' ? 'md:col-span-2' : ''}>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
                       Subtitle / Summary
                     </label>
@@ -1014,18 +1102,20 @@ export default function ContentCMSPage() {
                     />
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Category Tag
-                    </label>
-                    <input
-                      type="text"
-                      value={editForm.category}
-                      onChange={(e) => setEditForm({ ...editForm, category: e.target.value })}
-                      placeholder={activeSection === 'plans' ? 'e.g. residential, commercial' : 'e.g. ceremony, milestone'}
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-emerald-600"
-                    />
-                  </div>
+                  {activeSection !== 'plans' && (
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Category Tag
+                      </label>
+                      <input
+                        type="text"
+                        value={editForm.category}
+                        onChange={(e) => setEditForm({ ...editForm, category: e.target.value })}
+                        placeholder="e.g. ceremony, milestone"
+                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-emerald-600"
+                      />
+                    </div>
+                  )}
 
                   <div className="md:col-span-2">
                     <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -1165,7 +1255,8 @@ export default function ContentCMSPage() {
                   )}
 
                   {activeSection === 'plans' ? (
-                    <div className="md:col-span-2">
+                    <>
+                      <div className="md:col-span-2">
                       <div className="flex items-center justify-between mb-1">
                         <label className="block text-xs font-bold text-slate-700">
                           Plan Picture (One plan picture only)
@@ -1236,7 +1327,85 @@ export default function ContentCMSPage() {
                         </div>
                       )}
                     </div>
-                  ) : (
+
+                    {/* Field 12: SVG Upload Picture */}
+                    <div className="md:col-span-2 pt-3 border-t border-slate-100">
+                      <div className="flex items-center justify-between mb-1">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700">
+                            SVG Upload Picture (Vector Asset)
+                          </label>
+                          <p className="text-[11px] text-slate-500">
+                            Optional vector SVG asset for this plan. Preserved separately from the plan cover image.
+                          </p>
+                        </div>
+                        <div>
+                          <input
+                            ref={svgFileInputRef}
+                            type="file"
+                            accept="image/svg+xml,.svg"
+                            className="hidden"
+                            onChange={handleSvgFileUpload}
+                          />
+                          <button
+                            type="button"
+                            disabled={uploadingSvg}
+                            onClick={() => svgFileInputRef.current?.click()}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition cursor-pointer disabled:opacity-50"
+                          >
+                            {uploadingSvg ? (
+                              <>
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                                <span>Uploading SVG...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Upload className="w-3 h-3" />
+                                <span>Upload SVG</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                      <div className="relative flex items-center">
+                        <input
+                          type="text"
+                          value={editForm.svgUrl || ''}
+                          onChange={(e) => setEditForm({ ...editForm, svgUrl: e.target.value })}
+                          placeholder="/new assests/...svg or https://..."
+                          className="w-full px-3 py-2 pr-9 text-xs rounded-xl border border-slate-300 font-mono"
+                        />
+                        {editForm.svgUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setEditForm({ ...editForm, svgUrl: '' })}
+                            className="absolute right-2.5 p-1 text-slate-400 hover:text-rose-600 rounded-md transition cursor-pointer"
+                            title="Remove SVG link"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      {editForm.svgUrl?.trim() && (
+                        <div className="relative mt-2 h-20 w-32 rounded-lg overflow-hidden border border-slate-200 bg-slate-50 p-2 flex items-center justify-center group">
+                          <img
+                            src={normalizeImagePath(editForm.svgUrl.trim())}
+                            alt="SVG Preview"
+                            className="max-h-full max-w-full object-contain"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setEditForm({ ...editForm, svgUrl: '' })}
+                            className="absolute top-1.5 right-1.5 bg-black/70 hover:bg-rose-600 text-white p-1 rounded-full text-xs opacity-0 group-hover:opacity-100 transition cursor-pointer shadow-xs"
+                            title="Remove SVG asset"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                ) : (
                     <>
                       <div className="md:col-span-2">
                         <div className="flex items-center justify-between mb-1">
@@ -1439,9 +1608,12 @@ export default function ContentCMSPage() {
                       type="text"
                       value={editForm.tagsString || ''}
                       onChange={(e) => setEditForm({ ...editForm, tagsString: e.target.value })}
-                      placeholder="Residential, 10 Marla, Luxury, Rosecliff"
+                      placeholder={activeSection === 'plans' ? 'Residential, Premium, Overseas' : 'Ceremony, Milestone, Rosecliff'}
                       className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300"
                     />
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Separate multiple tags with commas. Each tag is displayed as an individual badge on the public plan card.
+                    </p>
                   </div>
 
                   <div className="md:col-span-2">

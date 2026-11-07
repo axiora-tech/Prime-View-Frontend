@@ -51,6 +51,37 @@ const DEFAULT_CARD_IMAGES: Record<number, string> = {
   5: normalizePlanCardImage('/new assests/our plan assests/card 6.webp'),
 };
 
+/**
+ * Normalizes tags from metadata and legacy category into a clean, deduplicated string array.
+ */
+function normalizeTags(tagsInput?: any, legacyCategory?: string | null): string[] {
+  const list: string[] = [];
+  if (Array.isArray(tagsInput)) {
+    for (const item of tagsInput) {
+      if (typeof item === 'string' && item.trim()) list.push(item.trim());
+    }
+  } else if (typeof tagsInput === 'string' && tagsInput.trim()) {
+    for (const item of tagsInput.split(',')) {
+      if (item.trim()) list.push(item.trim());
+    }
+  }
+
+  if (legacyCategory && typeof legacyCategory === 'string' && legacyCategory.trim()) {
+    list.push(legacyCategory.trim());
+  }
+
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const tag of list) {
+    const key = tag.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(tag);
+    }
+  }
+  return result;
+}
+
 function getPlanSortRank(block: { id: string; title?: string; metadata?: any }): number {
   const id = (block.id || '').toLowerCase();
   const size = String(block.metadata?.size || '').toLowerCase();
@@ -163,17 +194,24 @@ export default function OurPlansPage() {
           ];
           const possession = m?.possession ? String(m.possession).replace(/PKR\s*/i, '').trim() : undefined;
 
-          // Format price number → "2,500,000"
-          const totalPrice = typeof m?.price === 'number'
-            ? m.price.toLocaleString('en-PK')
-            : String(m?.price || '');
+          // Format price cleanly whether stored as number or formatted string
+          const rawPrice = m?.price;
+          const numPrice = typeof rawPrice === 'number'
+            ? rawPrice
+            : (rawPrice ? Number(String(rawPrice).replace(/[^\d.]/g, '')) : NaN);
+          const totalPrice = !isNaN(numPrice) && numPrice > 0
+            ? numPrice.toLocaleString('en-PK')
+            : (String(rawPrice || '').trim() || 'Contact for Price');
 
-          const tag = m?.tags?.[0] || block.category || 'Residential';
+          // Extract and normalize all tags; fallback to category or 'Residential'
+          const planTags = normalizeTags(m?.tags, block.category || m?.category);
+          const primaryTag = planTags[0] || 'Residential';
 
           mapped.push({
             id: block.id,
             size,
-            tag,
+            tag: primaryTag,
+            tags: planTags,
             dimensions,
             totalPrice,
             downPayment,
@@ -184,6 +222,7 @@ export default function OurPlansPage() {
             halfYearlyCount,
             possession,
             image,
+            svgUrl: (m?.svgUrl as string) || (m?.svgAsset as string) || undefined,
           });
         }
         if (mapped.length > 0) {
