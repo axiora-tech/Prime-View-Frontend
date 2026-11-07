@@ -64,10 +64,11 @@ export default function EventsAndMediaPage() {
                 zoom: typeof m.imageAdjustment.zoom === 'number' ? m.imageAdjustment.zoom : 1,
                 x: typeof m.imageAdjustment.x === 'number' ? m.imageAdjustment.x : 0,
                 y: typeof m.imageAdjustment.y === 'number' ? m.imageAdjustment.y : 0,
+                crop: m.imageAdjustment.crop && typeof m.imageAdjustment.crop === 'object' ? m.imageAdjustment.crop : undefined,
               }
             : undefined;
 
-          const galleryAdjustments: Record<string, { zoom: number; x: number; y: number }> = {};
+          const galleryAdjustments: Record<string, any> = {};
           if (m?.galleryAdjustments && typeof m.galleryAdjustments === 'object') {
             for (const [k, adj] of Object.entries(m.galleryAdjustments)) {
               if (adj && typeof adj === 'object') {
@@ -75,6 +76,7 @@ export default function EventsAndMediaPage() {
                   zoom: typeof (adj as any).zoom === 'number' ? (adj as any).zoom : 1,
                   x: typeof (adj as any).x === 'number' ? (adj as any).x : 0,
                   y: typeof (adj as any).y === 'number' ? (adj as any).y : 0,
+                  crop: (adj as any).crop && typeof (adj as any).crop === 'object' ? (adj as any).crop : undefined,
                 };
               }
             }

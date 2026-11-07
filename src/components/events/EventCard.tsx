@@ -4,7 +4,7 @@ import React from "react";
 import { Play, Calendar, MapPin, ArrowRight } from "lucide-react";
 import { EventData } from "@/data/events";
 import { ImageAdjustment } from "@/components/ui/PlotCarousel";
-import { getEventImageUrls, normalizeImagePath } from "@/lib/images";
+import { getEventImageUrls, normalizeImagePath, getCropImageStyle } from "@/lib/images";
 import { useFadeInImage } from "@/lib/hooks/useFadeInImage";
 import { isRealVideo } from "@/lib/video";
 
@@ -27,6 +27,7 @@ function EventCoverImage({
   imageAdjustment?: ImageAdjustment;
 }) {
   const { imgRef, isLoaded, handleLoad } = useFadeInImage(src);
+  const cropStyle = getCropImageStyle(imageAdjustment);
   const adj = imageAdjustment || { zoom: 1, x: 0, y: 0 };
   const baseTransform = `translate(${adj.x}%, ${adj.y}%) scale(${adj.zoom})`;
 
@@ -38,12 +39,14 @@ function EventCoverImage({
       loading={isFirst ? "eager" : "lazy"}
       decoding="async"
       onLoad={handleLoad}
-      className="w-full h-full object-contain object-center pointer-events-none select-none"
+      className={`pointer-events-none select-none ${cropStyle ? '' : 'w-full h-full object-contain object-center'}`}
       style={{
         opacity: isLoaded ? 1 : 0,
         transition: "opacity 400ms ease-out",
-        transform: baseTransform,
-        transformOrigin: "center center",
+        ...(cropStyle || {
+          transform: baseTransform,
+          transformOrigin: "center center",
+        }),
       }}
     />
   );
@@ -59,6 +62,7 @@ function EventGalleryThumb({
   imageAdjustment?: ImageAdjustment;
 }) {
   const { imgRef, isLoaded, handleLoad } = useFadeInImage(src);
+  const cropStyle = getCropImageStyle(imageAdjustment);
   const adj = imageAdjustment || { zoom: 1, x: 0, y: 0 };
   const baseTransform = `translate(${adj.x}%, ${adj.y}%) scale(${adj.zoom})`;
 
@@ -70,12 +74,14 @@ function EventGalleryThumb({
       loading="lazy"
       decoding="async"
       onLoad={handleLoad}
-      className="w-full h-full object-contain object-center pointer-events-none select-none"
+      className={`pointer-events-none select-none ${cropStyle ? '' : 'w-full h-full object-contain object-center'}`}
       style={{
         opacity: isLoaded ? 1 : 0,
         transition: "opacity 400ms ease-out",
-        transform: baseTransform,
-        transformOrigin: "center center",
+        ...(cropStyle || {
+          transform: baseTransform,
+          transformOrigin: "center center",
+        }),
       }}
     />
   );

@@ -112,3 +112,64 @@ export function getEventImageUrls(raw: string | null | undefined): { full: strin
 
   return { full: normalized, thumb: normalized };
 }
+
+export interface ImageCropData {
+  x: number; // percentage (0..100) from left edge of source image
+  y: number; // percentage (0..100) from top edge of source image
+  width: number; // percentage (0..100) of source image width
+  height: number; // percentage (0..100) of source image height
+  naturalWidth?: number;
+  naturalHeight?: number;
+  aspectRatio?: string; // '16:9'
+}
+
+export interface ImageAdjustmentData {
+  zoom?: number;
+  x?: number;
+  y?: number;
+  crop?: ImageCropData;
+}
+
+/**
+ * Computes exact CSS properties to render a cropped rectangle within a fixed 16:9 container.
+ * If a true source crop is defined, uses normalized percentage positioning.
+ * Otherwise falls back to zoom/pan transforms or undefined (object-contain).
+ */
+export function getCropImageStyle(
+  adjustment?: ImageAdjustmentData | null
+): React.CSSProperties | undefined {
+  if (!adjustment) return undefined;
+
+  const crop = adjustment.crop;
+  if (crop && typeof crop.width === 'number' && typeof crop.height === 'number' && crop.width > 0 && crop.height > 0) {
+    const leftPercent = -(crop.x / crop.width) * 100;
+    const topPercent = -(crop.y / crop.height) * 100;
+    const widthPercent = (100 / crop.width) * 100;
+    const heightPercent = (100 / crop.height) * 100;
+
+    return {
+      position: 'absolute',
+      left: `${leftPercent}%`,
+      top: `${topPercent}%`,
+      width: `${widthPercent}%`,
+      height: `${heightPercent}%`,
+      maxWidth: 'none',
+      maxHeight: 'none',
+      objectFit: 'fill',
+    };
+  }
+
+  // Fallback to transform if legacy zoom/x/y exist and are adjusted
+  const zoom = typeof adjustment.zoom === 'number' ? adjustment.zoom : 1;
+  const x = typeof adjustment.x === 'number' ? adjustment.x : 0;
+  const y = typeof adjustment.y === 'number' ? adjustment.y : 0;
+
+  if (zoom !== 1 || x !== 0 || y !== 0) {
+    return {
+      transform: `translate(${x}%, ${y}%) scale(${zoom})`,
+      transformOrigin: 'center center',
+    };
+  }
+
+  return undefined;
+}

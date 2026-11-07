@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { X, Calendar, MapPin, Maximize2, Play } from "lucide-react";
 import { EventData } from "@/data/events";
 import { formatYouTubeEmbedUrl } from "@/lib/dal/youtube";
-import { getEventImageUrls, normalizeImagePath } from "@/lib/images";
+import { getEventImageUrls, normalizeImagePath, getCropImageStyle } from "@/lib/images";
 import { isRealVideo } from "@/lib/video";
 
 interface EventModalProps {
@@ -172,19 +172,22 @@ export const EventModal: React.FC<EventModalProps> = ({ event, onClose }) => {
                         onClick={() => setLightboxImage(displayFull)}
                         className={`group relative ${colSpan} ${aspect} ${bg} rounded-2xl overflow-hidden border border-black/[0.08] shadow-xs cursor-pointer hover:shadow-xl transition-all duration-300 flex items-center justify-center`}
                       >
-                        {displayThumb && (
-                          <img
-                            src={displayThumb}
-                            alt={`${event.title} Photo ${idx + 1}`}
-                            loading="lazy"
-                            decoding="async"
-                            className={`w-full h-full ${fit} object-center select-none pointer-events-none`}
-                            style={imgAdj ? {
-                              transform: `translate(${imgAdj.x}%, ${imgAdj.y}%) scale(${imgAdj.zoom})`,
-                              transformOrigin: 'center center',
-                            } : undefined}
-                          />
-                        )}
+                        {displayThumb && (() => {
+                          const cropStyle = getCropImageStyle(imgAdj);
+                          return (
+                            <img
+                              src={displayThumb}
+                              alt={`${event.title} Photo ${idx + 1}`}
+                              loading="lazy"
+                              decoding="async"
+                              className={`select-none pointer-events-none ${cropStyle ? '' : `w-full h-full ${fit} object-center`}`}
+                              style={cropStyle || (imgAdj ? {
+                                transform: `translate(${imgAdj.x}%, ${imgAdj.y}%) scale(${imgAdj.zoom})`,
+                                transformOrigin: 'center center',
+                              } : undefined)}
+                            />
+                          );
+                        })()}
                       <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
                         <div className="w-10 h-10 rounded-full bg-white/95 backdrop-blur-xs flex items-center justify-center text-[#151914] shadow-md transform scale-90 group-hover:scale-100 transition-transform">
                           <Maximize2 className="w-4 h-4" />

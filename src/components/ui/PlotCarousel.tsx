@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, FileText, CalendarDays, Clock, ArrowUpRight, KeyRound } from "lucide-react";
-import { normalizePlanCardImage } from "@/lib/images";
+import { normalizePlanCardImage, ImageCropData } from "@/lib/images";
 import { useFadeInImage } from "@/lib/hooks/useFadeInImage";
 
 // Warm ivory palette
@@ -15,6 +15,7 @@ export interface ImageAdjustment {
   zoom: number;
   x: number;
   y: number;
+  crop?: ImageCropData;
 }
 
 export interface PlotItem {

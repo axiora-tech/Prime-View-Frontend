@@ -48,7 +48,7 @@ import { toSafeErrorMessage } from '@/lib/safeError';
 
 const PAGE_SIZE = 10;
 import { formatYouTubeEmbedUrl } from '@/lib/dal/youtube';
-import { normalizeImagePath } from '@/lib/images';
+import { normalizeImagePath, getCropImageStyle, ImageCropData, ImageAdjustmentData } from '@/lib/images';
 
 /**
  * Normalizes multiple tags and legacy category into a clean, deduplicated array of tags.
@@ -150,7 +150,10 @@ export default function ContentCMSPage() {
   const [isAdjustingImage, setIsAdjustingImage] = useState(false);
   const [tempAdjustment, setTempAdjustment] = useState<ImageAdjustment>({ zoom: 1, x: 0, y: 0 });
   const [isDraggingImage, setIsDraggingImage] = useState(false);
+  const [editorNaturalDims, setEditorNaturalDims] = useState<{ width: number; height: number } | null>(null);
   const dragStartRef = useRef<{ startX: number; startY: number; initX: number; initY: number } | null>(null);
+  const imgBoxRef = useRef<HTMLDivElement | null>(null);
+  const cropDragRef = useRef<{ startX: number; startY: number; initCropX: number; initCropY: number; boxWidthPx: number; boxHeightPx: number } | null>(null);
 
   // Optimistic Concurrency Control (OCC) conflict state
   const [conflictError, setConflictError] = useState<string | null>(null);
@@ -353,6 +356,9 @@ export default function ContentCMSPage() {
             zoom: Number((block.metadata.imageAdjustment as any).zoom) || 1,
             x: Number((block.metadata.imageAdjustment as any).x) || 0,
             y: Number((block.metadata.imageAdjustment as any).y) || 0,
+            crop: (block.metadata.imageAdjustment as any).crop && typeof (block.metadata.imageAdjustment as any).crop === 'object'
+              ? (block.metadata.imageAdjustment as any).crop
+              : undefined,
           }
         : { zoom: 1, x: 0, y: 0 },
       galleryAdjustments: block.metadata?.galleryAdjustments && typeof block.metadata.galleryAdjustments === 'object'
@@ -399,6 +405,9 @@ export default function ContentCMSPage() {
                 zoom: Number((latest.metadata.imageAdjustment as any).zoom) || 1,
                 x: Number((latest.metadata.imageAdjustment as any).x) || 0,
                 y: Number((latest.metadata.imageAdjustment as any).y) || 0,
+                crop: (latest.metadata.imageAdjustment as any).crop && typeof (latest.metadata.imageAdjustment as any).crop === 'object'
+                  ? (latest.metadata.imageAdjustment as any).crop
+                  : undefined,
               }
             : { zoom: 1, x: 0, y: 0 },
           galleryAdjustments: latest.metadata?.galleryAdjustments && typeof latest.metadata.galleryAdjustments === 'object'
@@ -497,8 +506,139 @@ export default function ContentCMSPage() {
     setEditForm((prev) => ({
       ...prev,
       imageUrl: normalizeImagePath(res.fileUrl),
+      imageAdjustment: { zoom: 1, x: 0, y: 0, crop: undefined },
     }));
     setUploadSuccessMessage('Cover image uploaded. Click "Save Changes" to publish.');
+  };
+
+  // Helper to compute a true 16:9 crop box within the original image boundaries
+  const compute16x9Crop = (
+    naturalWidth: number,
+    naturalHeight: number,
+    zoom: number,
+    xPosPercent: number, // 0 = left, 50 = center, 100 = right
+    yPosPercent: number  // 0 = top, 50 = center, 100 = bottom
+  ): ImageCropData => {
+    const targetAspect = 16 / 9;
+    const imgAspect = naturalWidth / naturalHeight;
+    const z = Math.max(1, Math.min(zoom || 1, 3.5));
+
+    let widthPercent: number;
+    let heightPercent: number;
+
+    if (imgAspect >= targetAspect) {
+      // Wider than 16:9 -> fits height, wider horizontally
+      const baseWidth = naturalHeight * targetAspect;
+      widthPercent = (baseWidth / naturalWidth) * (100 / z);
+      heightPercent = 100 / z;
+    } else {
+      // Taller than 16:9 -> fits width, taller vertically
+      const baseHeight = naturalWidth / targetAspect;
+      widthPercent = 100 / z;
+      heightPercent = (baseHeight / naturalHeight) * (100 / z);
+    }
+
+    widthPercent = Math.min(Math.max(widthPercent, 1), 100);
+    heightPercent = Math.min(Math.max(heightPercent, 1), 100);
+
+    const maxLeft = 100 - widthPercent;
+    const maxTop = 100 - heightPercent;
+
+    const clampedXPos = Math.min(Math.max(xPosPercent, 0), 100);
+    const clampedYPos = Math.min(Math.max(yPosPercent, 0), 100);
+
+    const x = maxLeft > 0 ? (clampedXPos / 100) * maxLeft : 0;
+    const y = maxTop > 0 ? (clampedYPos / 100) * maxTop : 0;
+
+    return {
+      x: Number(x.toFixed(4)),
+      y: Number(y.toFixed(4)),
+      width: Number(widthPercent.toFixed(4)),
+      height: Number(heightPercent.toFixed(4)),
+      naturalWidth,
+      naturalHeight,
+      aspectRatio: '16:9',
+    };
+  };
+
+  const handleUpdateCrop = (newZoom: number, xPosPercent: number, yPosPercent: number) => {
+    if (!editorNaturalDims) return;
+    const crop = compute16x9Crop(
+      editorNaturalDims.width,
+      editorNaturalDims.height,
+      newZoom,
+      xPosPercent,
+      yPosPercent
+    );
+    setTempAdjustment({
+      zoom: Number(newZoom.toFixed(2)),
+      x: Math.round(((crop.x + crop.width / 2) - 50) * 1.5),
+      y: Math.round(((crop.y + crop.height / 2) - 50) * 1.5),
+      crop,
+    });
+  };
+
+  // Pointer drag for the 16:9 crop box over the stage
+  const handleCropBoxPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    } catch {}
+
+    const imgBox = imgBoxRef.current;
+    if (!imgBox || !tempAdjustment.crop) return;
+
+    const rect = imgBox.getBoundingClientRect();
+    cropDragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      initCropX: tempAdjustment.crop.x,
+      initCropY: tempAdjustment.crop.y,
+      boxWidthPx: rect.width,
+      boxHeightPx: rect.height,
+    };
+    setIsDraggingImage(true);
+  };
+
+  const handleCropBoxPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!cropDragRef.current || !tempAdjustment.crop) return;
+    const { startX, startY, initCropX, initCropY, boxWidthPx, boxHeightPx } = cropDragRef.current;
+    if (boxWidthPx <= 0 || boxHeightPx <= 0) return;
+
+    const deltaX = e.clientX - startX;
+    const deltaY = e.clientY - startY;
+
+    const deltaXPercent = (deltaX / boxWidthPx) * 100;
+    const deltaYPercent = (deltaY / boxHeightPx) * 100;
+
+    const maxLeft = 100 - tempAdjustment.crop.width;
+    const maxTop = 100 - tempAdjustment.crop.height;
+
+    const nextX = maxLeft > 0 ? Math.min(Math.max(initCropX + deltaXPercent, 0), maxLeft) : 0;
+    const nextY = maxTop > 0 ? Math.min(Math.max(initCropY + deltaYPercent, 0), maxTop) : 0;
+
+    setTempAdjustment((prev) => {
+      if (!prev.crop) return prev;
+      return {
+        ...prev,
+        x: Math.round(((nextX + prev.crop.width / 2) - 50) * 1.5),
+        y: Math.round(((nextY + prev.crop.height / 2) - 50) * 1.5),
+        crop: {
+          ...prev.crop,
+          x: Number(nextX.toFixed(4)),
+          y: Number(nextY.toFixed(4)),
+        },
+      };
+    });
+  };
+
+  const handleCropBoxPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    try {
+      (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
+    } catch {}
+    cropDragRef.current = null;
+    setIsDraggingImage(false);
   };
 
   // Manual Image Adjustment Handlers for Development Plans & Society Events
@@ -509,6 +649,7 @@ export default function ContentCMSPage() {
       imageUrl: editForm.imageUrl.trim(),
     });
     setTempAdjustment(editForm.imageAdjustment || { zoom: 1, x: 0, y: 0 });
+    setEditorNaturalDims(null);
     setIsAdjustingImage(true);
   };
 
@@ -523,6 +664,7 @@ export default function ContentCMSPage() {
       galleryIndex: index,
     });
     setTempAdjustment(current);
+    setEditorNaturalDims(null);
     setIsAdjustingImage(true);
   };
 
@@ -553,7 +695,7 @@ export default function ContentCMSPage() {
   };
 
   const handleResetAdjustment = () => {
-    setTempAdjustment({ zoom: 1, x: 0, y: 0 });
+    setTempAdjustment({ zoom: 1, x: 0, y: 0, crop: undefined });
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -687,6 +829,7 @@ export default function ContentCMSPage() {
           zoom: Math.min(Math.max(Number(editForm.imageAdjustment.zoom) || 1, 0.5), 4),
           x: Math.min(Math.max(Number(editForm.imageAdjustment.x) || 0, -100), 100),
           y: Math.min(Math.max(Number(editForm.imageAdjustment.y) || 0, -100), 100),
+          ...(editForm.imageAdjustment.crop ? { crop: editForm.imageAdjustment.crop } : {}),
         };
       }
 
@@ -700,6 +843,7 @@ export default function ContentCMSPage() {
               zoom: Math.min(Math.max(Number(adj.zoom) || 1, 0.5), 4),
               x: Math.min(Math.max(Number(adj.x) || 0, -100), 100),
               y: Math.min(Math.max(Number(adj.y) || 0, -100), 100),
+              ...(adj.crop ? { crop: adj.crop } : {}),
             };
           }
         }
@@ -963,17 +1107,21 @@ export default function ContentCMSPage() {
                   {/* Image Banner if available */}
                   {block.metadata.imageUrl && (
                     <div className="relative h-44 w-full bg-slate-900 overflow-hidden border-b border-slate-100 group">
-                      <img
-                        src={normalizeImagePath(block.metadata.imageUrl as string)}
-                        alt={block.title}
-                        className={`w-full h-full ${block.section === 'events' ? 'object-contain' : 'object-cover'} group-hover:scale-105 transition-transform duration-500`}
-                        style={{
-                          transform: block.metadata?.imageAdjustment && typeof block.metadata.imageAdjustment === 'object'
-                            ? `translate(${(block.metadata.imageAdjustment as any).x || 0}%, ${(block.metadata.imageAdjustment as any).y || 0}%) scale(${(block.metadata.imageAdjustment as any).zoom || 1})`
-                            : undefined,
-                          transformOrigin: 'center center',
-                        }}
-                      />
+                      {(() => {
+                        const adj = block.metadata?.imageAdjustment as any;
+                        const cropStyle = block.section === 'events' ? getCropImageStyle(adj) : undefined;
+                        return (
+                          <img
+                            src={normalizeImagePath(block.metadata.imageUrl as string)}
+                            alt={block.title}
+                            className={cropStyle ? 'pointer-events-none select-none' : `w-full h-full ${block.section === 'events' ? 'object-contain' : 'object-cover'} group-hover:scale-105 transition-transform duration-500`}
+                            style={cropStyle || (adj && typeof adj === 'object' ? {
+                              transform: `translate(${adj.x || 0}%, ${adj.y || 0}%) scale(${adj.zoom || 1})`,
+                              transformOrigin: 'center center',
+                            } : undefined)}
+                          />
+                        );
+                      })()}
                       <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20" />
                       {block.metadata.featured && (
                         <span className="absolute top-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500 text-white shadow-md">
@@ -1565,24 +1713,27 @@ export default function ContentCMSPage() {
 
                             {/* Fixed 16:9 Landscape Preview Frame */}
                             <div className="relative w-full max-w-[320px] aspect-[16/9] rounded-xl overflow-hidden border border-slate-300 bg-[#161D18] group shadow-xs">
-                              <img
-                                src={normalizeImagePath(editForm.imageUrl.trim())}
-                                alt="Event Cover Preview"
-                                className="w-full h-full object-contain select-none pointer-events-none"
-                                style={{
-                                  transform: editForm.imageAdjustment
-                                    ? `translate(${editForm.imageAdjustment.x || 0}%, ${editForm.imageAdjustment.y || 0}%) scale(${editForm.imageAdjustment.zoom || 1})`
-                                    : undefined,
-                                  transformOrigin: 'center center',
-                                }}
-                                onError={(e) => {
-                                  (e.target as HTMLElement).style.opacity = '0.5';
-                                }}
-                              />
+                              {(() => {
+                                const cropStyle = getCropImageStyle(editForm.imageAdjustment);
+                                return (
+                                  <img
+                                    src={normalizeImagePath(editForm.imageUrl.trim())}
+                                    alt="Event Cover Preview"
+                                    className={`select-none pointer-events-none ${cropStyle ? '' : 'w-full h-full object-contain'}`}
+                                    style={cropStyle || (editForm.imageAdjustment ? {
+                                      transform: `translate(${editForm.imageAdjustment.x || 0}%, ${editForm.imageAdjustment.y || 0}%) scale(${editForm.imageAdjustment.zoom || 1})`,
+                                      transformOrigin: 'center center',
+                                    } : undefined)}
+                                    onError={(e) => {
+                                      (e.target as HTMLElement).style.opacity = '0.5';
+                                    }}
+                                  />
+                                );
+                              })()}
                               <button
                                 type="button"
-                                onClick={() => setEditForm({ ...editForm, imageUrl: '', imageAdjustment: { zoom: 1, x: 0, y: 0 } })}
-                                className="absolute top-2 right-2 bg-black/70 hover:bg-rose-600 text-white p-1 rounded-full text-xs opacity-0 group-hover:opacity-100 transition cursor-pointer shadow-xs"
+                                onClick={() => setEditForm({ ...editForm, imageUrl: '', imageAdjustment: { zoom: 1, x: 0, y: 0, crop: undefined } })}
+                                className="absolute top-2 right-2 bg-black/70 hover:bg-rose-600 text-white p-1 rounded-full text-xs opacity-0 group-hover:opacity-100 transition cursor-pointer shadow-xs z-10"
                                 title="Remove cover picture"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -1592,15 +1743,23 @@ export default function ContentCMSPage() {
                             {/* Adjustment Stats & Reset */}
                             <div className="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
                               <span>
-                                Zoom: <strong>{Number(editForm.imageAdjustment?.zoom || 1).toFixed(2)}x</strong> · Position: (<strong>{Number(editForm.imageAdjustment?.x || 0) > 0 ? '+' : ''}{Number(editForm.imageAdjustment?.x || 0)}%</strong>, <strong>{Number(editForm.imageAdjustment?.y || 0) > 0 ? '+' : ''}{Number(editForm.imageAdjustment?.y || 0)}%</strong>)
+                                {editForm.imageAdjustment?.crop ? (
+                                  <>
+                                    Selection: <strong>16:9 Crop ({editForm.imageAdjustment.crop.width}% × {editForm.imageAdjustment.crop.height}%)</strong> · Zoom: <strong>{Number(editForm.imageAdjustment?.zoom || 1).toFixed(2)}x</strong>
+                                  </>
+                                ) : (
+                                  <>
+                                    Display: <strong>Full Original (Uncropped)</strong>
+                                  </>
+                                )}
                               </span>
-                              {(Number(editForm.imageAdjustment?.zoom || 1) !== 1 || Number(editForm.imageAdjustment?.x || 0) !== 0 || Number(editForm.imageAdjustment?.y || 0) !== 0) && (
+                              {(editForm.imageAdjustment?.crop || Number(editForm.imageAdjustment?.zoom || 1) !== 1 || Number(editForm.imageAdjustment?.x || 0) !== 0 || Number(editForm.imageAdjustment?.y || 0) !== 0) && (
                                 <button
                                   type="button"
-                                  onClick={() => setEditForm((prev) => ({ ...prev, imageAdjustment: { zoom: 1, x: 0, y: 0 } }))}
+                                  onClick={() => setEditForm((prev) => ({ ...prev, imageAdjustment: { zoom: 1, x: 0, y: 0, crop: undefined } }))}
                                   className="text-slate-400 hover:text-rose-600 underline cursor-pointer"
                                 >
-                                  Reset to default
+                                  Reset
                                 </button>
                               )}
                             </div>
@@ -1674,15 +1833,20 @@ export default function ContentCMSPage() {
                                 <div key={idx} className="relative group rounded-xl border border-slate-200 bg-white p-2 flex flex-col gap-2 shadow-xs hover:border-purple-200 transition">
                                   {/* 16:9 Thumbnail preview with live CSS transform */}
                                   <div className="relative w-full aspect-[16/9] rounded-lg overflow-hidden bg-[#161D18] border border-slate-200">
-                                    <img
-                                      src={normKey}
-                                      alt={`Gallery ${idx + 1}`}
-                                      className="w-full h-full object-contain pointer-events-none select-none"
-                                      style={{
-                                        transform: `translate(${adj.x || 0}%, ${adj.y || 0}%) scale(${adj.zoom || 1})`,
-                                        transformOrigin: 'center center',
-                                      }}
-                                    />
+                                    {(() => {
+                                      const cropStyle = getCropImageStyle(adj);
+                                      return (
+                                        <img
+                                          src={normKey}
+                                          alt={`Gallery ${idx + 1}`}
+                                          className={`pointer-events-none select-none ${cropStyle ? '' : 'w-full h-full object-contain'}`}
+                                          style={cropStyle || (adj ? {
+                                            transform: `translate(${adj.x || 0}%, ${adj.y || 0}%) scale(${adj.zoom || 1})`,
+                                            transformOrigin: 'center center',
+                                          } : undefined)}
+                                        />
+                                      );
+                                    })()}
                                     {/* Remove button */}
                                     <button
                                       type="button"
@@ -1888,48 +2052,46 @@ export default function ContentCMSPage() {
               </button>
             </div>
 
-            {/* Interactive 16:9 Canvas Frame */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs text-slate-600">
-                <span className="font-semibold flex items-center gap-1.5">
-                  <Move className="w-3.5 h-3.5 text-purple-600" />
-                  <span>16:9 Landscape Frame (Interactive Pan & Drag)</span>
-                </span>
-                <span className="text-[11px] text-slate-400">
-                  Hold & drag to position
-                </span>
-              </div>
-
-              <div
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
-                onPointerCancel={handlePointerUp}
-                className="relative w-full aspect-[16/9] rounded-xl overflow-hidden border-2 border-purple-500 bg-slate-950 shadow-inner cursor-grab active:cursor-grabbing touch-none select-none"
-              >
-                {/* Transformed Target Image */}
-                <img
-                  src={normalizeImagePath(adjustTarget.imageUrl)}
-                  alt="Adjusting Target"
-                  className={`w-full h-full pointer-events-none select-none ${
-                    activeSection === 'plans' ? 'object-cover' : 'object-contain'
-                  }`}
-                  style={{
-                    transform: `translate(${tempAdjustment.x}%, ${tempAdjustment.y}%) scale(${tempAdjustment.zoom})`,
-                    transformOrigin: 'center center',
-                  }}
-                  draggable={false}
-                />
-
-                {/* 3x3 Rule-of-Thirds Grid Overlay */}
-                <div className="absolute inset-0 pointer-events-none grid grid-cols-3 grid-rows-3 divide-x divide-y divide-white/20">
-                  <div /><div /><div />
-                  <div /><div /><div />
-                  <div /><div /><div />
+            {/* Interactive Canvas / Crop Stage */}
+            {activeSection === 'plans' ? (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs text-slate-600">
+                  <span className="font-semibold flex items-center gap-1.5">
+                    <Move className="w-3.5 h-3.5 text-purple-600" />
+                    <span>16:9 Landscape Frame (Interactive Pan & Drag)</span>
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    Hold & drag to position
+                  </span>
                 </div>
 
-                {/* Badge Overlay */}
-                {adjustTarget.type === 'cover' && activeSection === 'plans' && (
+                <div
+                  onPointerDown={handlePointerDown}
+                  onPointerMove={handlePointerMove}
+                  onPointerUp={handlePointerUp}
+                  onPointerCancel={handlePointerUp}
+                  className="relative w-full aspect-[16/9] rounded-xl overflow-hidden border-2 border-purple-500 bg-slate-950 shadow-inner cursor-grab active:cursor-grabbing touch-none select-none"
+                >
+                  {/* Transformed Target Image */}
+                  <img
+                    src={normalizeImagePath(adjustTarget.imageUrl)}
+                    alt="Adjusting Target"
+                    className="w-full h-full object-cover pointer-events-none select-none"
+                    style={{
+                      transform: `translate(${tempAdjustment.x}%, ${tempAdjustment.y}%) scale(${tempAdjustment.zoom})`,
+                      transformOrigin: 'center center',
+                    }}
+                    draggable={false}
+                  />
+
+                  {/* 3x3 Rule-of-Thirds Grid Overlay */}
+                  <div className="absolute inset-0 pointer-events-none grid grid-cols-3 grid-rows-3 divide-x divide-y divide-white/20">
+                    <div /><div /><div />
+                    <div /><div /><div />
+                    <div /><div /><div />
+                  </div>
+
+                  {/* Badge Overlay */}
                   <div className="absolute top-3.5 left-3.5 pointer-events-none z-10 flex flex-wrap gap-1.5 max-w-[calc(100%-28px)]">
                     {normalizeTags(editForm.tagsString).slice(0, 3).map((tag, idx) => (
                       <span
@@ -1949,160 +2111,444 @@ export default function ContentCMSPage() {
                       </span>
                     )}
                   </div>
-                )}
 
-                {adjustTarget.type === 'cover' && activeSection === 'events' && (
-                  <div className="absolute top-3.5 left-3.5 pointer-events-none z-10 flex items-center gap-1.5">
-                    <span className="text-white text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[#43612B] shadow-sm">
-                      {editForm.category?.trim() || 'Event Cover'}
+                  {/* Helper Badge */}
+                  <div className={`absolute bottom-3 right-3 pointer-events-none transition-opacity duration-200 ${isDraggingImage ? 'opacity-0' : 'opacity-85'}`}>
+                    <span className="text-[10px] font-medium bg-black/70 backdrop-blur-xs text-white px-2 py-1 rounded-md border border-white/20">
+                      Drag to pan image
                     </span>
                   </div>
-                )}
+                </div>
 
-                {adjustTarget.type === 'gallery' && (
-                  <div className="absolute top-3.5 left-3.5 pointer-events-none z-10 flex items-center gap-1.5">
-                    <span className="text-white text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-purple-700 shadow-sm">
-                      Gallery Photo #{(adjustTarget.galleryIndex ?? 0) + 1}
-                    </span>
+                {/* Slider Controls for Plans */}
+                <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-4">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                      <span className="flex items-center gap-1.5">
+                        <ZoomIn className="w-3.5 h-3.5 text-slate-500" />
+                        <span>Zoom Scale</span>
+                      </span>
+                      <span className="font-mono text-purple-700 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
+                        {tempAdjustment.zoom.toFixed(2)}x
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setTempAdjustment((prev) => ({ ...prev, zoom: Math.max(1, parseFloat((prev.zoom - 0.1).toFixed(2))) }))}
+                        className="p-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition"
+                        title="Zoom Out"
+                      >
+                        <ZoomOut className="w-4 h-4" />
+                      </button>
+                      <input
+                        type="range"
+                        min="1"
+                        max="3"
+                        step="0.05"
+                        value={tempAdjustment.zoom}
+                        onChange={(e) => setTempAdjustment({ ...tempAdjustment, zoom: parseFloat(e.target.value) })}
+                        className="w-full accent-purple-600 cursor-pointer"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setTempAdjustment((prev) => ({ ...prev, zoom: Math.min(3, parseFloat((prev.zoom + 0.1).toFixed(2))) }))}
+                        className="p-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition"
+                        title="Zoom In"
+                      >
+                        <ZoomIn className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
-                )}
 
-                {/* Helper Badge */}
-                <div className={`absolute bottom-3 right-3 pointer-events-none transition-opacity duration-200 ${isDraggingImage ? 'opacity-0' : 'opacity-85'}`}>
-                  <span className="text-[10px] font-medium bg-black/70 backdrop-blur-xs text-white px-2 py-1 rounded-md border border-white/20">
-                    Drag to pan image
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                        <span>Horizontal (X)</span>
+                        <span className="font-mono text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200 text-[11px]">
+                          {tempAdjustment.x > 0 ? `+${tempAdjustment.x}%` : `${tempAdjustment.x}%`}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setTempAdjustment((prev) => ({ ...prev, x: Math.max(-50, prev.x - 2) }))}
+                          className="px-2 py-1 text-xs font-bold rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+                        >
+                          ◀
+                        </button>
+                        <input
+                          type="range"
+                          min="-50"
+                          max="50"
+                          step="1"
+                          value={tempAdjustment.x}
+                          onChange={(e) => setTempAdjustment({ ...tempAdjustment, x: parseInt(e.target.value, 10) })}
+                          className="w-full accent-purple-600 cursor-pointer"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setTempAdjustment((prev) => ({ ...prev, x: Math.min(50, prev.x + 2) }))}
+                          className="px-2 py-1 text-xs font-bold rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+                        >
+                          ▶
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                        <span>Vertical (Y)</span>
+                        <span className="font-mono text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200 text-[11px]">
+                          {tempAdjustment.y > 0 ? `+${tempAdjustment.y}%` : `${tempAdjustment.y}%`}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setTempAdjustment((prev) => ({ ...prev, y: Math.max(-50, prev.y - 2) }))}
+                          className="px-2 py-1 text-xs font-bold rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+                        >
+                          ▲
+                        </button>
+                        <input
+                          type="range"
+                          min="-50"
+                          max="50"
+                          step="1"
+                          value={tempAdjustment.y}
+                          onChange={(e) => setTempAdjustment({ ...tempAdjustment, y: parseInt(e.target.value, 10) })}
+                          className="w-full accent-purple-600 cursor-pointer"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setTempAdjustment((prev) => ({ ...prev, y: Math.min(50, prev.y + 2) }))}
+                          className="px-2 py-1 text-xs font-bold rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+                        >
+                          ▼
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end pt-1">
+                    <button
+                      type="button"
+                      onClick={handleResetAdjustment}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                      <span>Reset to Center (1.0x)</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              /* Society Events: True 16:9 Selection & Crop Editor */
+              <div className="space-y-3">
+                <div className="flex items-center justify-between text-xs text-slate-600">
+                  <span className="font-semibold flex items-center gap-1.5">
+                    <Move className="w-3.5 h-3.5 text-purple-600" />
+                    <span>Visual 16:9 Selection Editor (Drag Box on Photo)</span>
                   </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Slider Controls */}
-            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-4">
-              {/* Zoom Slider & Buttons */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-                  <span className="flex items-center gap-1.5">
-                    <ZoomIn className="w-3.5 h-3.5 text-slate-500" />
-                    <span>Zoom Scale</span>
-                  </span>
-                  <span className="font-mono text-purple-700 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
-                    {tempAdjustment.zoom.toFixed(2)}x
-                  </span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setTempAdjustment((prev) => ({ ...prev, zoom: Math.max(1, parseFloat((prev.zoom - 0.1).toFixed(2))) }))}
-                    className="p-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition"
-                    title="Zoom Out"
-                  >
-                    <ZoomOut className="w-4 h-4" />
-                  </button>
-                  <input
-                    type="range"
-                    min="1"
-                    max="3"
-                    step="0.05"
-                    value={tempAdjustment.zoom}
-                    onChange={(e) => setTempAdjustment({ ...tempAdjustment, zoom: parseFloat(e.target.value) })}
-                    className="w-full accent-purple-600 cursor-pointer"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setTempAdjustment((prev) => ({ ...prev, zoom: Math.min(3, parseFloat((prev.zoom + 0.1).toFixed(2))) }))}
-                    className="p-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition"
-                    title="Zoom In"
-                  >
-                    <ZoomIn className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Horizontal & Vertical Positioning */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-                {/* Horizontal Shift */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-                    <span>Horizontal (X)</span>
-                    <span className="font-mono text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200 text-[11px]">
-                      {tempAdjustment.x > 0 ? `+${tempAdjustment.x}%` : `${tempAdjustment.x}%`}
+                  {editorNaturalDims && (
+                    <span className="text-[11px] font-mono text-purple-700 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
+                      Original: {editorNaturalDims.width} × {editorNaturalDims.height} px
                     </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setTempAdjustment((prev) => ({ ...prev, x: Math.max(-50, prev.x - 2) }))}
-                      className="px-2 py-1 text-xs font-bold rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
-                    >
-                      ◀
-                    </button>
-                    <input
-                      type="range"
-                      min="-50"
-                      max="50"
-                      step="1"
-                      value={tempAdjustment.x}
-                      onChange={(e) => setTempAdjustment({ ...tempAdjustment, x: parseInt(e.target.value, 10) })}
-                      className="w-full accent-purple-600 cursor-pointer"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setTempAdjustment((prev) => ({ ...prev, x: Math.min(50, prev.x + 2) }))}
-                      className="px-2 py-1 text-xs font-bold rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
-                    >
-                      ▶
-                    </button>
-                  </div>
+                  )}
                 </div>
 
-                {/* Vertical Shift */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-                    <span>Vertical (Y)</span>
-                    <span className="font-mono text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200 text-[11px]">
-                      {tempAdjustment.y > 0 ? `+${tempAdjustment.y}%` : `${tempAdjustment.y}%`}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setTempAdjustment((prev) => ({ ...prev, y: Math.max(-50, prev.y - 2) }))}
-                      className="px-2 py-1 text-xs font-bold rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
-                    >
-                      ▲
-                    </button>
-                    <input
-                      type="range"
-                      min="-50"
-                      max="50"
-                      step="1"
-                      value={tempAdjustment.y}
-                      onChange={(e) => setTempAdjustment({ ...tempAdjustment, y: parseInt(e.target.value, 10) })}
-                      className="w-full accent-purple-600 cursor-pointer"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setTempAdjustment((prev) => ({ ...prev, y: Math.min(50, prev.y + 2) }))}
-                      className="px-2 py-1 text-xs font-bold rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
-                    >
-                      ▼
-                    </button>
-                  </div>
+                {/* Stage displaying the complete original image with 16:9 spotlight crop box */}
+                <div className="relative w-full aspect-video sm:aspect-[16/9] max-h-[360px] bg-slate-950 rounded-xl overflow-hidden flex items-center justify-center p-2 border-2 border-purple-500 shadow-inner select-none touch-none">
+                  {(() => {
+                    const stageAspect = 16 / 9;
+                    const imgAspect = editorNaturalDims ? editorNaturalDims.width / editorNaturalDims.height : stageAspect;
+                    const isWider = imgAspect >= stageAspect;
+                    const imgBoxStyle: React.CSSProperties = isWider
+                      ? {
+                          width: '100%',
+                          height: `${Math.min(100, (stageAspect / imgAspect) * 100)}%`,
+                          position: 'relative',
+                        }
+                      : {
+                          height: '100%',
+                          width: `${Math.min(100, (imgAspect / stageAspect) * 100)}%`,
+                          position: 'relative',
+                        };
+
+                    return (
+                      <div ref={imgBoxRef} style={imgBoxStyle} className="overflow-hidden shadow-2xl">
+                        <img
+                          src={normalizeImagePath(adjustTarget.imageUrl)}
+                          alt="Full Original"
+                          onLoad={(e) => {
+                            const dims = { width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight };
+                            setEditorNaturalDims(dims);
+                          }}
+                          className="w-full h-full object-fill pointer-events-none select-none"
+                        />
+
+                        {tempAdjustment.crop ? (
+                          <div
+                            onPointerDown={handleCropBoxPointerDown}
+                            onPointerMove={handleCropBoxPointerMove}
+                            onPointerUp={handleCropBoxPointerUp}
+                            onPointerCancel={handleCropBoxPointerUp}
+                            style={{
+                              position: 'absolute',
+                              left: `${tempAdjustment.crop.x}%`,
+                              top: `${tempAdjustment.crop.y}%`,
+                              width: `${tempAdjustment.crop.width}%`,
+                              height: `${tempAdjustment.crop.height}%`,
+                            }}
+                            className="border-2 border-purple-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.65)] cursor-grab active:cursor-grabbing touch-none z-20 group"
+                          >
+                            {/* 3x3 Grid Overlay */}
+                            <div className="absolute inset-0 pointer-events-none grid grid-cols-3 grid-rows-3 divide-x divide-y divide-white/20">
+                              <div /><div /><div />
+                              <div /><div /><div />
+                              <div /><div /><div />
+                            </div>
+                            {/* 16:9 Badge */}
+                            <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-purple-700/90 text-white text-[9px] font-mono pointer-events-none shadow-xs">
+                              16:9 Frame
+                            </div>
+                            <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity">
+                              <div className="p-1.5 rounded-full bg-black/70 text-white shadow-md">
+                                <Move className="w-4 h-4" />
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="absolute inset-0 bg-black/45 flex flex-col items-center justify-center gap-2 p-4 text-center z-20">
+                            <span className="text-xs text-white/95 font-medium">
+                              Complete photo currently visible (No automatic crop applied).
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateCrop(1, 50, 50)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-lg shadow-md transition cursor-pointer"
+                            >
+                              <Sliders className="w-3.5 h-3.5" />
+                              <span>Select 16:9 Crop Area</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                {/* Crop & Position Controls */}
+                <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3.5">
+                  {tempAdjustment.crop ? (() => {
+                    const maxLeft = 100 - tempAdjustment.crop.width;
+                    const maxTop = 100 - tempAdjustment.crop.height;
+                    const currentXPos = maxLeft > 0 ? Math.round((tempAdjustment.crop.x / maxLeft) * 100) : 50;
+                    const currentYPos = maxTop > 0 ? Math.round((tempAdjustment.crop.y / maxTop) * 100) : 50;
+                    const currentZoom = tempAdjustment.zoom || 1;
+
+                    return (
+                      <>
+                        {/* Quick Alignment Presets */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-slate-200">
+                          <span className="text-xs font-bold text-slate-700">Quick Align:</span>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateCrop(currentZoom, currentXPos, 0)}
+                              className="px-2.5 py-1 text-xs font-semibold rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+                            >
+                              Top
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateCrop(currentZoom, 50, 50)}
+                              className="px-2.5 py-1 text-xs font-semibold rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+                            >
+                              Center
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateCrop(currentZoom, currentXPos, 100)}
+                              className="px-2.5 py-1 text-xs font-semibold rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+                            >
+                              Bottom
+                            </button>
+                            {maxLeft > 0 && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateCrop(currentZoom, 0, currentYPos)}
+                                  className="px-2.5 py-1 text-xs font-semibold rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+                                >
+                                  Left
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateCrop(currentZoom, 100, currentYPos)}
+                                  className="px-2.5 py-1 text-xs font-semibold rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+                                >
+                                  Right
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Zoom Scale */}
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                            <span className="flex items-center gap-1.5">
+                              <ZoomIn className="w-3.5 h-3.5 text-slate-500" />
+                              <span>Zoom Scale</span>
+                            </span>
+                            <span className="font-mono text-purple-700 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
+                              {currentZoom.toFixed(2)}x
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateCrop(Math.max(1, currentZoom - 0.1), currentXPos, currentYPos)}
+                              className="p-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition"
+                              title="Zoom Out"
+                            >
+                              <ZoomOut className="w-4 h-4" />
+                            </button>
+                            <input
+                              type="range"
+                              min="1"
+                              max="3"
+                              step="0.05"
+                              value={currentZoom}
+                              onChange={(e) => handleUpdateCrop(parseFloat(e.target.value), currentXPos, currentYPos)}
+                              className="w-full accent-purple-600 cursor-pointer"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateCrop(Math.min(3, currentZoom + 0.1), currentXPos, currentYPos)}
+                              className="p-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition"
+                              title="Zoom In"
+                            >
+                              <ZoomIn className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Position Sliders */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                          {/* Vertical Shift */}
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                              <span>Vertical Position (Y)</span>
+                              <span className="font-mono text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200 text-[11px]">
+                                {currentYPos}% {currentYPos === 0 ? '(Top)' : currentYPos === 100 ? '(Bottom)' : ''}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={maxTop <= 0}
+                                onClick={() => handleUpdateCrop(currentZoom, currentXPos, Math.max(0, currentYPos - 5))}
+                                className="px-2 py-1 text-xs font-bold rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 disabled:opacity-40"
+                              >
+                                ▲
+                              </button>
+                              <input
+                                type="range"
+                                min="0"
+                                max="100"
+                                step="1"
+                                disabled={maxTop <= 0}
+                                value={currentYPos}
+                                onChange={(e) => handleUpdateCrop(currentZoom, currentXPos, parseInt(e.target.value, 10))}
+                                className="w-full accent-purple-600 cursor-pointer disabled:opacity-40"
+                              />
+                              <button
+                                type="button"
+                                disabled={maxTop <= 0}
+                                onClick={() => handleUpdateCrop(currentZoom, currentXPos, Math.min(100, currentYPos + 5))}
+                                className="px-2 py-1 text-xs font-bold rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 disabled:opacity-40"
+                              >
+                                ▼
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Horizontal Shift */}
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                              <span>Horizontal Position (X)</span>
+                              <span className="font-mono text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200 text-[11px]">
+                                {currentXPos}% {currentXPos === 0 ? '(Left)' : currentXPos === 100 ? '(Right)' : ''}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={maxLeft <= 0}
+                                onClick={() => handleUpdateCrop(currentZoom, Math.max(0, currentXPos - 5), currentYPos)}
+                                className="px-2 py-1 text-xs font-bold rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 disabled:opacity-40"
+                              >
+                                ◀
+                              </button>
+                              <input
+                                type="range"
+                                min="0"
+                                max="100"
+                                step="1"
+                                disabled={maxLeft <= 0}
+                                value={currentXPos}
+                                onChange={(e) => handleUpdateCrop(currentZoom, parseInt(e.target.value, 10), currentYPos)}
+                                className="w-full accent-purple-600 cursor-pointer disabled:opacity-40"
+                              />
+                              <button
+                                type="button"
+                                disabled={maxLeft <= 0}
+                                onClick={() => handleUpdateCrop(currentZoom, Math.min(100, currentXPos + 5), currentYPos)}
+                                className="px-2 py-1 text-xs font-bold rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 disabled:opacity-40"
+                              >
+                                ▶
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Reset to unadjusted full view */}
+                        <div className="flex items-center justify-between pt-1 border-t border-slate-200 text-xs">
+                          <span className="text-[11px] text-slate-500">
+                            Selected Area: <strong>{tempAdjustment.crop.width}%</strong> × <strong>{tempAdjustment.crop.height}%</strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleResetAdjustment}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 bg-white hover:bg-rose-50 border border-slate-200 rounded-lg transition cursor-pointer"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Reset (Show Full Image)</span>
+                          </button>
+                        </div>
+                      </>
+                    );
+                  })() : (
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-slate-500">
+                        No crop applied. The entire photo will display inside the 16:9 container.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateCrop(1, 50, 50)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-lg shadow-sm transition cursor-pointer"
+                      >
+                        <Sliders className="w-3.5 h-3.5" />
+                        <span>Activate 16:9 Crop</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
-
-              {/* Reset to Default */}
-              <div className="flex justify-end pt-1">
-                <button
-                  type="button"
-                  onClick={handleResetAdjustment}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Reset to Center (1.0x)</span>
-                </button>
-              </div>
-            </div>
+            )}
 
             {/* Live Mini Card Preview */}
             <div className="space-y-2 pt-1 border-t border-slate-100">
@@ -2161,15 +2607,20 @@ export default function ContentCMSPage() {
               ) : adjustTarget.type === 'cover' && activeSection === 'events' ? (
                 <div className="max-w-[340px] mx-auto rounded-[20px] overflow-hidden bg-white border border-black/[0.08] shadow-sm">
                   <div className="relative w-full aspect-[16/9] overflow-hidden bg-[#161D18]">
-                    <img
-                      src={normalizeImagePath(adjustTarget.imageUrl)}
-                      alt="Event Preview"
-                      className="w-full h-full object-contain pointer-events-none select-none"
-                      style={{
-                        transform: `translate(${tempAdjustment.x}%, ${tempAdjustment.y}%) scale(${tempAdjustment.zoom})`,
-                        transformOrigin: 'center center',
-                      }}
-                    />
+                    {(() => {
+                      const cropStyle = getCropImageStyle(tempAdjustment);
+                      return (
+                        <img
+                          src={normalizeImagePath(adjustTarget.imageUrl)}
+                          alt="Event Preview"
+                          className={cropStyle ? 'pointer-events-none select-none' : 'w-full h-full object-contain pointer-events-none select-none'}
+                          style={cropStyle || {
+                            transform: `translate(${tempAdjustment.x}%, ${tempAdjustment.y}%) scale(${tempAdjustment.zoom})`,
+                            transformOrigin: 'center center',
+                          }}
+                        />
+                      );
+                    })()}
                     <div className="absolute top-3 left-3 z-10">
                       <span className="text-white text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#43612B] shadow-xs">
                         {editForm.category?.trim() || 'Pre-Launch'}
@@ -2188,15 +2639,20 @@ export default function ContentCMSPage() {
               ) : (
                 <div className="max-w-[340px] mx-auto rounded-xl overflow-hidden bg-[#161D18] border border-slate-700 shadow-sm">
                   <div className="relative w-full aspect-[16/9] overflow-hidden bg-[#161D18]">
-                    <img
-                      src={normalizeImagePath(adjustTarget.imageUrl)}
-                      alt="Gallery Preview"
-                      className="w-full h-full object-contain pointer-events-none select-none"
-                      style={{
-                        transform: `translate(${tempAdjustment.x}%, ${tempAdjustment.y}%) scale(${tempAdjustment.zoom})`,
-                        transformOrigin: 'center center',
-                      }}
-                    />
+                    {(() => {
+                      const cropStyle = getCropImageStyle(tempAdjustment);
+                      return (
+                        <img
+                          src={normalizeImagePath(adjustTarget.imageUrl)}
+                          alt="Gallery Preview"
+                          className={cropStyle ? 'pointer-events-none select-none' : 'w-full h-full object-contain pointer-events-none select-none'}
+                          style={cropStyle || {
+                            transform: `translate(${tempAdjustment.x}%, ${tempAdjustment.y}%) scale(${tempAdjustment.zoom})`,
+                            transformOrigin: 'center center',
+                          }}
+                        />
+                      );
+                    })()}
                   </div>
                   <div className="p-2.5 bg-slate-800 text-slate-300 text-[11px] flex items-center justify-between">
                     <span>Gallery Item #{(adjustTarget.galleryIndex ?? 0) + 1}</span>
