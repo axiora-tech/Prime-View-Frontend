@@ -120,7 +120,7 @@ export interface ImageCropData {
   height: number; // percentage (0..100) of source image height
   naturalWidth?: number;
   naturalHeight?: number;
-  aspectRatio?: string; // '16:9'
+  aspectRatio?: '3:2' | '16:9' | string;
 }
 
 export interface ImageAdjustmentData {
@@ -131,8 +131,30 @@ export interface ImageAdjustmentData {
 }
 
 /**
- * Computes exact CSS properties to render a cropped rectangle within a fixed 16:9 container.
+ * Converts a legacy 16:9 crop to a centered 3:2 crop preserving vertical coverage:
+ * - newWidth = oldWidth * 0.84375
+ * - newX = oldX + (oldWidth - newWidth) / 2
+ * - Keep y and height unchanged.
+ * - Clamp result to valid source-image boundaries.
+ */
+export function convert16x9To3x2Crop(crop: ImageCropData): ImageCropData {
+  if (crop.aspectRatio !== '16:9') return crop;
+  const newWidth = Math.min(Math.max(crop.width * 0.84375, 1), 100);
+  const diff = crop.width - newWidth;
+  let newX = crop.x + diff / 2;
+  newX = Math.min(Math.max(newX, 0), Math.max(0, 100 - newWidth));
+  return {
+    ...crop,
+    x: Number(newX.toFixed(4)),
+    width: Number(newWidth.toFixed(4)),
+    aspectRatio: '3:2',
+  };
+}
+
+/**
+ * Computes exact CSS properties to render a cropped rectangle within a fixed 3:2 container.
  * If a true source crop is defined, uses normalized percentage positioning.
+ * Automatically adapts legacy 16:9 crops to centered 3:2.
  * Otherwise falls back to zoom/pan transforms or undefined (object-contain).
  */
 export function getCropImageStyle(
@@ -140,8 +162,11 @@ export function getCropImageStyle(
 ): React.CSSProperties | undefined {
   if (!adjustment) return undefined;
 
-  const crop = adjustment.crop;
+  let crop = adjustment.crop;
   if (crop && typeof crop.width === 'number' && typeof crop.height === 'number' && crop.width > 0 && crop.height > 0) {
+    if (crop.aspectRatio === '16:9') {
+      crop = convert16x9To3x2Crop(crop);
+    }
     const leftPercent = -(crop.x / crop.width) * 100;
     const topPercent = -(crop.y / crop.height) * 100;
     const widthPercent = (100 / crop.width) * 100;

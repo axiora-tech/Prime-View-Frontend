@@ -102,9 +102,9 @@ export const EventCard: React.FC<EventCardProps> = ({ event, layout = "vertical"
       {/* Decorative Green Glow on Hover */}
       <div className="absolute inset-0 bg-[#43612B]/[0.02] opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-0 pointer-events-none" />
 
-      {/* Cover Image Area — consistent 16:9 landscape frame */}
+      {/* Cover Image Area — consistent 3:2 landscape frame */}
       <div
-        className={`relative aspect-[16/9] overflow-hidden shrink-0 z-10 bg-[#161D18] ${
+        className={`relative aspect-[3/2] overflow-hidden shrink-0 z-10 bg-[#161D18] ${
           isHorizontal
             ? "w-full md:w-[48%] self-center"
             : "w-full"
@@ -184,7 +184,7 @@ export const EventCard: React.FC<EventCardProps> = ({ event, layout = "vertical"
                 return (
                   <div
                     key={idx}
-                    className="relative w-16 aspect-[16/9] rounded-lg overflow-hidden border border-black/10 shadow-2xs group/thumb shrink-0 self-center bg-[#161D18]"
+                    className="relative w-16 aspect-[3/2] rounded-lg overflow-hidden border border-black/10 shadow-2xs group/thumb shrink-0 self-center bg-[#161D18]"
                   >
                     {displayThumb && (
                       <EventGalleryThumb

@@ -159,10 +159,10 @@ export const EventModal: React.FC<EventModalProps> = ({ event, onClose }) => {
                     const displayFull = fullUrl || img;
                     const imgAdj = event.galleryAdjustments?.[img] || event.galleryAdjustments?.[normalizeImagePath(img)];
 
-                    // Consistent landscape 16:9 frame with full-image contain
+                    // Consistent landscape 3:2 frame with full-image contain
                     const isBanner = idx === 0 || img.includes("WhatsApp");
                     const colSpan = isBanner ? "col-span-1 sm:col-span-2 lg:col-span-3" : "col-span-1";
-                    const aspect = "aspect-[16/9]";
+                    const aspect = "aspect-[3/2]";
                     const bg = isBanner ? "bg-[#1f362c]" : "bg-[#161D18]";
                     const fit = "object-contain p-1 sm:p-2";
 

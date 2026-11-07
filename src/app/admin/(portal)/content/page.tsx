@@ -48,7 +48,7 @@ import { toSafeErrorMessage } from '@/lib/safeError';
 
 const PAGE_SIZE = 10;
 import { formatYouTubeEmbedUrl } from '@/lib/dal/youtube';
-import { normalizeImagePath, getCropImageStyle, ImageCropData, ImageAdjustmentData } from '@/lib/images';
+import { normalizeImagePath, getCropImageStyle, ImageCropData, ImageAdjustmentData, convert16x9To3x2Crop } from '@/lib/images';
 
 /**
  * Normalizes multiple tags and legacy category into a clean, deduplicated array of tags.
@@ -511,15 +511,15 @@ export default function ContentCMSPage() {
     setUploadSuccessMessage('Cover image uploaded. Click "Save Changes" to publish.');
   };
 
-  // Helper to compute a true 16:9 crop box within the original image boundaries
-  const compute16x9Crop = (
+  // Helper to compute a true 3:2 crop box within the original image boundaries
+  const compute3x2Crop = (
     naturalWidth: number,
     naturalHeight: number,
     zoom: number,
     xPosPercent: number, // 0 = left, 50 = center, 100 = right
     yPosPercent: number  // 0 = top, 50 = center, 100 = bottom
   ): ImageCropData => {
-    const targetAspect = 16 / 9;
+    const targetAspect = 3 / 2; // 1.5:1 (3:2)
     const imgAspect = naturalWidth / naturalHeight;
     const z = Math.max(1, Math.min(zoom || 1, 3.5));
 
@@ -527,12 +527,12 @@ export default function ContentCMSPage() {
     let heightPercent: number;
 
     if (imgAspect >= targetAspect) {
-      // Wider than 16:9 -> fits height, wider horizontally
+      // Wider than 3:2 -> fits height, wider horizontally
       const baseWidth = naturalHeight * targetAspect;
       widthPercent = (baseWidth / naturalWidth) * (100 / z);
       heightPercent = 100 / z;
     } else {
-      // Taller than 16:9 -> fits width, taller vertically
+      // Taller than 3:2 -> fits width, taller vertically
       const baseHeight = naturalWidth / targetAspect;
       widthPercent = 100 / z;
       heightPercent = (baseHeight / naturalHeight) * (100 / z);
@@ -557,13 +557,13 @@ export default function ContentCMSPage() {
       height: Number(heightPercent.toFixed(4)),
       naturalWidth,
       naturalHeight,
-      aspectRatio: '16:9',
+      aspectRatio: '3:2',
     };
   };
 
   const handleUpdateCrop = (newZoom: number, xPosPercent: number, yPosPercent: number) => {
     if (!editorNaturalDims) return;
-    const crop = compute16x9Crop(
+    const crop = compute3x2Crop(
       editorNaturalDims.width,
       editorNaturalDims.height,
       newZoom,
@@ -578,7 +578,7 @@ export default function ContentCMSPage() {
     });
   };
 
-  // Pointer drag for the 16:9 crop box over the stage
+  // Pointer drag for the 3:2 crop box over the stage
   const handleCropBoxPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
@@ -648,7 +648,11 @@ export default function ContentCMSPage() {
       type: 'cover',
       imageUrl: editForm.imageUrl.trim(),
     });
-    setTempAdjustment(editForm.imageAdjustment || { zoom: 1, x: 0, y: 0 });
+    let adj = editForm.imageAdjustment || { zoom: 1, x: 0, y: 0 };
+    if (activeSection === 'events' && adj.crop && adj.crop.aspectRatio === '16:9') {
+      adj = { ...adj, crop: convert16x9To3x2Crop(adj.crop) };
+    }
+    setTempAdjustment(adj);
     setEditorNaturalDims(null);
     setIsAdjustingImage(true);
   };
@@ -656,7 +660,10 @@ export default function ContentCMSPage() {
   const handleOpenGalleryAdjustment = (imageUrl: string, index: number) => {
     if (!imageUrl?.trim()) return;
     const normKey = normalizeImagePath(imageUrl.trim());
-    const current = editForm.galleryAdjustments?.[normKey] || editForm.galleryAdjustments?.[imageUrl.trim()] || { zoom: 1, x: 0, y: 0 };
+    let current = editForm.galleryAdjustments?.[normKey] || editForm.galleryAdjustments?.[imageUrl.trim()] || { zoom: 1, x: 0, y: 0 };
+    if (current.crop && current.crop.aspectRatio === '16:9') {
+      current = { ...current, crop: convert16x9To3x2Crop(current.crop) };
+    }
     setAdjustTarget({
       type: 'gallery',
       imageUrl: imageUrl.trim(),
@@ -1700,7 +1707,7 @@ export default function ContentCMSPage() {
                         {editForm.imageUrl?.trim() && (
                           <div className="mt-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5">
                             <div className="flex items-center justify-between text-xs">
-                              <span className="font-bold text-slate-700">16:9 Landscape Cover Preview</span>
+                              <span className="font-bold text-slate-700">3:2 Cover Preview</span>
                               <button
                                 type="button"
                                 onClick={handleOpenCoverAdjustment}
@@ -1711,8 +1718,8 @@ export default function ContentCMSPage() {
                               </button>
                             </div>
 
-                            {/* Fixed 16:9 Landscape Preview Frame */}
-                            <div className="relative w-full max-w-[320px] aspect-[16/9] rounded-xl overflow-hidden border border-slate-300 bg-[#161D18] group shadow-xs">
+                            {/* Fixed 3:2 Preview Frame */}
+                            <div className="relative w-full max-w-[320px] aspect-[3/2] rounded-xl overflow-hidden border border-slate-300 bg-[#161D18] group shadow-xs">
                               {(() => {
                                 const cropStyle = getCropImageStyle(editForm.imageAdjustment);
                                 return (
@@ -1745,7 +1752,7 @@ export default function ContentCMSPage() {
                               <span>
                                 {editForm.imageAdjustment?.crop ? (
                                   <>
-                                    Selection: <strong>16:9 Crop ({editForm.imageAdjustment.crop.width}% × {editForm.imageAdjustment.crop.height}%)</strong> · Zoom: <strong>{Number(editForm.imageAdjustment?.zoom || 1).toFixed(2)}x</strong>
+                                    Selection: <strong>{editForm.imageAdjustment.crop.aspectRatio || '3:2'} Crop ({editForm.imageAdjustment.crop.width}% × {editForm.imageAdjustment.crop.height}%)</strong> · Zoom: <strong>{Number(editForm.imageAdjustment?.zoom || 1).toFixed(2)}x</strong>
                                   </>
                                 ) : (
                                   <>
@@ -1831,8 +1838,8 @@ export default function ContentCMSPage() {
 
                               return (
                                 <div key={idx} className="relative group rounded-xl border border-slate-200 bg-white p-2 flex flex-col gap-2 shadow-xs hover:border-purple-200 transition">
-                                  {/* 16:9 Thumbnail preview with live CSS transform */}
-                                  <div className="relative w-full aspect-[16/9] rounded-lg overflow-hidden bg-[#161D18] border border-slate-200">
+                                  {/* 3:2 Thumbnail preview with live CSS transform */}
+                                  <div className="relative w-full aspect-[3/2] rounded-lg overflow-hidden bg-[#161D18] border border-slate-200">
                                     {(() => {
                                       const cropStyle = getCropImageStyle(adj);
                                       return (
@@ -2244,12 +2251,12 @@ export default function ContentCMSPage() {
                 </div>
               </div>
             ) : (
-              /* Society Events: True 16:9 Selection & Crop Editor */
+              /* Society Events: True 3:2 Selection & Crop Editor */
               <div className="space-y-3">
                 <div className="flex items-center justify-between text-xs text-slate-600">
                   <span className="font-semibold flex items-center gap-1.5">
                     <Move className="w-3.5 h-3.5 text-purple-600" />
-                    <span>Visual 16:9 Selection Editor (Drag Box on Photo)</span>
+                    <span>Visual 3:2 Selection Editor (Drag Box on Photo)</span>
                   </span>
                   {editorNaturalDims && (
                     <span className="text-[11px] font-mono text-purple-700 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
@@ -2258,10 +2265,10 @@ export default function ContentCMSPage() {
                   )}
                 </div>
 
-                {/* Stage displaying the complete original image with 16:9 spotlight crop box */}
-                <div className="relative w-full aspect-video sm:aspect-[16/9] max-h-[360px] bg-slate-950 rounded-xl overflow-hidden flex items-center justify-center p-2 border-2 border-purple-500 shadow-inner select-none touch-none">
+                {/* Stage displaying the complete original image with 3:2 spotlight crop box */}
+                <div className="relative w-full aspect-[3/2] max-h-[360px] bg-slate-950 rounded-xl overflow-hidden flex items-center justify-center p-2 border-2 border-purple-500 shadow-inner select-none touch-none">
                   {(() => {
-                    const stageAspect = 16 / 9;
+                    const stageAspect = 3 / 2;
                     const imgAspect = editorNaturalDims ? editorNaturalDims.width / editorNaturalDims.height : stageAspect;
                     const isWider = imgAspect >= stageAspect;
                     const imgBoxStyle: React.CSSProperties = isWider
@@ -2309,9 +2316,9 @@ export default function ContentCMSPage() {
                               <div /><div /><div />
                               <div /><div /><div />
                             </div>
-                            {/* 16:9 Badge */}
+                            {/* 3:2 Badge */}
                             <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-purple-700/90 text-white text-[9px] font-mono pointer-events-none shadow-xs">
-                              16:9 Frame
+                              3:2 Frame
                             </div>
                             <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity">
                               <div className="p-1.5 rounded-full bg-black/70 text-white shadow-md">
@@ -2330,7 +2337,7 @@ export default function ContentCMSPage() {
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-lg shadow-md transition cursor-pointer"
                             >
                               <Sliders className="w-3.5 h-3.5" />
-                              <span>Select 16:9 Crop Area</span>
+                              <span>Select 3:2 Crop Area</span>
                             </button>
                           </div>
                         )}
@@ -2534,7 +2541,7 @@ export default function ContentCMSPage() {
                   })() : (
                     <div className="flex items-center justify-between">
                       <span className="text-xs text-slate-500">
-                        No crop applied. The entire photo will display inside the 16:9 container.
+                        No crop applied. The entire photo will display inside the 3:2 container.
                       </span>
                       <button
                         type="button"
@@ -2542,7 +2549,7 @@ export default function ContentCMSPage() {
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-lg shadow-sm transition cursor-pointer"
                       >
                         <Sliders className="w-3.5 h-3.5" />
-                        <span>Activate 16:9 Crop</span>
+                        <span>Activate 3:2 Crop</span>
                       </button>
                     </div>
                   )}
@@ -2606,7 +2613,7 @@ export default function ContentCMSPage() {
                 </div>
               ) : adjustTarget.type === 'cover' && activeSection === 'events' ? (
                 <div className="max-w-[340px] mx-auto rounded-[20px] overflow-hidden bg-white border border-black/[0.08] shadow-sm">
-                  <div className="relative w-full aspect-[16/9] overflow-hidden bg-[#161D18]">
+                  <div className="relative w-full aspect-[3/2] overflow-hidden bg-[#161D18]">
                     {(() => {
                       const cropStyle = getCropImageStyle(tempAdjustment);
                       return (
@@ -2638,7 +2645,7 @@ export default function ContentCMSPage() {
                 </div>
               ) : (
                 <div className="max-w-[340px] mx-auto rounded-xl overflow-hidden bg-[#161D18] border border-slate-700 shadow-sm">
-                  <div className="relative w-full aspect-[16/9] overflow-hidden bg-[#161D18]">
+                  <div className="relative w-full aspect-[3/2] overflow-hidden bg-[#161D18]">
                     {(() => {
                       const cropStyle = getCropImageStyle(tempAdjustment);
                       return (
