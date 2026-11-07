@@ -204,7 +204,9 @@ export default function OurPlansPage() {
             : (String(rawPrice || '').trim() || 'Contact for Price');
 
           // Extract and normalize all tags; fallback to category or 'Residential'
-          const planTags = normalizeTags(m?.tags, block.category || m?.category);
+          const planTags = Array.isArray(m?.tags) && m.tags.length > 0
+            ? normalizeTags(m.tags)
+            : normalizeTags(m?.tags, block.category || m?.category);
           const primaryTag = planTags[0] || 'Residential';
 
           mapped.push({
@@ -222,7 +224,13 @@ export default function OurPlansPage() {
             halfYearlyCount,
             possession,
             image,
-            svgUrl: (m?.svgUrl as string) || (m?.svgAsset as string) || undefined,
+            imageAdjustment: m?.imageAdjustment && typeof m.imageAdjustment === 'object'
+              ? {
+                  zoom: typeof m.imageAdjustment.zoom === 'number' ? m.imageAdjustment.zoom : 1,
+                  x: typeof m.imageAdjustment.x === 'number' ? m.imageAdjustment.x : 0,
+                  y: typeof m.imageAdjustment.y === 'number' ? m.imageAdjustment.y : 0,
+                }
+              : undefined,
           });
         }
         if (mapped.length > 0) {

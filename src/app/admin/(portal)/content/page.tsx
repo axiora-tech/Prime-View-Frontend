@@ -23,7 +23,14 @@ import {
   CreditCard,
   Upload,
   Loader2,
+  ZoomIn,
+  ZoomOut,
+  Move,
+  RotateCcw,
+  Sliders,
+  Crop,
 } from 'lucide-react';
+import { ImageAdjustment } from '@/components/ui/PlotCarousel';
 import { uploadContentImage } from '@/lib/utils/contentImageUpload';
 import { AdminSession, ContentBlock, ContentSection } from '@/lib/mock/types';
 import { getActiveAdminSession } from '@/lib/dal/adminAuth';
@@ -106,7 +113,7 @@ export default function ContentCMSPage() {
     galleryImages: string[];
     videoUrl?: string;
     tagsString?: string;
-    svgUrl?: string;
+    imageAdjustment?: ImageAdjustment;
     featured: boolean;
   }>({
     title: '',
@@ -115,7 +122,7 @@ export default function ContentCMSPage() {
     content: '',
     galleryImages: [],
     videoUrl: '',
-    svgUrl: '',
+    imageAdjustment: { zoom: 1, x: 0, y: 0 },
     featured: false,
   });
   const [newGalleryUrl, setNewGalleryUrl] = useState('');
@@ -126,11 +133,15 @@ export default function ContentCMSPage() {
   // Cloudflare R2 / Storage Upload State
   const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadingGallery, setUploadingGallery] = useState(false);
-  const [uploadingSvg, setUploadingSvg] = useState(false);
   const [uploadSuccessMessage, setUploadSuccessMessage] = useState<string | null>(null);
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const galleryFileInputRef = useRef<HTMLInputElement | null>(null);
-  const svgFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Manual Image Adjustment (Position & Zoom) State for Plans
+  const [isAdjustingImage, setIsAdjustingImage] = useState(false);
+  const [tempAdjustment, setTempAdjustment] = useState<ImageAdjustment>({ zoom: 1, x: 0, y: 0 });
+  const [isDraggingImage, setIsDraggingImage] = useState(false);
+  const dragStartRef = useRef<{ startX: number; startY: number; initX: number; initY: number } | null>(null);
 
   // Optimistic Concurrency Control (OCC) conflict state
   const [conflictError, setConflictError] = useState<string | null>(null);
@@ -328,7 +339,13 @@ export default function ContentCMSPage() {
           : []),
       videoUrl: (block.metadata.videoUrl as string) || '',
       tagsString: normalizeTags(block.metadata.tags, block.category || block.metadata.category).join(', '),
-      svgUrl: (block.metadata.svgUrl as string) || (block.metadata.svgAsset as string) || (block.metadata.svgPath as string) || '',
+      imageAdjustment: block.metadata?.imageAdjustment && typeof block.metadata.imageAdjustment === 'object'
+        ? {
+            zoom: Number((block.metadata.imageAdjustment as any).zoom) || 1,
+            x: Number((block.metadata.imageAdjustment as any).x) || 0,
+            y: Number((block.metadata.imageAdjustment as any).y) || 0,
+          }
+        : { zoom: 1, x: 0, y: 0 },
       featured: Boolean(block.metadata.featured),
     });
     setNewGalleryUrl('');
@@ -365,7 +382,13 @@ export default function ContentCMSPage() {
             : [],
           videoUrl: (latest.metadata.videoUrl as string) || '',
           tagsString: normalizeTags(latest.metadata.tags, latest.category || latest.metadata.category).join(', '),
-          svgUrl: (latest.metadata.svgUrl as string) || (latest.metadata.svgAsset as string) || (latest.metadata.svgPath as string) || '',
+          imageAdjustment: latest.metadata?.imageAdjustment && typeof latest.metadata.imageAdjustment === 'object'
+            ? {
+                zoom: Number((latest.metadata.imageAdjustment as any).zoom) || 1,
+                x: Number((latest.metadata.imageAdjustment as any).x) || 0,
+                y: Number((latest.metadata.imageAdjustment as any).y) || 0,
+              }
+            : { zoom: 1, x: 0, y: 0 },
           featured: Boolean(latest.metadata.featured),
         });
         setConflictError(null);
@@ -402,7 +425,7 @@ export default function ContentCMSPage() {
       galleryImages: [],
       videoUrl: '',
       tagsString: '',
-      svgUrl: '',
+      imageAdjustment: { zoom: 1, x: 0, y: 0 },
       featured: false,
     });
     setNewGalleryUrl('');
@@ -457,42 +480,63 @@ export default function ContentCMSPage() {
 
     setEditForm((prev) => ({
       ...prev,
-      imageUrl: res.fileUrl,
+      imageUrl: normalizeImagePath(res.fileUrl),
     }));
     setUploadSuccessMessage('Cover image uploaded. Click "Save Changes" to publish.');
   };
 
-  const handleSvgFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !session) return;
-    setUploadingSvg(true);
-    setEditError(null);
-    setUploadSuccessMessage(null);
+  // Manual Image Adjustment Handlers for Development Plans
+  const handleOpenAdjustmentModal = () => {
+    setTempAdjustment(editForm.imageAdjustment || { zoom: 1, x: 0, y: 0 });
+    setIsAdjustingImage(true);
+  };
 
-    const contentId = editingBlock?.id || (isCreating ? 'new' : 'general');
-    const res = await uploadContentImage({
-      file,
-      token: session.token,
-      section: activeSection,
-      contentId,
-      purpose: 'svg',
-    });
-
-    setUploadingSvg(false);
-    if (svgFileInputRef.current) {
-      svgFileInputRef.current.value = '';
-    }
-
-    if (!res.ok || !res.fileUrl) {
-      setEditError(res.error || 'Failed to upload SVG asset. Try again later.');
-      return;
-    }
-
+  const handleApplyAdjustment = () => {
     setEditForm((prev) => ({
       ...prev,
-      svgUrl: res.fileUrl,
+      imageAdjustment: tempAdjustment,
     }));
-    setUploadSuccessMessage('SVG asset uploaded successfully. Click "Save Changes" to publish.');
+    setIsAdjustingImage(false);
+  };
+
+  const handleCancelAdjustment = () => {
+    setIsAdjustingImage(false);
+  };
+
+  const handleResetAdjustment = () => {
+    setTempAdjustment({ zoom: 1, x: 0, y: 0 });
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    } catch {}
+    setIsDraggingImage(true);
+    dragStartRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      initX: tempAdjustment.x,
+      initY: tempAdjustment.y,
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingImage || !dragStartRef.current) return;
+    const deltaX = e.clientX - dragStartRef.current.startX;
+    const deltaY = e.clientY - dragStartRef.current.startY;
+    const factor = 0.22 / Math.max(tempAdjustment.zoom || 1, 0.5);
+    const newX = Math.min(Math.max(Math.round(dragStartRef.current.initX + deltaX * factor), -60), 60);
+    const newY = Math.min(Math.max(Math.round(dragStartRef.current.initY + deltaY * factor), -60), 60);
+    setTempAdjustment((prev) => ({ ...prev, x: newX, y: newY }));
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    try {
+      (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
+    } catch {}
+    setIsDraggingImage(false);
+    dragStartRef.current = null;
   };
 
   const handleGalleryFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -564,7 +608,13 @@ export default function ContentCMSPage() {
       metadata.monthly = editForm.monthly?.trim() || null;
       metadata.halfYearly = editForm.halfYearly?.trim() || null;
       metadata.possession = editForm.possession?.trim() || null;
-      metadata.svgUrl = editForm.svgUrl?.trim() || null;
+      if (editForm.imageAdjustment) {
+        metadata.imageAdjustment = {
+          zoom: Math.min(Math.max(Number(editForm.imageAdjustment.zoom) || 1, 0.5), 4),
+          x: Math.min(Math.max(Number(editForm.imageAdjustment.x) || 0, -100), 100),
+          y: Math.min(Math.max(Number(editForm.imageAdjustment.y) || 0, -100), 100),
+        };
+      }
     } else {
       metadata.date = editForm.date?.trim() || null;
       metadata.location = editForm.location?.trim() || null;
@@ -841,6 +891,12 @@ export default function ContentCMSPage() {
                         src={normalizeImagePath(block.metadata.imageUrl as string)}
                         alt={block.title}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        style={{
+                          transform: block.metadata?.imageAdjustment && typeof block.metadata.imageAdjustment === 'object'
+                            ? `translate(${(block.metadata.imageAdjustment as any).x || 0}%, ${(block.metadata.imageAdjustment as any).y || 0}%) scale(${(block.metadata.imageAdjustment as any).zoom || 1})`
+                            : undefined,
+                          transformOrigin: 'center center',
+                        }}
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20" />
                       {block.metadata.featured && (
@@ -941,12 +997,6 @@ export default function ContentCMSPage() {
                         <span className="flex items-center gap-1 bg-slate-100 text-slate-800 px-2 py-0.5 rounded-md border border-slate-200 font-medium">
                           <MapPin className="w-3 h-3 text-slate-500" />
                           {String(block.metadata.location)}
-                        </span>
-                      )}
-                      {Boolean(block.metadata.svgUrl) && (
-                        <span className="flex items-center gap-1 bg-amber-50 text-amber-900 px-2 py-0.5 rounded-md border border-amber-200 font-mono text-[10px] font-semibold" title={String(block.metadata.svgUrl)}>
-                          <Sparkles className="w-3 h-3 text-amber-700" />
-                          SVG Vector Attached
                         </span>
                       )}
                     </div>
@@ -1310,97 +1360,60 @@ export default function ContentCMSPage() {
                         )}
                       </div>
                       {editForm.imageUrl?.trim() && (
-                        <div className="relative mt-2 h-24 w-40 rounded-lg overflow-hidden border border-slate-200 bg-slate-50 group">
-                          <img
-                            src={normalizeImagePath(editForm.imageUrl.trim())}
-                            alt="Preview"
-                            className="w-full h-full object-cover"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setEditForm({ ...editForm, imageUrl: '' })}
-                            className="absolute top-1.5 right-1.5 bg-black/70 hover:bg-rose-600 text-white p-1 rounded-full text-xs opacity-0 group-hover:opacity-100 transition cursor-pointer shadow-xs"
-                            title="Remove picture"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      )}
-                    </div>
+                        <div className="mt-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-bold text-slate-700">16:9 Landscape Card Preview</span>
+                            <button
+                              type="button"
+                              onClick={handleOpenAdjustmentModal}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 rounded-lg transition cursor-pointer shadow-xs"
+                            >
+                              <Crop className="w-3.5 h-3.5" />
+                              <span>Adjust Position & Zoom</span>
+                            </button>
+                          </div>
 
-                    {/* Field 12: SVG Upload Picture */}
-                    <div className="md:col-span-2 pt-3 border-t border-slate-100">
-                      <div className="flex items-center justify-between mb-1">
-                        <div>
-                          <label className="block text-xs font-bold text-slate-700">
-                            SVG Upload Picture (Vector Asset)
-                          </label>
-                          <p className="text-[11px] text-slate-500">
-                            Optional vector SVG asset for this plan. Preserved separately from the plan cover image.
-                          </p>
-                        </div>
-                        <div>
-                          <input
-                            ref={svgFileInputRef}
-                            type="file"
-                            accept="image/svg+xml,.svg"
-                            className="hidden"
-                            onChange={handleSvgFileUpload}
-                          />
-                          <button
-                            type="button"
-                            disabled={uploadingSvg}
-                            onClick={() => svgFileInputRef.current?.click()}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition cursor-pointer disabled:opacity-50"
-                          >
-                            {uploadingSvg ? (
-                              <>
-                                <Loader2 className="w-3 h-3 animate-spin" />
-                                <span>Uploading SVG...</span>
-                              </>
-                            ) : (
-                              <>
-                                <Upload className="w-3 h-3" />
-                                <span>Upload SVG</span>
-                              </>
+                          {/* Fixed 16:9 Landscape Preview Frame */}
+                          <div className="relative w-full max-w-[320px] aspect-[16/9] rounded-xl overflow-hidden border border-slate-300 bg-slate-900 group shadow-xs">
+                            <img
+                              src={normalizeImagePath(editForm.imageUrl.trim())}
+                              alt="Preview"
+                              className="w-full h-full object-cover select-none pointer-events-none"
+                              style={{
+                                transform: editForm.imageAdjustment
+                                  ? `translate(${editForm.imageAdjustment.x || 0}%, ${editForm.imageAdjustment.y || 0}%) scale(${editForm.imageAdjustment.zoom || 1})`
+                                  : undefined,
+                                transformOrigin: 'center center',
+                              }}
+                              onError={(e) => {
+                                (e.target as HTMLElement).style.opacity = '0.5';
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setEditForm({ ...editForm, imageUrl: '', imageAdjustment: { zoom: 1, x: 0, y: 0 } })}
+                              className="absolute top-2 right-2 bg-black/70 hover:bg-rose-600 text-white p-1 rounded-full text-xs opacity-0 group-hover:opacity-100 transition cursor-pointer shadow-xs"
+                              title="Remove picture"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          {/* Adjustment Stats & Reset */}
+                          <div className="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
+                            <span>
+                              Zoom: <strong>{Number(editForm.imageAdjustment?.zoom || 1).toFixed(2)}x</strong> · Position: (<strong>{Number(editForm.imageAdjustment?.x || 0) > 0 ? '+' : ''}{Number(editForm.imageAdjustment?.x || 0)}%</strong>, <strong>{Number(editForm.imageAdjustment?.y || 0) > 0 ? '+' : ''}{Number(editForm.imageAdjustment?.y || 0)}%</strong>)
+                            </span>
+                            {(Number(editForm.imageAdjustment?.zoom || 1) !== 1 || Number(editForm.imageAdjustment?.x || 0) !== 0 || Number(editForm.imageAdjustment?.y || 0) !== 0) && (
+                              <button
+                                type="button"
+                                onClick={() => setEditForm((prev) => ({ ...prev, imageAdjustment: { zoom: 1, x: 0, y: 0 } }))}
+                                className="text-slate-400 hover:text-rose-600 underline cursor-pointer"
+                              >
+                                Reset to default
+                              </button>
                             )}
-                          </button>
-                        </div>
-                      </div>
-                      <div className="relative flex items-center">
-                        <input
-                          type="text"
-                          value={editForm.svgUrl || ''}
-                          onChange={(e) => setEditForm({ ...editForm, svgUrl: e.target.value })}
-                          placeholder="/new assests/...svg or https://..."
-                          className="w-full px-3 py-2 pr-9 text-xs rounded-xl border border-slate-300 font-mono"
-                        />
-                        {editForm.svgUrl && (
-                          <button
-                            type="button"
-                            onClick={() => setEditForm({ ...editForm, svgUrl: '' })}
-                            className="absolute right-2.5 p-1 text-slate-400 hover:text-rose-600 rounded-md transition cursor-pointer"
-                            title="Remove SVG link"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                      {editForm.svgUrl?.trim() && (
-                        <div className="relative mt-2 h-20 w-32 rounded-lg overflow-hidden border border-slate-200 bg-slate-50 p-2 flex items-center justify-center group">
-                          <img
-                            src={normalizeImagePath(editForm.svgUrl.trim())}
-                            alt="SVG Preview"
-                            className="max-h-full max-w-full object-contain"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setEditForm({ ...editForm, svgUrl: '' })}
-                            className="absolute top-1.5 right-1.5 bg-black/70 hover:bg-rose-600 text-white p-1 rounded-full text-xs opacity-0 group-hover:opacity-100 transition cursor-pointer shadow-xs"
-                            title="Remove SVG asset"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
+                          </div>
                         </div>
                       )}
                     </div>
@@ -1680,6 +1693,302 @@ export default function ContentCMSPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Manual Image Positioning & Cropping Modal (16:9 Landscape Frame) */}
+      {isAdjustingImage && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs select-none">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 overflow-y-auto max-h-[92vh] space-y-5 animate-in fade-in zoom-in-95 duration-200">
+            {/* Modal Header */}
+            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Crop className="w-4 h-4 text-emerald-600" />
+                  <span>Manual Cover Image Adjustment</span>
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Drag the image inside the 16:9 frame to pan, or adjust zoom and coordinates. Changes are non-destructive and match the public plan card.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleCancelAdjustment}
+                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Interactive 16:9 Canvas Frame */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs text-slate-600">
+                <span className="font-semibold flex items-center gap-1.5">
+                  <Move className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>16:9 Landscape Frame (Interactive Pan & Drag)</span>
+                </span>
+                <span className="text-[11px] text-slate-400">
+                  Hold & drag to position
+                </span>
+              </div>
+
+              <div
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerCancel={handlePointerUp}
+                className="relative w-full aspect-[16/9] rounded-xl overflow-hidden border-2 border-emerald-500 bg-slate-950 shadow-inner cursor-grab active:cursor-grabbing touch-none select-none"
+              >
+                {/* Transformed Cover Image */}
+                <img
+                  src={normalizeImagePath(editForm.imageUrl)}
+                  alt="Adjusting Plan Cover"
+                  className="w-full h-full object-cover pointer-events-none select-none"
+                  style={{
+                    transform: `translate(${tempAdjustment.x}%, ${tempAdjustment.y}%) scale(${tempAdjustment.zoom})`,
+                    transformOrigin: 'center center',
+                  }}
+                  draggable={false}
+                />
+
+                {/* 3x3 Rule-of-Thirds Grid Overlay */}
+                <div className="absolute inset-0 pointer-events-none grid grid-cols-3 grid-rows-3 divide-x divide-y divide-white/20">
+                  <div /><div /><div />
+                  <div /><div /><div />
+                  <div /><div /><div />
+                </div>
+
+                {/* Badges Preview on Top-Left (matching public card) */}
+                <div className="absolute top-3.5 left-3.5 pointer-events-none z-10 flex flex-wrap gap-1.5 max-w-[calc(100%-28px)]">
+                  {normalizeTags(editForm.tagsString).slice(0, 3).map((tag, idx) => (
+                    <span
+                      key={idx}
+                      className="text-white text-[10px] font-semibold px-2 py-0.5 rounded-[5px] shadow-sm"
+                      style={{ background: '#43612B' }}
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                  {normalizeTags(editForm.tagsString).length === 0 && (
+                    <span
+                      className="text-white text-[10px] font-semibold px-2 py-0.5 rounded-[5px] shadow-sm"
+                      style={{ background: '#43612B' }}
+                    >
+                      Residential
+                    </span>
+                  )}
+                </div>
+
+                {/* Helper Badge */}
+                <div className={`absolute bottom-3 right-3 pointer-events-none transition-opacity duration-200 ${isDraggingImage ? 'opacity-0' : 'opacity-85'}`}>
+                  <span className="text-[10px] font-medium bg-black/70 backdrop-blur-xs text-white px-2 py-1 rounded-md border border-white/20">
+                    Drag to pan image
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Slider Controls */}
+            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-4">
+              {/* Zoom Slider & Buttons */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                  <span className="flex items-center gap-1.5">
+                    <ZoomIn className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Zoom Scale</span>
+                  </span>
+                  <span className="font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                    {tempAdjustment.zoom.toFixed(2)}x
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setTempAdjustment((prev) => ({ ...prev, zoom: Math.max(1, parseFloat((prev.zoom - 0.1).toFixed(2))) }))}
+                    className="p-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition"
+                    title="Zoom Out"
+                  >
+                    <ZoomOut className="w-4 h-4" />
+                  </button>
+                  <input
+                    type="range"
+                    min="1"
+                    max="3"
+                    step="0.05"
+                    value={tempAdjustment.zoom}
+                    onChange={(e) => setTempAdjustment({ ...tempAdjustment, zoom: parseFloat(e.target.value) })}
+                    className="w-full accent-emerald-600 cursor-pointer"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setTempAdjustment((prev) => ({ ...prev, zoom: Math.min(3, parseFloat((prev.zoom + 0.1).toFixed(2))) }))}
+                    className="p-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition"
+                    title="Zoom In"
+                  >
+                    <ZoomIn className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Horizontal & Vertical Positioning */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                {/* Horizontal Shift */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                    <span>Horizontal (X)</span>
+                    <span className="font-mono text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200 text-[11px]">
+                      {tempAdjustment.x > 0 ? `+${tempAdjustment.x}%` : `${tempAdjustment.x}%`}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTempAdjustment((prev) => ({ ...prev, x: Math.max(-50, prev.x - 2) }))}
+                      className="px-2 py-1 text-xs font-bold rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+                    >
+                      ◀
+                    </button>
+                    <input
+                      type="range"
+                      min="-50"
+                      max="50"
+                      step="1"
+                      value={tempAdjustment.x}
+                      onChange={(e) => setTempAdjustment({ ...tempAdjustment, x: parseInt(e.target.value, 10) })}
+                      className="w-full accent-emerald-600 cursor-pointer"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setTempAdjustment((prev) => ({ ...prev, x: Math.min(50, prev.x + 2) }))}
+                      className="px-2 py-1 text-xs font-bold rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+                    >
+                      ▶
+                    </button>
+                  </div>
+                </div>
+
+                {/* Vertical Shift */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                    <span>Vertical (Y)</span>
+                    <span className="font-mono text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200 text-[11px]">
+                      {tempAdjustment.y > 0 ? `+${tempAdjustment.y}%` : `${tempAdjustment.y}%`}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTempAdjustment((prev) => ({ ...prev, y: Math.max(-50, prev.y - 2) }))}
+                      className="px-2 py-1 text-xs font-bold rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+                    >
+                      ▲
+                    </button>
+                    <input
+                      type="range"
+                      min="-50"
+                      max="50"
+                      step="1"
+                      value={tempAdjustment.y}
+                      onChange={(e) => setTempAdjustment({ ...tempAdjustment, y: parseInt(e.target.value, 10) })}
+                      className="w-full accent-emerald-600 cursor-pointer"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setTempAdjustment((prev) => ({ ...prev, y: Math.min(50, prev.y + 2) }))}
+                      className="px-2 py-1 text-xs font-bold rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+                    >
+                      ▼
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Reset to Default */}
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={handleResetAdjustment}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Reset to Center (1.0x)</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Live Mini Card Preview */}
+            <div className="space-y-2 pt-1 border-t border-slate-100">
+              <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                <span>Live Public Card Appearance (Preview)</span>
+              </span>
+              <div className="max-w-[340px] mx-auto rounded-[18px] overflow-hidden bg-[#FAF9F7] border border-black/[0.08] shadow-sm">
+                <div className="relative w-full aspect-[16/9] overflow-hidden bg-[#FAF9F7]">
+                  <img
+                    src={normalizeImagePath(editForm.imageUrl)}
+                    alt="Preview Card"
+                    className="w-full h-full object-cover pointer-events-none select-none"
+                    style={{
+                      transform: `translate(${tempAdjustment.x}%, ${tempAdjustment.y}%) scale(${tempAdjustment.zoom})`,
+                      transformOrigin: 'center center',
+                    }}
+                  />
+                  <div className="absolute top-3.5 left-3.5 z-10 flex flex-wrap gap-1.5 max-w-[calc(100%-28px)]">
+                    {normalizeTags(editForm.tagsString).slice(0, 3).map((tag, idx) => (
+                      <span
+                        key={idx}
+                        className="text-white text-[11px] font-semibold px-2.5 py-1 rounded-[6px] shadow-xs"
+                        style={{ background: '#43612B' }}
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                    {normalizeTags(editForm.tagsString).length === 0 && (
+                      <span
+                        className="text-white text-[11px] font-semibold px-2.5 py-1 rounded-[6px] shadow-xs"
+                        style={{ background: '#43612B' }}
+                      >
+                        Residential
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="px-5 pt-3.5 pb-4">
+                  <div className="flex items-baseline justify-between mb-2">
+                    <h4 className="font-bold text-lg text-slate-900 leading-tight">
+                      {editForm.size?.trim() || editForm.title?.trim() || '05 Marla'}
+                    </h4>
+                    <span className="text-xs font-bold text-slate-800">
+                      {editForm.subtitle?.trim() || '25 x 50'}
+                    </span>
+                  </div>
+                  <div className="text-[10px] uppercase font-semibold text-slate-500">Total Price</div>
+                  <div className="text-sm font-bold text-slate-900">
+                    Rs {typeof editForm.price === 'number' ? editForm.price.toLocaleString('en-PK') : (editForm.price ? String(editForm.price) : '2,500,000')}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Actions */}
+            <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={handleCancelAdjustment}
+                className="px-4 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-xl transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleApplyAdjustment}
+                className="px-5 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl transition cursor-pointer shadow-sm flex items-center gap-1.5"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Apply Adjustments</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

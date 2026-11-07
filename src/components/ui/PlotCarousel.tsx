@@ -11,6 +11,12 @@ const GREEN = "#43612B";
 const TEXT  = "#151914";
 const MUTED = "#3D4935";
 
+export interface ImageAdjustment {
+  zoom: number;
+  x: number;
+  y: number;
+}
+
 export interface PlotItem {
   id?: string;
   size: string;
@@ -26,7 +32,7 @@ export interface PlotItem {
   halfYearlyCount?: number;
   possession?: string;
   image: string;
-  svgUrl?: string;
+  imageAdjustment?: ImageAdjustment;
 }
 
 export const plots: PlotItem[] = [
@@ -130,31 +136,57 @@ export const plots: PlotItem[] = [
 function PlanCardImage({
   src,
   alt,
+  fallbackSrc,
+  imageAdjustment,
   loading,
   decoding,
   fetchPriority,
 }: {
   src: string;
   alt: string;
+  fallbackSrc?: string;
+  imageAdjustment?: ImageAdjustment;
   loading: "eager" | "lazy";
   decoding: "auto" | "async";
   fetchPriority: "high" | "auto" | "low";
 }) {
-  const { imgRef, isLoaded, handleLoad } = useFadeInImage(src);
+  const [currentSrc, setCurrentSrc] = useState(src);
+  const [hasError, setHasError] = useState(false);
+  const { imgRef, isLoaded, handleLoad } = useFadeInImage(currentSrc);
+
+  useEffect(() => {
+    setCurrentSrc(src);
+    setHasError(false);
+  }, [src]);
+
+  const handleError = () => {
+    if (!hasError && fallbackSrc && currentSrc !== fallbackSrc) {
+      setHasError(true);
+      setCurrentSrc(fallbackSrc);
+    }
+  };
+
+  const adj = imageAdjustment || { zoom: 1, x: 0, y: 0 };
+  const transformStyle = hasError
+    ? undefined
+    : `translate(${adj.x}%, ${adj.y}%) scale(${adj.zoom})`;
 
   return (
     <img
       ref={imgRef}
-      src={src}
+      src={currentSrc}
       alt={alt}
       loading={loading}
       decoding={decoding}
       fetchPriority={fetchPriority}
       onLoad={handleLoad}
-      className="w-full h-full object-cover object-center"
+      onError={handleError}
+      className="w-full h-full object-cover object-center pointer-events-none select-none"
       style={{
         opacity: isLoaded ? 1 : 0,
         transition: "opacity 400ms ease-out",
+        transform: transformStyle,
+        transformOrigin: "center center",
       }}
     />
   );
@@ -286,10 +318,12 @@ export function PlotCarousel({ items }: { items?: PlotItem[] } = {}) {
                   );
                 })()}
 
-                {/* Card Image */}
-                <div className="relative w-full overflow-hidden bg-[#FAF9F7]" style={{ height: "260px" }}>
+                {/* Card Image — fixed landscape 16:9 frame */}
+                <div className="relative w-full aspect-[16/9] overflow-hidden bg-[#FAF9F7]">
                   <PlanCardImage
                     src={normalizePlanCardImage(plot.image)}
+                    fallbackSrc={plots[index % plots.length]?.image || '/new assests/our plan assests/card 1.webp'}
+                    imageAdjustment={plot.imageAdjustment}
                     alt={`Prime View ${plot.size} plot`}
                     loading={imgLoading}
                     decoding={imgDecoding}

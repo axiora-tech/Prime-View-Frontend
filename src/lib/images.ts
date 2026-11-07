@@ -1,3 +1,5 @@
+import { getApiBaseUrl } from './apiBase';
+
 /**
  * Normalizes an image path or URL so that local asset paths,
  * Windows absolute paths, and external image URLs resolve properly.
@@ -7,7 +9,12 @@ export function normalizeImagePath(raw: string | null | undefined): string {
   let str = String(raw).trim();
   if (!str) return '';
 
-  // Preserve external http/https URLs as-is
+  // Strip raw 32-hex account ID prefix if accidentally prepended in URLs or raw keys
+  str = str.replace(/([a-z0-9.-]+)\/[a-f0-9]{32}\/(prime-view\/)/i, '$1/$2');
+  str = str.replace(/^[a-f0-9]{32}\//i, '');
+  str = str.replace(/^\/[a-f0-9]{32}\//i, '/');
+
+  // Preserve external http/https URLs as-is (after cleaning any accidental account ID in path)
   if (/^https?:\/\//i.test(str)) {
     return str;
   }
@@ -25,6 +32,26 @@ export function normalizeImagePath(raw: string | null | undefined): string {
 
   // Strip Windows drive letters (e.g. E:, C:)
   str = str.replace(/^[a-zA-Z]:/, '');
+
+  // If path is a prime-view storage key or backend file route, resolve to Cloudflare R2 delivery or API base
+  const trimmed = str.replace(/^\/+/, '');
+  const r2PublicBase = (
+    process.env.NEXT_PUBLIC_R2_PUBLIC_URL ||
+    process.env.NEXT_PUBLIC_CLOUDFLARE_R2_PUBLIC_BASE_URL ||
+    'https://pub-99de2e1c103f4af0834334d09c2584e3.r2.dev'
+  ).replace(/\/+$/, '');
+
+  if (trimmed.startsWith('prime-view/')) {
+    return `${r2PublicBase}/${trimmed}`;
+  }
+  if (trimmed.startsWith('storage/file/prime-view/')) {
+    const key = trimmed.replace(/^storage\/file\//, '');
+    return `${r2PublicBase}/${key}`;
+  }
+  if (trimmed.startsWith('storage/file/')) {
+    const apiBase = getApiBaseUrl();
+    return `${apiBase}/${trimmed}`;
+  }
 
   // Rewrite plan cards 1 to 6 (.png, .jpg, .jpeg) to WebP display copies
   const cardMatch = str.match(/(?:.*\/)?card\s*([1-6])\.(?:png|jpe?g|webp)/i);

@@ -5,7 +5,7 @@ export interface ContentImageUploadOptions {
   token: string;
   section: 'plans' | 'events';
   contentId: string;
-  purpose: 'cover' | 'gallery' | 'svg';
+  purpose: 'cover' | 'gallery';
 }
 
 export interface ContentImageUploadResult {
@@ -60,15 +60,6 @@ async function inspectImageMagicBytes(file: File): Promise<{ valid: boolean; det
     }
   }
 
-  // SVG (text based vector)
-  try {
-    const textSlice = await file.slice(0, 512).text();
-    const lower = textSlice.toLowerCase();
-    if (lower.includes('<svg') || lower.includes('<?xml')) {
-      return { valid: true, detectedMime: 'image/svg+xml' };
-    }
-  } catch {}
-
   return { valid: false };
 }
 
@@ -96,13 +87,13 @@ export async function uploadContentImage({
     return { ok: false, error: 'The selected file is empty.' };
   }
 
-  const allowedExtensions = ['.jpg', '.jpeg', '.png', '.webp', '.avif', '.svg'];
+  const allowedExtensions = ['.jpg', '.jpeg', '.png', '.webp', '.avif'];
   const extMatch = file.name.match(/\.[a-zA-Z0-9]+$/);
   const ext = extMatch ? extMatch[0].toLowerCase() : '';
   if (!allowedExtensions.includes(ext)) {
     return {
       ok: false,
-      error: `Unsupported file format (${ext || 'unknown'}). Allowed: JPG, PNG, WebP, AVIF, SVG.`,
+      error: `Unsupported file format (${ext || 'unknown'}). Allowed: JPG, PNG, WebP, AVIF.`,
     };
   }
 
@@ -110,7 +101,7 @@ export async function uploadContentImage({
   if (!magicCheck.valid) {
     return {
       ok: false,
-      error: 'Invalid image file signature. Please select a valid JPG, PNG, WebP, AVIF, or SVG image.',
+      error: 'Invalid image file signature. Please select a valid JPG, PNG, WebP, or AVIF image.',
     };
   }
 
