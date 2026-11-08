@@ -104,18 +104,35 @@ export function ReferenceAboutView() {
             </div>
           </div>
 
-          {/* ── 3. UPPER-RIGHT GAP: RENEWAL CERTIFICATE CARD ── */}
-          <div className="absolute top-0 right-0 w-[190px] lg:w-[210px] z-10">
-            <div className="relative h-[235px] p-3.5 rounded-[22px] bg-[#F4F1EA] border-2 border-[#E2D6C3] shadow-xs flex flex-col overflow-hidden">
-              <div className="mb-2 w-full text-center shrink-0">
-                <h4 className="text-[11px] font-extrabold text-charcoal uppercase tracking-wider">Renewal Certificate</h4>
+          {/* ── 3. UPPER-RIGHT GAP: RENEWAL CERTIFICATE CARD (Fills the entire slot) ── */}
+          <div className="absolute top-0 right-0 w-[36%] z-10">
+            <div className="relative h-[235px] p-4 rounded-[22px] bg-[#F4F1EA] border-2 border-[#E2D6C3] shadow-xs flex items-center justify-between gap-3.5 overflow-hidden">
+              {/* Left: Certificate Details & Government Accreditation */}
+              <div className="flex-1 flex flex-col justify-center space-y-1.5 pl-1 min-w-0">
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#2E6A4F] bg-[#2E6A4F]/10 px-2.5 py-0.5 rounded-full w-fit">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  Govt. Verified
+                </span>
+                <h4 className="text-sm lg:text-base font-display font-bold text-charcoal leading-snug">
+                  Renewal Certificate
+                </h4>
+                <p className="text-[11.5px] text-charcoal/75 leading-relaxed line-clamp-3">
+                  Officially chartered and legally renewed by the Cooperative Societies Department, Hazara Division, KPK.
+                </p>
+                <div className="pt-0.5">
+                  <span className="text-[10px] font-mono text-[#2E6A4F] font-bold bg-white/80 px-2 py-0.5 rounded border border-[#E2D6C3]">
+                    Reg. No. 351 • Hazara Division
+                  </span>
+                </div>
               </div>
-              <div className="relative w-full flex-1 rounded-xl overflow-hidden bg-white">
+
+              {/* Right: Certificate Document Image */}
+              <div className="relative w-[130px] lg:w-[150px] h-full rounded-xl overflow-hidden bg-white border border-[#E2D6C3] shadow-xs shrink-0">
                 <Image
                   src="/new assests/about page logos/partner-1.jpeg"
                   alt="Renewal Certificate"
                   fill
-                  className="object-contain p-2"
+                  className="object-contain p-1.5"
                 />
               </div>
             </div>

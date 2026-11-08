@@ -64,16 +64,16 @@ export default function MasterplanPage() {
       </div>
 
       <div className="pb-20 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 relative z-10 -mt-10 sm:-mt-16">
-        {/* Master Plan Display Box */}
-        <div className="relative w-full overflow-hidden rounded-3xl border border-black/[0.08] bg-[#FAF9F7] shadow-lg p-2 sm:p-4">
-          <div className="relative w-full h-full bg-white rounded-2xl overflow-x-auto overflow-y-hidden border border-black/[0.06] overscroll-x-contain">
-            <div className="min-w-[650px] md:min-w-full">
+        {/* Master Plan Display Box — Seamless edge-to-edge container */}
+        <div className="relative w-full overflow-hidden rounded-3xl border border-black/[0.1] shadow-2xl bg-[#0D2218]">
+          <div className="relative w-full overflow-x-auto overflow-y-hidden overscroll-x-contain">
+            <div className="min-w-[700px] md:min-w-full">
               <Image
                 src={masterplanWebp}
                 alt="Prime View Abbottabad Final Master Plan"
                 width={2048}
                 height={978}
-                className="w-full h-auto object-contain rounded-xl max-h-[85vh]"
+                className="w-full h-auto block"
                 priority
               />
             </div>
