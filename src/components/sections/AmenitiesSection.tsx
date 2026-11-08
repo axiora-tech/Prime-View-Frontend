@@ -73,7 +73,7 @@ const amenityChapters: AmenityChapter[] = [
     cards: [
       {
         title: "Wide Carpeted Roads",
-        image: "/assets/amenities/society-carpeted-road.jpg",
+        image: "/new assests/client-update-nov/quiet-neighborhood-road.webp",
         icon: Compass,
       },
       {
