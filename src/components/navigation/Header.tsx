@@ -8,6 +8,7 @@ import { siteConfig } from "@/data/site";
 import { mainNavigation, NavItem } from "@/data/navigation";
 import { ArrowUpRight, ChevronDown, Menu, X } from "lucide-react";
 import { MagneticWrapper } from "@/components/ui/MagneticWrapper";
+import { PreLaunchPhaseText } from "@/components/ui/PreLaunchPhaseText";
 import { motion } from "framer-motion";
 
 export const Header: React.FC = () => {
@@ -175,6 +176,9 @@ export const Header: React.FC = () => {
         {/* 3. RIGHT PILL: “Book Now ↗” Peach Pill */}
         {/* ========================================================================= */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 h-11 sm:h-[50px]">
+          {/* Pre-Launch Phase glowing text */}
+          <PreLaunchPhaseText className="hidden sm:inline-flex text-[11px] lg:text-xs px-2.5 py-1 rounded-full bg-black/35 backdrop-blur-md border border-amber-400/40" />
+
           <MagneticWrapper className="pointer-events-auto">
             <Link
               href="/contact"

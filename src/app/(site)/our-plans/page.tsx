@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { PlotCarousel, PlotItem, plots } from "@/components/ui/PlotCarousel";
+import { PreLaunchPhaseText } from "@/components/ui/PreLaunchPhaseText";
 import { fetchPublicContent, ContentBlock } from "@/lib/dal/publicContent";
 import { getCache, setCache, reconcileItems, clearCachePrefix } from "@/lib/dal/apiCache";
 import { normalizeImagePath, normalizePlanCardImage } from "@/lib/images";
@@ -342,6 +343,11 @@ export default function OurPlansPage() {
             >
               Flexible &amp; Affordable Installments — Prime View, Abbottabad
             </motion.p>
+
+            {/* Change 10: Second Pre-Launch Phase glowing text line */}
+            <div className="pt-2">
+              <PreLaunchPhaseText className="text-xs sm:text-sm px-3.5 py-1.5 rounded-full bg-black/40 backdrop-blur-md border border-amber-400/40 shadow-lg" />
+            </div>
           </div>
         </div>
 
