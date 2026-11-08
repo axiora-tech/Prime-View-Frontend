@@ -33,6 +33,7 @@ interface AmenityChapter {
   oneLiner: string;
   heroImage: string;
   heroImageClassName?: string;
+  heroContainerClassName?: string;
   cards: AmenityVisualCard[];
 }
 
@@ -68,8 +69,9 @@ const amenityChapters: AmenityChapter[] = [
     category: "TOWN PLANNING",
     title: "Modern Infrastructure",
     oneLiner: "Built for smooth movement and long-term reliability.",
-    heroImage: "/new assests/new pic/2.jpg",
-    heroImageClassName: "object-cover object-center",
+    heroImage: "/new assests/client-update-nov/prime-view-drone-overview.webp",
+    heroContainerClassName: "aspect-[4/3] max-h-[480px] bg-[#0E1D14]",
+    heroImageClassName: "object-contain",
     cards: [
       {
         title: "Wide Carpeted Roads",
@@ -313,13 +315,18 @@ export const AmenitiesSection: React.FC = () => {
                 transition={{ duration: 0.6, ease: "easeOut" }}
               >
                 {/* Hero Visual Panel (Pure clean photography without pills on the image) */}
-                <div className="relative w-full aspect-[16/8] sm:aspect-[16/7.2] max-h-[350px] rounded-2xl overflow-hidden shadow-md border border-gray-200 group bg-gray-100">
+                <div
+                  className={`relative w-full rounded-2xl overflow-hidden shadow-md border border-gray-200 group bg-gray-100 ${
+                    chapter.heroContainerClassName || "aspect-[16/8] sm:aspect-[16/7.2] max-h-[350px]"
+                  }`}
+                >
                   <Image
                     src={chapter.heroImage}
                     alt={chapter.title}
                     fill
-                    className={`transition-transform duration-700 ease-out group-hover:scale-105 ${chapter.heroImageClassName || "object-cover"
-                      }`}
+                    className={`transition-transform duration-700 ease-out group-hover:scale-105 ${
+                      chapter.heroImageClassName || "object-cover"
+                    }`}
                     sizes="(max-width: 1024px) 100vw, 60vw"
                   />
                 </div>

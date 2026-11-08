@@ -104,12 +104,9 @@ export function ReferenceAboutView() {
             </div>
           </div>
 
-          {/* ── 3. UPPER-RIGHT GAP: 2 VERTICAL STAT CARDS ── */}
-          <div className="absolute top-0 right-0 w-[36%] grid grid-cols-2 gap-3.5 z-10">
-            <div
-              onClick={() => setSelectedPhoto("/new assests/about page logos/partner-1.jpeg")}
-              className="relative h-[235px] p-3.5 rounded-[22px] bg-[#F4F1EA] border-2 border-[#E2D6C3] shadow-xs hover:shadow-md hover:border-[#2E6A4F] transition-all cursor-pointer flex flex-col group overflow-hidden"
-            >
+          {/* ── 3. UPPER-RIGHT GAP: RENEWAL CERTIFICATE CARD ── */}
+          <div className="absolute top-0 right-0 w-[190px] lg:w-[210px] z-10">
+            <div className="relative h-[235px] p-3.5 rounded-[22px] bg-[#F4F1EA] border-2 border-[#E2D6C3] shadow-xs flex flex-col overflow-hidden">
               <div className="mb-2 w-full text-center shrink-0">
                 <h4 className="text-[11px] font-extrabold text-charcoal uppercase tracking-wider">Renewal Certificate</h4>
               </div>
@@ -118,38 +115,8 @@ export function ReferenceAboutView() {
                   src="/new assests/about page logos/partner-1.jpeg"
                   alt="Renewal Certificate"
                   fill
-                  className="object-contain p-2 group-hover:scale-105 transition-transform duration-500"
+                  className="object-contain p-2"
                 />
-                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center rounded-xl backdrop-blur-[2px]">
-                  <span className="text-white text-xs font-bold px-3 py-1.5 rounded-full bg-black/50 flex items-center gap-1.5 border border-white/20 shadow-lg">
-                    <Eye className="w-3.5 h-3.5" />
-                    View Preview
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Card 2: Partner 2 */}
-            <div
-              onClick={() => setSelectedPhoto("/new assests/about page logos/partner-2.jpeg")}
-              className="relative h-[235px] p-3.5 rounded-[22px] bg-[#F4F1EA] border-2 border-[#E2D6C3] shadow-xs hover:shadow-md hover:border-[#2E6A4F] transition-all cursor-pointer flex flex-col group overflow-hidden"
-            >
-              <div className="mb-2 w-full text-center shrink-0">
-                <h4 className="text-[11px] font-extrabold text-charcoal uppercase tracking-wider">Registration Cert.</h4>
-              </div>
-              <div className="relative w-full flex-1 rounded-xl overflow-hidden bg-white">
-                <Image
-                  src="/new assests/about page logos/partner-2.jpeg"
-                  alt="Registration Certificate"
-                  fill
-                  className="object-contain p-2 group-hover:scale-105 transition-transform duration-500"
-                />
-                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center rounded-xl backdrop-blur-[2px]">
-                  <span className="text-white text-xs font-bold px-3 py-1.5 rounded-full bg-black/50 flex items-center gap-1.5 border border-white/20 shadow-lg">
-                    <Eye className="w-3.5 h-3.5" />
-                    View Preview
-                  </span>
-                </div>
               </div>
             </div>
           </div>
@@ -257,52 +224,18 @@ export function ReferenceAboutView() {
             {/* Center Video Button Removed */}
           </div>
 
-          {/* Dual Stat Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div
-              onClick={() => setSelectedPhoto("/new assests/about page logos/partner-1.jpeg")}
-              className="relative p-3.5 rounded-2xl bg-white border-2 border-[#E2D6C3] shadow-xs hover:border-[#2E6A4F] flex flex-col items-center h-36 cursor-pointer group overflow-hidden transition-colors"
-            >
-              <div className="mb-2 w-full text-center shrink-0">
-                <h4 className="text-[10px] font-extrabold text-charcoal uppercase tracking-wider">Renewal Cert.</h4>
-              </div>
-              <div className="relative w-full flex-1 rounded-xl overflow-hidden bg-white">
-                <Image
-                  src="/new assests/about page logos/partner-1.jpeg"
-                  alt="Renewal Certificate"
-                  fill
-                  className="object-contain p-1 group-hover:scale-105 transition-transform duration-300"
-                />
-                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center rounded-xl backdrop-blur-[2px]">
-                  <span className="text-white text-[10px] font-bold px-2 py-1 rounded-full bg-black/50 flex items-center gap-1 border border-white/20 shadow-sm">
-                    <Eye className="w-3 h-3" />
-                    Preview
-                  </span>
-                </div>
-              </div>
+          {/* Renewal Certificate Card */}
+          <div className="relative p-3.5 rounded-2xl bg-white border-2 border-[#E2D6C3] shadow-xs flex flex-col items-center h-44 overflow-hidden">
+            <div className="mb-2 w-full text-center shrink-0">
+              <h4 className="text-[11px] font-extrabold text-charcoal uppercase tracking-wider">Renewal Certificate</h4>
             </div>
-
-            <div
-              onClick={() => setSelectedPhoto("/new assests/about page logos/partner-2.jpeg")}
-              className="relative p-3.5 rounded-2xl bg-white border-2 border-[#E2D6C3] shadow-xs hover:border-[#2E6A4F] flex flex-col items-center h-36 cursor-pointer group overflow-hidden transition-colors"
-            >
-              <div className="mb-2 w-full text-center shrink-0">
-                <h4 className="text-[10px] font-extrabold text-charcoal uppercase tracking-wider">Registration Cert.</h4>
-              </div>
-              <div className="relative w-full flex-1 rounded-xl overflow-hidden bg-white">
-                <Image
-                  src="/new assests/about page logos/partner-2.jpeg"
-                  alt="Registration Certificate"
-                  fill
-                  className="object-contain p-1 group-hover:scale-105 transition-transform duration-300"
-                />
-                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center rounded-xl backdrop-blur-[2px]">
-                  <span className="text-white text-[10px] font-bold px-2 py-1 rounded-full bg-black/50 flex items-center gap-1 border border-white/20 shadow-sm">
-                    <Eye className="w-3 h-3" />
-                    Preview
-                  </span>
-                </div>
-              </div>
+            <div className="relative w-full flex-1 rounded-xl overflow-hidden bg-white">
+              <Image
+                src="/new assests/about page logos/partner-1.jpeg"
+                alt="Renewal Certificate"
+                fill
+                className="object-contain p-1"
+              />
             </div>
           </div>
 

@@ -84,11 +84,6 @@ export const Header: React.FC = () => {
               />
             </div>
           </Link>
-
-          {/* Pre-Launch Phase Badge — prominent placement next to society authority */}
-          <div className="pointer-events-auto hidden min-[900px]:flex items-center ml-1 sm:ml-2">
-            <PreLaunchPhaseText />
-          </div>
         </div>
 
         {/* ========================================================================= */}
@@ -178,19 +173,26 @@ export const Header: React.FC = () => {
         </nav>
 
         {/* ========================================================================= */}
-        {/* 3. RIGHT PILL: “Book Now ↗” Green Pill (Zero Collision with Nav) */}
+        {/* 3. RIGHT PILL: “Book Now ↗” with Pre-Launch Badge Directly Below */}
         {/* ========================================================================= */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 h-11 sm:h-[50px]">
-          <MagneticWrapper className="pointer-events-auto">
-            <Link
-              href="/contact"
-              className="hidden min-[360px]:inline-flex items-center justify-center gap-1.5 h-11 sm:h-[50px] px-4 sm:px-6 rounded-full bg-[#43612B] hover:bg-[#365222] text-white text-xs sm:text-[13.5px] font-semibold tracking-normal shadow-[0_4px_16px_rgba(67,97,43,0.4)] transition-all duration-180 ease-out hover:-translate-y-[1px] whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#43612B] animate-pulse"
-              aria-label="Book Now"
-            >
-              <span>Book Now</span>
-              <ArrowUpRight className="w-3.5 h-3.5 stroke-[2.5]" />
-            </Link>
-          </MagneticWrapper>
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <div className="flex flex-col items-end justify-center">
+            <MagneticWrapper className="pointer-events-auto">
+              <Link
+                href="/contact"
+                className="hidden min-[360px]:inline-flex items-center justify-center gap-1.5 h-10 sm:h-11 px-4 sm:px-6 rounded-full bg-[#43612B] hover:bg-[#365222] text-white text-xs sm:text-[13.5px] font-semibold tracking-normal shadow-[0_4px_16px_rgba(67,97,43,0.4)] transition-all duration-180 ease-out hover:-translate-y-[1px] whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#43612B]"
+                aria-label="Book Now"
+              >
+                <span>Book Now</span>
+                <ArrowUpRight className="w-3.5 h-3.5 stroke-[2.5]" />
+              </Link>
+            </MagneticWrapper>
+
+            {/* Pre-Launch Phase text directly below Book Now */}
+            <div className="pointer-events-auto hidden min-[360px]:block mt-1">
+              <PreLaunchPhaseText />
+            </div>
+          </div>
 
           {/* Mobile Menu Smoky Pill Toggle (< 768px) - 44px tap target */}
           <button
