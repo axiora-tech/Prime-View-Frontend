@@ -104,7 +104,7 @@ export function ReferenceAboutView() {
             </div>
           </div>
 
-          {/* ── 3. UPPER-RIGHT GAP: RENEWAL CERTIFICATE CARD (Fills the entire slot) ── */}
+          {/* ── 3. UPPER-RIGHT GAP: REGISTRATION CERTIFICATE CARD (Fills the entire slot) ── */}
           <div className="absolute top-0 right-0 w-[36%] z-10">
             <div className="relative h-[235px] p-4 rounded-[22px] bg-[#F4F1EA] border-2 border-[#E2D6C3] shadow-xs flex items-center justify-between gap-3.5 overflow-hidden">
               {/* Left: Certificate Details & Government Accreditation */}
@@ -114,10 +114,10 @@ export function ReferenceAboutView() {
                   Govt. Verified
                 </span>
                 <h4 className="text-sm lg:text-base font-display font-bold text-charcoal leading-snug">
-                  Renewal Certificate
+                  Registration Certificate
                 </h4>
                 <p className="text-[11.5px] text-charcoal/75 leading-relaxed line-clamp-3">
-                  Officially chartered and legally renewed by the Cooperative Societies Department, Hazara Division, KPK.
+                  Formally chartered and legally registered under the Cooperative Societies Act, Hazara Division, KPK.
                 </p>
                 <div className="pt-0.5">
                   <span className="text-[10px] font-mono text-[#2E6A4F] font-bold bg-white/80 px-2 py-0.5 rounded border border-[#E2D6C3]">
@@ -126,11 +126,11 @@ export function ReferenceAboutView() {
                 </div>
               </div>
 
-              {/* Right: Certificate Document Image */}
-              <div className="relative w-[130px] lg:w-[150px] h-full rounded-xl overflow-hidden bg-white border border-[#E2D6C3] shadow-xs shrink-0">
+              {/* Right: Registration Certificate Document Image */}
+              <div className="relative w-[150px] lg:w-[175px] h-[160px] rounded-xl overflow-hidden bg-white border border-[#E2D6C3] shadow-xs shrink-0">
                 <Image
-                  src="/new assests/about page logos/partner-1.jpeg"
-                  alt="Renewal Certificate"
+                  src="/new assests/about page logos/partner-2.jpeg"
+                  alt="Official Government Registration Certificate"
                   fill
                   className="object-contain p-1.5"
                 />
@@ -241,15 +241,15 @@ export function ReferenceAboutView() {
             {/* Center Video Button Removed */}
           </div>
 
-          {/* Renewal Certificate Card */}
-          <div className="relative p-3.5 rounded-2xl bg-white border-2 border-[#E2D6C3] shadow-xs flex flex-col items-center h-44 overflow-hidden">
+          {/* Registration Certificate Card */}
+          <div className="relative p-3.5 rounded-2xl bg-white border-2 border-[#E2D6C3] shadow-xs flex flex-col items-center h-48 overflow-hidden">
             <div className="mb-2 w-full text-center shrink-0">
-              <h4 className="text-[11px] font-extrabold text-charcoal uppercase tracking-wider">Renewal Certificate</h4>
+              <h4 className="text-[11px] font-extrabold text-charcoal uppercase tracking-wider">Registration Certificate</h4>
             </div>
             <div className="relative w-full flex-1 rounded-xl overflow-hidden bg-white">
               <Image
-                src="/new assests/about page logos/partner-1.jpeg"
-                alt="Renewal Certificate"
+                src="/new assests/about page logos/partner-2.jpeg"
+                alt="Official Government Registration Certificate"
                 fill
                 className="object-contain p-1"
               />
