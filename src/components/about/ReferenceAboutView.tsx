@@ -172,10 +172,10 @@ export function ReferenceAboutView() {
               </div>
               <div className="relative w-full h-[40px] flex items-center">
                 <Image
-                  src="/new assests/about page logos/roman-builders-logo.png"
+                  src="/new assests/client-update-nov/roman-builders-logo.webp"
                   alt="Roman Builders & Developers"
                   width={280}
-                  height={88}
+                  height={102}
                   className="h-full w-auto max-w-[190px] xl:max-w-[210px] object-contain object-left transition-transform duration-300 group-hover:scale-[1.02]"
                   priority
                 />
@@ -324,10 +324,10 @@ export function ReferenceAboutView() {
               </div>
               <div className="relative w-full h-12 sm:h-14 flex items-center">
                 <Image
-                  src="/new assests/about page logos/roman-builders-logo.png"
+                  src="/new assests/client-update-nov/roman-builders-logo.webp"
                   alt="Roman Builders & Developers"
                   width={280}
-                  height={88}
+                  height={102}
                   className="h-full w-auto max-w-[240px] object-contain object-left"
                   priority
                 />
