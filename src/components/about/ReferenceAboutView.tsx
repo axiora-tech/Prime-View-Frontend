@@ -78,8 +78,8 @@ export function ReferenceAboutView() {
             >
               <div className="relative w-full h-full">
                 <Image
-                  src="/assets/gallery/greenery_villa_cinematic.jpg"
-                  alt="Prime View Luxury Mountain Villa"
+                  src="/new assests/client-update-nov/cabins-along-river-at-sunset.webp"
+                  alt="Prime View Luxury Cabins Along River at Sunset"
                   fill
                   priority
                   className="object-cover object-center opacity-85"
@@ -248,8 +248,8 @@ export function ReferenceAboutView() {
           {/* Central Media Canvas */}
           <div className="relative w-full rounded-3xl overflow-hidden bg-[#1E1E1E] min-h-[300px] shadow-md border border-[#E2D6C3]">
             <Image
-              src="/assets/gallery/greenery_villa_cinematic.jpg"
-              alt="Prime View Villa"
+              src="/new assests/client-update-nov/cabins-along-river-at-sunset.webp"
+              alt="Prime View Luxury Cabins Along River at Sunset"
               fill
               className="object-cover opacity-85"
             />
