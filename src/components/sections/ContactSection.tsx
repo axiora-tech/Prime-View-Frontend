@@ -66,11 +66,28 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
 
                   <div className="flex items-start gap-3.5 sm:gap-4">
                     <div className="w-10 h-10 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center shrink-0 border border-white/40 shadow-lg">
+                      <MapPin className="w-4 h-4 text-white drop-shadow-md" />
+                    </div>
+                    <div className="text-white drop-shadow-lg min-w-0 flex-1">
+                      <p className="text-[11px] uppercase tracking-wider font-extrabold text-white/90 drop-shadow-md">Site Office</p>
+                      <p className="text-sm lg:text-base font-bold leading-tight mt-1 max-w-[260px]">2nd Floor, Office No. 205, Iqbal Shopping Complex The Mall Abbottabad</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-3.5 sm:gap-4">
+                    <div className="w-10 h-10 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center shrink-0 border border-white/40 shadow-lg">
                       <Phone className="w-4 h-4 text-white drop-shadow-md" />
                     </div>
                     <div className="text-white drop-shadow-lg min-w-0 flex-1">
                       <p className="text-[11px] uppercase tracking-wider font-extrabold text-white/90 drop-shadow-md">Call Us</p>
-                      <p className="text-sm lg:text-base font-bold leading-tight mt-1">{siteConfig.phone}</p>
+                      <div className="flex flex-col gap-0.5 mt-1">
+                        <a href="tel:+923129980707" className="text-sm lg:text-base font-bold leading-tight hover:underline">
+                          +92 312 9980707
+                        </a>
+                        <a href="tel:+923330111112" className="text-sm lg:text-base font-bold leading-tight hover:underline">
+                          0333 01 111 12
+                        </a>
+                      </div>
                     </div>
                   </div>
 
@@ -149,11 +166,28 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
 
             <div className="flex items-start gap-3.5 sm:gap-4">
               <div className="w-10 h-10 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center shrink-0 border border-white/40 shadow-lg">
+                <MapPin className="w-4 h-4 text-white drop-shadow-md" />
+              </div>
+              <div className="text-white drop-shadow-lg min-w-0 flex-1">
+                <p className="text-[11px] uppercase tracking-wider font-extrabold text-white/90 drop-shadow-md">Site Office</p>
+                <p className="text-sm lg:text-base font-bold leading-tight mt-1 max-w-[260px]">2nd Floor, Office No. 205, Iqbal Shopping Complex The Mall Abbottabad</p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3.5 sm:gap-4">
+              <div className="w-10 h-10 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center shrink-0 border border-white/40 shadow-lg">
                 <Phone className="w-4 h-4 text-white drop-shadow-md" />
               </div>
               <div className="text-white drop-shadow-lg min-w-0 flex-1">
                 <p className="text-[11px] uppercase tracking-wider font-extrabold text-white/90 drop-shadow-md">Call Us</p>
-                <p className="text-sm lg:text-base font-bold leading-tight mt-1">{siteConfig.phone}</p>
+                <div className="flex flex-col gap-0.5 mt-1">
+                  <a href="tel:+923129980707" className="text-sm lg:text-base font-bold leading-tight hover:underline">
+                    +92 312 9980707
+                  </a>
+                  <a href="tel:+923330111112" className="text-sm lg:text-base font-bold leading-tight hover:underline">
+                    0333 01 111 12
+                  </a>
+                </div>
               </div>
             </div>
 

@@ -8,6 +8,7 @@ import { formatPhone } from "@/lib/utils/phone";
 
 export const ContactForm: React.FC = () => {
   const [submitted, setSubmitted] = useState(false);
+  const [submittedWaUrl, setSubmittedWaUrl] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [consentAccepted, setConsentAccepted] = useState(false);
@@ -87,6 +88,14 @@ export const ContactForm: React.FC = () => {
         /* ignore */
       }
 
+      // Pre-fill WhatsApp message and direct to +92 312 9980707
+      const waText = `Assalam-o-Alaikum, I am inquiring about Prime View Cooperative Housing Society Abbottabad.\n\nName: ${formData.name.trim()}\nPhone: ${cleanNumber}\nMessage: ${formData.message.trim()}`;
+      const waUrl = `https://wa.me/923129980707?text=${encodeURIComponent(waText)}`;
+      setSubmittedWaUrl(waUrl);
+      if (typeof window !== 'undefined') {
+        window.open(waUrl, '_blank', 'noopener,noreferrer');
+      }
+
       setSubmitted(true);
     } catch {
       setErrorMsg('Failed to submit inquiry. Please try again.');
@@ -117,9 +126,21 @@ export const ContactForm: React.FC = () => {
       </p>
 
       {submitted ? (
-        <div className="bg-[#EAF0E7] border border-[#A8BBA2]/50 text-[#151914] p-5 rounded-xl text-sm font-medium flex items-center gap-3">
-          <CheckCircle2 className="w-5 h-5 text-[#43612B] shrink-0" />
-          <span>Thank you! Your inquiry has been received. Our booking office will contact you within 2 business hours.</span>
+        <div className="bg-[#EAF0E7] border border-[#A8BBA2]/50 text-[#151914] p-5 rounded-xl text-sm font-medium flex flex-col gap-3">
+          <div className="flex items-center gap-3">
+            <CheckCircle2 className="w-5 h-5 text-[#43612B] shrink-0" />
+            <span>Thank you! Your inquiry has been sent to our WhatsApp (+92 312 9980707) and our booking office will contact you shortly.</span>
+          </div>
+          {submittedWaUrl && (
+            <a
+              href={submittedWaUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#20bd5a] text-white text-xs font-bold py-2.5 px-4 rounded-xl shadow-xs transition-colors self-start"
+            >
+              Open in WhatsApp ↗
+            </a>
+          )}
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4 font-sans">
