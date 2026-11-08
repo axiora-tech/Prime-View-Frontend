@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { siteConfig } from "@/data/site";
-import { MapPin, Navigation, Layers, Compass, Globe, Map as MapIcon } from "lucide-react";
+import { MapPin, Layers, Compass, Globe, Map as MapIcon } from "lucide-react";
 import { ScrollReveal } from "@/components/ui/ScrollReveal";
 
 export const MapSection: React.FC = () => {
@@ -58,10 +58,10 @@ export const MapSection: React.FC = () => {
                 </div>
                 <div>
                   <h4 className="font-sans text-xs font-bold text-verified-green uppercase tracking-wider">
-                    Marketing &amp; Booking Office
+                    Marketing and developer office
                   </h4>
                   <p className="font-sans text-xs sm:text-sm text-charcoal/90 mt-0.5 leading-relaxed">
-                    {siteConfig.address}
+                    2nd Floor, Office No. 205, Iqbal Shopping Complex The Mall Abbottabad
                   </p>
                 </div>
               </div>
@@ -69,21 +69,11 @@ export const MapSection: React.FC = () => {
 
             {/* Action Buttons */}
             <div className="flex flex-wrap gap-3 pt-1">
-              <a
-                href="https://www.google.com/maps/dir/?api=1&destination=34.065722,73.196583"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 bg-verified-green hover:bg-[#137547] text-white font-sans text-xs font-bold px-6 py-3 rounded-xl shadow-xs transition-colors duration-150 uppercase tracking-wider"
-              >
-                <Navigation className="w-3.5 h-3.5" />
-                <span>Get Directions</span>
-              </a>
-
               <Link
                 href="/map-2"
-                className="inline-flex items-center gap-2 bg-pure-white border border-stone hover:border-stone hover:bg-warm-beige text-charcoal font-sans text-xs font-semibold px-6 py-3 rounded-xl transition-colors duration-150 uppercase tracking-wider"
+                className="inline-flex items-center gap-2 bg-verified-green hover:bg-[#137547] text-white font-sans text-xs font-bold px-6 py-3 rounded-xl shadow-xs transition-colors duration-150 uppercase tracking-wider"
               >
-                <Layers className="w-3.5 h-3.5 text-verified-green" />
+                <Layers className="w-3.5 h-3.5 text-white" />
                 <span>Masterplan Layout</span>
               </Link>
             </div>
