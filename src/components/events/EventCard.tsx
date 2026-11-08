@@ -102,12 +102,12 @@ export const EventCard: React.FC<EventCardProps> = ({ event, layout = "vertical"
       {/* Decorative Green Glow on Hover */}
       <div className="absolute inset-0 bg-[#43612B]/[0.02] opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-0 pointer-events-none" />
 
-      {/* Cover Image Area — consistent 3:2 landscape frame */}
+      {/* Cover Image Area — consistent 3:2 landscape frame with rounded corners */}
       <div
         className={`relative aspect-[3/2] overflow-hidden shrink-0 z-10 bg-[#161D18] ${
           isHorizontal
-            ? "w-full md:w-[48%] self-center"
-            : "w-full"
+            ? "w-full rounded-t-[28px] md:w-[48%] md:self-center md:m-3.5 md:rounded-2xl"
+            : "w-full rounded-t-[28px]"
         }`}
       >
         {displayCover && (
