@@ -41,22 +41,44 @@ export const Header: React.FC = () => {
       <div className="w-full mx-auto flex items-center justify-between relative h-11 sm:h-[50px]">
 
         {/* ========================================================================= */}
-        {/* 1. LEFT PILL: Brand Logo (Extreme Left Corner) */}
+        {/* 1. LEFT PILL: Brand Logos (Prime View + KPK Co-operative Department) */}
         {/* ========================================================================= */}
         <div className="flex items-center h-11 sm:h-[50px] shrink-0">
           <Link
             href="/"
-            className="pointer-events-auto flex items-center group shrink-0 transition-all duration-180 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
-            aria-label="Prime View Home"
+            className="pointer-events-auto flex items-center gap-2 sm:gap-2.5 md:gap-3 group shrink-0 transition-all duration-180 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+            aria-label="Prime View and KPK Co-operative Department Home"
           >
-            <div className="relative w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-20 lg:w-24 lg:h-24 transition-transform duration-180 group-hover:scale-105 flex items-center">
+            {/* Prime View Emblem */}
+            <div className="relative w-10 h-10 sm:w-12 sm:h-12 md:w-16 md:h-16 lg:w-20 lg:h-20 transition-transform duration-180 group-hover:scale-105 flex items-center justify-center shrink-0">
               {/* White glowing background blob behind the logo */}
-              <div className="absolute left-0 top-1/2 -translate-y-1/2 w-16 h-16 sm:w-20 sm:h-20 bg-white/70 blur-2xl rounded-full pointer-events-none" />
+              <div className="absolute inset-0 bg-white/70 blur-xl rounded-full pointer-events-none" />
               <Image
                 src={siteConfig.logoPath}
                 alt="Prime View Emblem"
                 fill
-                className="object-contain object-left drop-shadow-[0_0_15px_rgba(255,255,255,0.9)] relative z-10"
+                sizes="(max-width: 640px) 40px, (max-width: 768px) 48px, (max-width: 1024px) 64px, 80px"
+                className="object-contain drop-shadow-[0_0_12px_rgba(255,255,255,0.9)] relative z-10"
+                priority
+              />
+            </div>
+
+            {/* Thin vertical divider between logos */}
+            <div
+              className="h-6 sm:h-7 md:h-9 w-[1px] bg-white/50 shadow-[0_0_6px_rgba(255,255,255,0.6)] shrink-0"
+              aria-hidden="true"
+            />
+
+            {/* KPK Co-operative Department Logo */}
+            <div className="relative w-10 h-10 sm:w-12 sm:h-12 md:w-16 md:h-16 lg:w-20 lg:h-20 transition-transform duration-180 group-hover:scale-105 flex items-center justify-center shrink-0">
+              {/* White glowing background blob behind the logo */}
+              <div className="absolute inset-0 bg-white/70 blur-xl rounded-full pointer-events-none" />
+              <Image
+                src="/invoice/cooperative-department-kpk-logo.png"
+                alt="Government of KPK Co-operative Department"
+                fill
+                sizes="(max-width: 640px) 40px, (max-width: 768px) 48px, (max-width: 1024px) 64px, 80px"
+                className="object-contain drop-shadow-[0_0_12px_rgba(255,255,255,0.9)] relative z-10"
                 priority
               />
             </div>
