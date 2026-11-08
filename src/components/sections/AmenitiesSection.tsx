@@ -69,9 +69,9 @@ const amenityChapters: AmenityChapter[] = [
     category: "TOWN PLANNING",
     title: "Modern Infrastructure",
     oneLiner: "Built for smooth movement and long-term reliability.",
-    heroImage: "/new assests/client-update-nov/prime-view-3d-masterplan-official.webp",
-    heroContainerClassName: "aspect-[2013/894]",
-    heroImageClassName: "object-cover",
+    heroImage: "/new assests/client-update-nov/prime-view-drone-overview.webp",
+    heroContainerClassName: "aspect-[16/8] sm:aspect-[16/7.2] max-h-[360px]",
+    heroImageClassName: "object-cover object-center w-full h-full",
     cards: [
       {
         title: "Wide Carpeted Roads",
