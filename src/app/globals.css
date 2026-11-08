@@ -76,9 +76,11 @@ input[type="number"] {
   font-family: var(--font-outfit), Outfit, sans-serif;
 }
 
-/* Hide WhatsApp FAB when modal popup is open */
+/* Hide Floating FABs when modal popup is open */
 body.leadership-modal-open #global-whatsapp-fab,
-body.modal-open #global-whatsapp-fab {
+body.leadership-modal-open #global-roman-builders-fab,
+body.modal-open #global-whatsapp-fab,
+body.modal-open #global-roman-builders-fab {
   display: none !important;
   opacity: 0 !important;
   pointer-events: none !important;

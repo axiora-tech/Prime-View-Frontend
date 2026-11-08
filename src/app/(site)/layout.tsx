@@ -2,6 +2,7 @@ import { Playfair_Display, Cormorant_Garamond, Outfit } from "next/font/google";
 import { Header } from "@/components/navigation/Header";
 import { Footer } from "@/components/navigation/Footer";
 import { WhatsAppButton } from "@/components/ui/WhatsAppButton";
+import { RomanBuildersFloatingButton } from "@/components/ui/RomanBuildersFloatingButton";
 import { CookieConsentBanner } from "@/components/ui/CookieConsentBanner";
 
 const serifFont = Playfair_Display({
@@ -35,6 +36,9 @@ export default function SiteLayout({
       <Header />
       <main className="flex-grow">{children}</main>
       <Footer />
+
+      {/* Global Roman Builders FAB */}
+      <RomanBuildersFloatingButton />
 
       {/* Global WhatsApp FAB (automatically hidden on admin and member portals) */}
       <WhatsAppButton />
