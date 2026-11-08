@@ -358,8 +358,8 @@ export default function OurPlansPage() {
             <PlotCarousel items={cmsPlans.length > 0 ? cmsPlans : plots} />
           </div>
 
-          {/* Terms & Conditions Block — Compact Size (max-w-[860px]) */}
-          <div className="mt-12 max-w-[860px] mx-auto bg-white/95 rounded-[26px] pt-5 pb-6 px-5 sm:px-7 border border-black/[0.06] shadow-[0_4px_20px_rgba(0,0,0,0.03)] relative">
+          {/* Terms & Conditions Block — Responsive with 5 policy cards */}
+          <div className="mt-12 max-w-[1180px] mx-auto bg-white/95 rounded-[26px] pt-5 pb-6 px-5 sm:px-7 border border-black/[0.06] shadow-[0_4px_20px_rgba(0,0,0,0.03)] relative">
             {/* Top Header */}
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4">
               <div className="flex items-center gap-3">
@@ -384,8 +384,8 @@ export default function OurPlansPage() {
               </div>
             </div>
 
-            {/* 3 Cards — Compact Pure HTML/CSS with aligned left edge */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-3.5">
+            {/* 5 Cards — Compact Pure HTML/CSS matching existing card style */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-3.5">
               {/* Card 1: 10% Discount */}
               <div className="rounded-[18px] p-4 sm:p-5 bg-[#FAF9F5] border border-black/[0.05] shadow-xs hover:shadow-sm transition-all duration-200 flex flex-col justify-between min-h-[170px]">
                 <div className="flex flex-col items-start gap-2.5">
@@ -410,7 +410,55 @@ export default function OurPlansPage() {
                 </p>
               </div>
 
-              {/* Card 2: 10% Extra Charges */}
+              {/* Card 2: 5% Discount (Item 20) */}
+              <div className="rounded-[18px] p-4 sm:p-5 bg-[#FAF9F5] border border-black/[0.05] shadow-xs hover:shadow-sm transition-all duration-200 flex flex-col justify-between min-h-[170px]">
+                <div className="flex flex-col items-start gap-2.5">
+                  <ScallopedBadge>
+                    <Percent className="w-5 h-5 text-white stroke-[2.8]" />
+                  </ScallopedBadge>
+                  <div>
+                    <div className="text-2xl sm:text-3xl font-extrabold text-[#1B4324] leading-none tracking-tight">5%</div>
+                    <div className="text-[11px] font-extrabold tracking-wider text-[#1B4324] mt-0.5 uppercase">Discount</div>
+                  </div>
+                </div>
+
+                {/* Accent line with center dot */}
+                <div className="flex items-center gap-1 my-2.5">
+                  <span className="h-[1.5px] w-5 bg-[#A8BBA2]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#A8BBA2]" />
+                  <span className="h-[1.5px] w-5 bg-[#A8BBA2]" />
+                </div>
+
+                <p className="text-xs font-semibold text-[#242E22] leading-relaxed">
+                  On half payment upfront
+                </p>
+              </div>
+
+              {/* Card 3: 20% Discount (Item 20) */}
+              <div className="rounded-[18px] p-4 sm:p-5 bg-[#FAF9F5] border border-black/[0.05] shadow-xs hover:shadow-sm transition-all duration-200 flex flex-col justify-between min-h-[170px]">
+                <div className="flex flex-col items-start gap-2.5">
+                  <ScallopedBadge>
+                    <Percent className="w-5 h-5 text-white stroke-[2.8]" />
+                  </ScallopedBadge>
+                  <div>
+                    <div className="text-2xl sm:text-3xl font-extrabold text-[#1B4324] leading-none tracking-tight">20%</div>
+                    <div className="text-[11px] font-extrabold tracking-wider text-[#1B4324] mt-0.5 uppercase">Discount</div>
+                  </div>
+                </div>
+
+                {/* Accent line with center dot */}
+                <div className="flex items-center gap-1 my-2.5">
+                  <span className="h-[1.5px] w-5 bg-[#A8BBA2]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#A8BBA2]" />
+                  <span className="h-[1.5px] w-5 bg-[#A8BBA2]" />
+                </div>
+
+                <p className="text-xs font-semibold text-[#242E22] leading-relaxed">
+                  For a corner plot on the main road
+                </p>
+              </div>
+
+              {/* Card 4: 10% Extra Charges */}
               <div className="rounded-[18px] p-4 sm:p-5 bg-[#FAF9F5] border border-black/[0.05] shadow-xs hover:shadow-sm transition-all duration-200 flex flex-col justify-between min-h-[170px]">
                 <div className="flex flex-col items-start gap-2.5">
                   <ScallopedBadge>
@@ -434,7 +482,7 @@ export default function OurPlansPage() {
                 </p>
               </div>
 
-              {/* Card 3: Installment Deadline */}
+              {/* Card 5: Installment Deadline (Item 19) */}
               <div className="rounded-[18px] p-4 sm:p-5 bg-[#FAF9F5] border border-black/[0.05] shadow-xs hover:shadow-sm transition-all duration-200 flex flex-col justify-between min-h-[170px]">
                 <div className="flex flex-col items-start gap-2.5">
                   <ScallopedBadge>
@@ -455,7 +503,7 @@ export default function OurPlansPage() {
                 </div>
 
                 <p className="text-xs font-semibold text-[#242E22] leading-relaxed">
-                  Must be deposited by the 10th of each month.
+                  Must be deposited before 10th of each month
                 </p>
               </div>
             </div>
