@@ -71,8 +71,8 @@ export default function MasterplanPage() {
               <Image
                 src={masterplanWebp}
                 alt="Prime View Abbottabad Final Master Plan"
-                width={4768}
-                height={3368}
+                width={2048}
+                height={978}
                 className="w-full h-auto object-contain rounded-xl max-h-[85vh]"
                 priority
               />

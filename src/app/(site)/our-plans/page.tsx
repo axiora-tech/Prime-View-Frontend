@@ -346,7 +346,7 @@ export default function OurPlansPage() {
 
             {/* Change 10: Second Pre-Launch Phase glowing text line */}
             <div className="pt-2">
-              <PreLaunchPhaseText className="text-xs sm:text-sm px-3.5 py-1.5 rounded-full bg-black/40 backdrop-blur-md border border-amber-400/40 shadow-lg" />
+              <PreLaunchPhaseText className="text-xs sm:text-sm px-4 py-1.5 shadow-lg" />
             </div>
           </div>
         </div>

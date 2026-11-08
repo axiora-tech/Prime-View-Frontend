@@ -84,6 +84,11 @@ export const Header: React.FC = () => {
               />
             </div>
           </Link>
+
+          {/* Pre-Launch Phase Badge — prominent placement next to society authority */}
+          <div className="pointer-events-auto hidden min-[900px]:flex items-center ml-1 sm:ml-2">
+            <PreLaunchPhaseText />
+          </div>
         </div>
 
         {/* ========================================================================= */}
@@ -173,12 +178,9 @@ export const Header: React.FC = () => {
         </nav>
 
         {/* ========================================================================= */}
-        {/* 3. RIGHT PILL: “Book Now ↗” Peach Pill */}
+        {/* 3. RIGHT PILL: “Book Now ↗” Green Pill (Zero Collision with Nav) */}
         {/* ========================================================================= */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 h-11 sm:h-[50px]">
-          {/* Pre-Launch Phase glowing text */}
-          <PreLaunchPhaseText className="hidden sm:inline-flex text-[11px] lg:text-xs px-2.5 py-1 rounded-full bg-black/35 backdrop-blur-md border border-amber-400/40" />
-
           <MagneticWrapper className="pointer-events-auto">
             <Link
               href="/contact"
@@ -206,7 +208,13 @@ export const Header: React.FC = () => {
       {/* 4. MOBILE MENU DRAWER */}
       {/* ========================================================================= */}
       {mobileMenuOpen && (
-        <div className="pointer-events-auto max-w-[1240px] mx-auto mt-2 md:hidden bg-white/90 backdrop-blur-xl border border-white/50 rounded-3xl p-4 sm:p-5 space-y-3 shadow-2xl">
+        <div className="pointer-events-auto max-w-[1240px] mx-auto mt-2 md:hidden bg-white/95 backdrop-blur-xl border border-white/50 rounded-3xl p-4 sm:p-5 space-y-3 shadow-2xl">
+          {/* Pre-Launch Phase badge in mobile drawer */}
+          <div className="flex items-center justify-between pb-2.5 border-b border-black/10">
+            <PreLaunchPhaseText />
+            <span className="text-[11px] text-charcoal/60 font-medium">Abbottabad, KPK</span>
+          </div>
+
           <nav aria-label="Mobile Navigation" className="space-y-1">
             {/* If screen is under 360px, show Book Now at top of drawer */}
             <div className="pb-2.5 mb-2 border-b border-black/10 min-[360px]:hidden">

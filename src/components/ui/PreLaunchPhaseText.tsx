@@ -9,13 +9,14 @@ interface PreLaunchPhaseTextProps {
 export const PreLaunchPhaseText: React.FC<PreLaunchPhaseTextProps> = ({ className = '' }) => {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 font-sans font-bold uppercase tracking-wider text-amber-300 drop-shadow-[0_0_12px_rgba(245,158,11,0.85)] animate-pulse motion-reduce:animate-none select-none ${className}`}
-      style={{
-        textShadow: '0 0 10px rgba(251, 191, 36, 0.8), 0 0 20px rgba(245, 158, 11, 0.5)',
-      }}
+      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/95 backdrop-blur-md border border-[#2E6A4F]/35 shadow-[0_2px_10px_rgba(0,0,0,0.12),0_0_12px_rgba(37,211,102,0.3)] font-sans font-extrabold text-[11px] sm:text-xs uppercase tracking-wider text-[#12372A] select-none ${className}`}
     >
-      <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)] motion-reduce:animate-none" />
-      <span>Pre-Launch Phase</span>
+      {/* Vibrant Pulsing Green Live Radar Dot */}
+      <span className="relative flex h-2 w-2 shrink-0">
+        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 motion-reduce:hidden" />
+        <span className="relative inline-flex rounded-full h-2 w-2 bg-[#25D366] shadow-[0_0_6px_rgba(37,211,102,0.8)]" />
+      </span>
+      <span className="whitespace-nowrap drop-shadow-[0_1px_1px_rgba(255,255,255,0.8)]">Pre-Launch Phase</span>
     </span>
   );
 };
