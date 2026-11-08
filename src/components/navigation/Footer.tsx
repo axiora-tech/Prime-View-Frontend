@@ -130,6 +130,17 @@ export const Footer: React.FC = () => {
                     <div className="w-5 shrink-0 flex items-center justify-center pt-0.5">📍</div>
                     <span><strong>Site Office:</strong> {SOCIETY_CONTACT.siteOffice}</span>
                   </div>
+                  <a
+                    href="http://romanbuilders.pk/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-start gap-2.5 hover:text-[#43612B] transition-colors group cursor-pointer"
+                  >
+                    <div className="w-5 shrink-0 flex items-center justify-center pt-0.5">📍</div>
+                    <span>
+                      <strong className="group-hover:underline">Marketing and developer office:</strong> 2nd Floor, Office No. 205, Iqbal Shopping Complex The Mall Abbottabad ↗
+                    </span>
+                  </a>
                 </div>
               </div>
 
