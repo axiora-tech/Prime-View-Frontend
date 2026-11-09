@@ -91,14 +91,14 @@ export function ReferenceAboutView() {
           </div>
 
           {/* ── 2. UPPER-LEFT GAP: HEADING & SUBTEXT (Two Pills) ── */}
-          <div className="absolute top-0 left-0 w-[375px] h-auto z-10 flex flex-col gap-3">
-            <div className="bg-[#1B1B1B] shadow-lg rounded-[24px] px-6 py-5 border border-white/5">
-              <h2 className="font-display text-2xl lg:text-3xl text-white leading-[1.1] tracking-tight">
+          <div className="absolute top-0 left-0 w-[31.5%] max-w-[380px] h-[235px] z-10 flex flex-col justify-between gap-2.5">
+            <div className="bg-[#1B1B1B] shadow-lg rounded-[22px] px-5 py-4 border border-white/5 flex-1 flex flex-col justify-center">
+              <h2 className="font-display text-xl xl:text-2xl 2xl:text-3xl text-white leading-[1.15] tracking-tight">
                 A Modern Living Experience Surrounded by Nature
               </h2>
             </div>
-            <div className="bg-[#2E6A4F] shadow-lg rounded-[24px] px-6 py-4 flex-1 flex items-center border border-[#2E6A4F]/20">
-              <p className="text-white/90 font-sans text-[13px] leading-relaxed">
+            <div className="bg-[#2E6A4F] shadow-lg rounded-[20px] px-5 py-3 border border-[#2E6A4F]/20 shrink-0">
+              <p className="text-white/90 font-sans text-xs xl:text-[13px] leading-relaxed">
                 Natural mountain surroundings meet modern infrastructure in Abbottabad, with convenient installment plans to secure your dream home.
               </p>
             </div>
@@ -119,11 +119,6 @@ export function ReferenceAboutView() {
                 <p className="text-[11.5px] text-charcoal/75 leading-relaxed line-clamp-3">
                   Formally chartered and legally registered under the Cooperative Societies Act, Hazara Division, KPK.
                 </p>
-                <div className="pt-0.5">
-                  <span className="text-[10px] font-mono text-[#2E6A4F] font-bold bg-white/80 px-2 py-0.5 rounded border border-[#E2D6C3]">
-                    Reg. No. 351 • Hazara Division
-                  </span>
-                </div>
               </div>
 
               {/* Right: Registration Certificate Document Image */}
