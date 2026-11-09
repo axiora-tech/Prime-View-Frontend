@@ -31,6 +31,7 @@ export default function SoftwareDevelopersPage() {
       bio: "Hassan spearheads the technological roadmap and structural architecture of the platform. Combining executive leadership with hands-on engineering, he oversees the development of robust backend systems and advanced integrations, ensuring a secure, high-performance digital environment.",
       photoPath: "/new assests/client-update-nov/dev-placeholder.webp",
       photoDiscovered: false,
+      linkedinUrl: "https://www.linkedin.com/in/hassan-ali-mashwani-940bb62b0",
     },
     {
       id: "dev-aalyan-mughal",
@@ -41,6 +42,7 @@ export default function SoftwareDevelopersPage() {
       bio: "Aalyan seamlessly bridges technical execution with overarching business goals. By overseeing both daily platform operations and strategic market outreach, he ensures that core features are delivered efficiently and resonate powerfully with the target audience.",
       photoPath: "/new assests/client-update-nov/dev-aalyan-mughal.webp",
       photoDiscovered: true,
+      linkedinUrl: "https://www.linkedin.com/in/allayan-mughal-2a4b09299/",
     },
     {
       id: "dev-taifoor-farid",
