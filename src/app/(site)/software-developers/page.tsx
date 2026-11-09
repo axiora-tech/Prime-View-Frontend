@@ -29,7 +29,7 @@ export default function SoftwareDevelopersPage() {
       role: "Chief Technology Officer & Senior Software Developer",
       category: "Software Developers",
       bio: "Hassan spearheads the technological roadmap and system architecture across his projects. Combining executive leadership with hands-on engineering, he oversees the development of robust backend systems, intuitive frontend experiences, and advanced integrations, ensuring secure, scalable, and high-performance digital solutions.",
-      photoPath: "/new assests/client-update-nov/dev-hassan-ali.webp",
+      photoPath: "/new assests/client-update-nov/dev-hassan-ali-v2.webp",
       photoDiscovered: true,
       linkedinUrl: "https://www.linkedin.com/in/hassan-ali-mashwani-940bb62b0",
     },
