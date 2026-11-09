@@ -70,4 +70,14 @@ export const pagesData: Record<string, PageMeta> = {
     description: "Marketing and booking partners.",
     h1: "Marketing & Sales Partner Office",
   },
+  "engineering-development": {
+    title: "Engineering & Development - Prime View Housing Society",
+    description: "Town planning, civil infrastructure, and sustainable community engineering at Prime View Abbottabad.",
+    h1: "Engineering & Development",
+  },
+  "software-developers": {
+    title: "Software Developer and Engineer - Prime View Housing Society",
+    description: "Meet the engineering, product, and leadership minds behind the Prime View digital ecosystem.",
+    h1: "Software Developer and Engineer",
+  },
 };

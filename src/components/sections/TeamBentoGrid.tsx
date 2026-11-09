@@ -441,7 +441,7 @@ const TeamMemberFullCard = ({
       <div className="w-full md:w-[38%] relative self-stretch min-h-[300px] md:min-h-[440px] shrink-0 overflow-hidden border-b md:border-b-0 md:border-r border-[#E4DCC8] bg-white">
         {/* Team Member Portrait Photo (Original clean photograph) */}
         <Image
-          src={member.photoPath || "/assets/placeholder.jpg"}
+          src={member.photoPath || "/new assests/client-update-nov/dev-placeholder.webp"}
           alt={member.name}
           fill
           priority={index < 2}
@@ -571,19 +571,15 @@ const TeamMemberFullCard = ({
             )}
 
             {/* Developer Social Links */}
-            {member.category === "Software Developers" && (
+            {member.category === "Software Developers" && (member.email || member.linkedinUrl) && (
               <div className="flex items-center gap-3 mt-4 pt-4 border-t border-[#C4A265]/30">
                 {member.email && (
                   <a
                     href={`mailto:${member.email}`}
-                    className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/80 border border-[#E4DCC8] hover:bg-white hover:shadow-md transition-all text-[#1C3D32]"
+                    className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/80 border border-[#E4DCC8] hover:bg-white hover:border-[#C4A265] hover:shadow-md transition-all text-[#1C3D32]"
                   >
-                    <img 
-                      src="https://upload.wikimedia.org/wikipedia/commons/7/7e/Gmail_icon_%282020%29.svg" 
-                      alt="Gmail" 
-                      className="w-4 h-4 shrink-0" 
-                    />
-                    <span className="text-[13px] font-semibold" style={{ fontFamily: "var(--font-outfit), Outfit, sans-serif" }}>Gmail</span>
+                    <Mail className="w-4 h-4 text-[#A6843D] shrink-0" />
+                    <span className="text-[13px] font-semibold" style={{ fontFamily: "var(--font-outfit), Outfit, sans-serif" }}>Email</span>
                   </a>
                 )}
                 {member.linkedinUrl && (
@@ -591,13 +587,9 @@ const TeamMemberFullCard = ({
                     href={member.linkedinUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/80 border border-[#E4DCC8] hover:bg-white hover:shadow-md transition-all text-[#1C3D32]"
+                    className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/80 border border-[#E4DCC8] hover:bg-white hover:border-[#0A66C2] hover:shadow-md transition-all text-[#1C3D32]"
                   >
-                    <img 
-                      src="https://upload.wikimedia.org/wikipedia/commons/8/81/LinkedIn_icon.svg" 
-                      alt="LinkedIn" 
-                      className="w-4 h-4 shrink-0" 
-                    />
+                    <Linkedin className="w-4 h-4 text-[#0A66C2] fill-[#0A66C2] shrink-0" />
                     <span className="text-[13px] font-semibold" style={{ fontFamily: "var(--font-outfit), Outfit, sans-serif" }}>LinkedIn</span>
                   </a>
                 )}
