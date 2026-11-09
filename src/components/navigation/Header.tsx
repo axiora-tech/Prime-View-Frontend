@@ -38,27 +38,110 @@ export const Header: React.FC = () => {
 
   return (
     <header className="absolute top-1 sm:top-3 left-0 right-0 z-50 w-full pt-2 sm:pt-4 pb-2 px-3 sm:px-6 lg:px-8 bg-transparent pointer-events-none transition-none">
-      {/* 3-Pill Floating Container with High-Contrast Smoky Glass on Any Background */}
-      <div className="w-full mx-auto flex items-center justify-between relative h-11 sm:h-[50px]">
+      {/* ========================================================================= */}
+      {/* MOBILE STICKY HAMBURGER TOGGLE (< md) — Sticks on scroll at top-left       */}
+      {/* ========================================================================= */}
+      <div className="md:hidden fixed top-3 left-3 z-[60] pointer-events-auto">
+        <button
+          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+          className="flex items-center justify-center w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-white/80 backdrop-blur-md border border-white/50 shadow-md text-charcoal hover:bg-white transition-colors duration-180 focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
+          aria-label="Toggle navigation menu"
+          aria-expanded={mobileMenuOpen}
+        >
+          {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+        </button>
+      </div>
 
-        {/* ========================================================================= */}
-        {/* 1. LEFT PILL: Brand Logos (Prime View + KPK Co-operative Department) */}
-        {/* ========================================================================= */}
-        <div className="flex items-center h-11 sm:h-[50px] shrink-0">
+      {/* ========================================================================= */}
+      {/* MOBILE HEADER ROW (< md): Hamburger left, Book Now center, Logos right     */}
+      {/* ========================================================================= */}
+      <div className="flex md:hidden items-center justify-between relative w-full h-11">
+        {/* Left spacer matching hamburger button width so Book Now is centered */}
+        <div className="w-11 shrink-0" aria-hidden="true" />
+
+        {/* Center: Book Now Button */}
+        <div className="flex items-center justify-center pointer-events-auto">
+          <MagneticWrapper>
+            <Link
+              href="/contact"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-full bg-[#43612B] hover:bg-[#365222] text-white text-xs font-semibold tracking-normal shadow-[0_4px_16px_rgba(67,97,43,0.4)] transition-all duration-180 ease-out active:scale-95 whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#43612B]"
+              aria-label="Book Now"
+            >
+              <span>Book Now</span>
+              <ArrowUpRight className="w-3.5 h-3.5 stroke-[2.5]" />
+            </Link>
+          </MagneticWrapper>
+        </div>
+
+        {/* Right: Logos (Prime View + KPK Co-operative Department) */}
+        <div className="flex items-center justify-end shrink-0 pointer-events-auto">
           <Link
             href="/"
-            className="pointer-events-auto flex items-center gap-2 sm:gap-2.5 md:gap-3 group shrink-0 transition-all duration-180 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+            className="flex items-center gap-1.5 sm:gap-2 group shrink-0 transition-transform duration-180 active:scale-95"
             aria-label="Prime View and KPK Co-operative Department Home"
           >
             {/* Prime View Emblem */}
-            <div className="relative w-10 h-10 sm:w-12 sm:h-12 md:w-16 md:h-16 lg:w-20 lg:h-20 transition-transform duration-180 group-hover:scale-105 flex items-center justify-center shrink-0">
-              {/* White glowing background blob behind the logo */}
+            <div className="relative w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center shrink-0">
+              <div className="absolute inset-0 bg-white/70 blur-md rounded-full pointer-events-none" />
+              <Image
+                src={siteConfig.logoPath}
+                alt="Prime View Emblem"
+                fill
+                sizes="40px"
+                className="object-contain drop-shadow-[0_0_8px_rgba(255,255,255,0.9)] relative z-10"
+                priority
+              />
+            </div>
+
+            {/* Thin vertical divider between logos */}
+            <div
+              className="h-5 sm:h-6 w-[1px] bg-white/50 shadow-[0_0_4px_rgba(255,255,255,0.6)] shrink-0"
+              aria-hidden="true"
+            />
+
+            {/* KPK Co-operative Department Logo */}
+            <div className="relative w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center shrink-0">
+              <div className="absolute inset-0 bg-white/70 blur-md rounded-full pointer-events-none" />
+              <Image
+                src="/invoice/cooperative-department-kpk-logo.png"
+                alt="Government of KPK Co-operative Department"
+                fill
+                sizes="40px"
+                className="object-contain drop-shadow-[0_0_8px_rgba(255,255,255,0.9)] relative z-10"
+                priority
+              />
+            </div>
+          </Link>
+        </div>
+      </div>
+
+      {/* Mobile Pre-Launch Phase Centered with Gold Flanking Lines (Matching Pic 2) */}
+      <div className="flex md:hidden items-center justify-center gap-2.5 w-full mt-2.5 pointer-events-auto">
+        <div className="h-[1px] flex-1 max-w-[80px] sm:max-w-[120px] bg-gradient-to-r from-transparent via-[#F6D072]/50 to-[#F6D072]" />
+        <PreLaunchPhaseText />
+        <div className="h-[1px] flex-1 max-w-[80px] sm:max-w-[120px] bg-gradient-to-l from-transparent via-[#F6D072]/50 to-[#F6D072]" />
+      </div>
+
+      {/* ========================================================================= */}
+      {/* DESKTOP HEADER ROW (>= md): 3-Pill Layout (Logos left, Nav center, Book right) */}
+      {/* ========================================================================= */}
+      <div className="hidden md:flex w-full mx-auto items-center justify-between relative h-[50px]">
+
+        {/* 1. LEFT PILL: Brand Logos (Prime View + KPK Co-operative Department) */}
+        <div className="flex items-center h-[50px] shrink-0">
+          <Link
+            href="/"
+            className="pointer-events-auto flex items-center gap-2.5 md:gap-3 group shrink-0 transition-all duration-180 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+            aria-label="Prime View and KPK Co-operative Department Home"
+          >
+            {/* Prime View Emblem */}
+            <div className="relative w-12 h-12 md:w-16 md:h-16 lg:w-20 lg:h-20 transition-transform duration-180 group-hover:scale-105 flex items-center justify-center shrink-0">
               <div className="absolute inset-0 bg-white/70 blur-xl rounded-full pointer-events-none" />
               <Image
                 src={siteConfig.logoPath}
                 alt="Prime View Emblem"
                 fill
-                sizes="(max-width: 640px) 40px, (max-width: 768px) 48px, (max-width: 1024px) 64px, 80px"
+                sizes="(max-width: 768px) 48px, (max-width: 1024px) 64px, 80px"
                 className="object-contain drop-shadow-[0_0_12px_rgba(255,255,255,0.9)] relative z-10"
                 priority
               />
@@ -66,19 +149,18 @@ export const Header: React.FC = () => {
 
             {/* Thin vertical divider between logos */}
             <div
-              className="h-6 sm:h-7 md:h-9 w-[1px] bg-white/50 shadow-[0_0_6px_rgba(255,255,255,0.6)] shrink-0"
+              className="h-7 md:h-9 w-[1px] bg-white/50 shadow-[0_0_6px_rgba(255,255,255,0.6)] shrink-0"
               aria-hidden="true"
             />
 
             {/* KPK Co-operative Department Logo */}
-            <div className="relative w-10 h-10 sm:w-12 sm:h-12 md:w-16 md:h-16 lg:w-20 lg:h-20 transition-transform duration-180 group-hover:scale-105 flex items-center justify-center shrink-0">
-              {/* White glowing background blob behind the logo */}
+            <div className="relative w-12 h-12 md:w-16 md:h-16 lg:w-20 lg:h-20 transition-transform duration-180 group-hover:scale-105 flex items-center justify-center shrink-0">
               <div className="absolute inset-0 bg-white/70 blur-xl rounded-full pointer-events-none" />
               <Image
                 src="/invoice/cooperative-department-kpk-logo.png"
                 alt="Government of KPK Co-operative Department"
                 fill
-                sizes="(max-width: 640px) 40px, (max-width: 768px) 48px, (max-width: 1024px) 64px, 80px"
+                sizes="(max-width: 768px) 48px, (max-width: 1024px) 64px, 80px"
                 className="object-contain drop-shadow-[0_0_12px_rgba(255,255,255,0.9)] relative z-10"
                 priority
               />
@@ -86,9 +168,7 @@ export const Header: React.FC = () => {
           </Link>
         </div>
 
-        {/* ========================================================================= */}
         {/* 2. CENTER PILL: Pages Nav Links in Frosted Glass Pill (Sticky on Scroll) */}
-        {/* ========================================================================= */}
         <nav
           aria-label="Main Navigation"
           className="pointer-events-auto hidden md:flex fixed top-4 sm:top-6 left-1/2 -translate-x-1/2 items-center h-[50px] px-3 lg:px-4 rounded-full bg-white/75 backdrop-blur-md border border-white/50 shadow-[0_4px_20px_rgba(0,0,0,0.08)] z-[60]"
@@ -172,15 +252,13 @@ export const Header: React.FC = () => {
           </ul>
         </nav>
 
-        {/* ========================================================================= */}
         {/* 3. RIGHT PILL: “Book Now ↗” with Pre-Launch Badge Directly Below */}
-        {/* ========================================================================= */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           <div className="flex flex-col items-end justify-center">
             <MagneticWrapper className="pointer-events-auto">
               <Link
                 href="/contact"
-                className="hidden min-[360px]:inline-flex items-center justify-center gap-1.5 h-10 sm:h-11 px-4 sm:px-6 rounded-full bg-[#43612B] hover:bg-[#365222] text-white text-xs sm:text-[13.5px] font-semibold tracking-normal shadow-[0_4px_16px_rgba(67,97,43,0.4)] transition-all duration-180 ease-out hover:-translate-y-[1px] whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#43612B]"
+                className="inline-flex items-center justify-center gap-1.5 h-11 px-6 rounded-full bg-[#43612B] hover:bg-[#365222] text-white text-[13.5px] font-semibold tracking-normal shadow-[0_4px_16px_rgba(67,97,43,0.4)] transition-all duration-180 ease-out hover:-translate-y-[1px] whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#43612B]"
                 aria-label="Book Now"
               >
                 <span>Book Now</span>
@@ -188,21 +266,11 @@ export const Header: React.FC = () => {
               </Link>
             </MagneticWrapper>
 
-            {/* Pre-Launch Phase text directly below Book Now */}
-            <div className="pointer-events-auto hidden min-[360px]:block mt-1">
+            {/* Pre-Launch Phase text directly below Book Now on desktop */}
+            <div className="pointer-events-auto mt-1">
               <PreLaunchPhaseText />
             </div>
           </div>
-
-          {/* Mobile Menu Smoky Pill Toggle (< 768px) - 44px tap target */}
-          <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="pointer-events-auto md:hidden flex items-center justify-center w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-white/70 backdrop-blur-md border border-white/40 shadow-sm text-charcoal hover:bg-white/90 transition-colors duration-180 focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
-            aria-label="Toggle navigation menu"
-            aria-expanded={mobileMenuOpen}
-          >
-            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
         </div>
       </div>
 
@@ -210,7 +278,7 @@ export const Header: React.FC = () => {
       {/* 4. MOBILE MENU DRAWER */}
       {/* ========================================================================= */}
       {mobileMenuOpen && (
-        <div className="pointer-events-auto max-w-[1240px] mx-auto mt-2 md:hidden bg-white/95 backdrop-blur-xl border border-white/50 rounded-3xl p-4 sm:p-5 space-y-3 shadow-2xl">
+        <div className="pointer-events-auto fixed top-16 left-3 right-3 max-w-[480px] z-[70] md:hidden bg-white/95 backdrop-blur-xl border border-white/50 rounded-3xl p-4 sm:p-5 space-y-3 shadow-2xl max-h-[calc(100vh-80px)] overflow-y-auto">
           {/* Pre-Launch Phase badge in mobile drawer */}
           <div className="flex items-center justify-between pb-2.5 border-b border-black/10">
             <PreLaunchPhaseText />

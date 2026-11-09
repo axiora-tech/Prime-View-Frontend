@@ -37,11 +37,11 @@ export const executiveTeamProfiles: TeamMemberProfile[] = [
     photoDiscovered: true,
     bio: "Liaqat Khan Jadoon is a dynamic business leader and Executive Director of Roman Builders & Developers (Private) Limited, bringing strategic leadership and extensive expertise in real estate development, town planning, construction, regulatory approvals, and project commercialization. With a strong command of sales and marketing, he plays a pivotal role in driving business growth and advancing real estate ventures. A retired Navy SEAL commando with distinguished national and international achievements in skydiving, sailing, and allied disciplines, he embodies strategic vision, operational excellence, discipline, and decisive leadership.",
     bioBullets: [
-      "Sky diver International",
-      "Deep Sea Diver International",
-      "Master in technique with all Kinds of small arms safeties",
-      "Nuclear Biological Damage Control fire fighter :- Special operations Submarines Chief Engineer",
-      "Jump master with all Kinds of Sky diving",
+      "Executive Director — Roman Builders & Developers (Pvt.) Ltd.",
+      "Business Leader — Real Estate Development",
+      "Strategic Leader — Town Planning & Construction",
+      "Leader — Regulatory Approvals & Project Commercialization",
+      "Leader — Sales & Marketing and Business Growth",
     ],
   },
   {

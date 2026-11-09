@@ -4,11 +4,9 @@ import React from "react";
 import Image from "next/image";
 import {
   MapPin,
-  Navigation,
   Building2,
   Map as MapIcon,
   MountainSnow,
-  ArrowRight,
   Maximize2,
 } from "lucide-react";
 
@@ -37,8 +35,6 @@ const RailwayStationIcon: React.FC<{ className?: string }> = ({ className = "w-5
 );
 
 export const LocationMapCard: React.FC = () => {
-  const coordinates = "34.065722,73.196583";
-  const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${coordinates}`;
   const mapImagePng = "/new assests/client-update-nov/prime-view-distance-map.png";
   const mapImageWebp = "/new assests/client-update-nov/prime-view-distance-map.webp";
 
@@ -110,16 +106,6 @@ export const LocationMapCard: React.FC = () => {
             >
               <Maximize2 className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
               <span>View Full HD Map</span>
-            </a>
-            <a
-              href={directionsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 bg-[#1C3E24] hover:bg-[#15301B] active:scale-[0.98] text-white text-xs sm:text-sm font-semibold px-5 py-2.5 rounded-full shadow-[0_4px_14px_rgba(28,62,36,0.25)] transition-all duration-200 group"
-            >
-              <Navigation className="w-3.5 h-3.5 fill-current text-white -rotate-45 group-hover:translate-x-0.5 transition-transform" />
-              <span>Get Directions</span>
-              <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
             </a>
           </div>
         </div>

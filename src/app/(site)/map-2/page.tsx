@@ -12,9 +12,9 @@ export const metadata = {
 
 export default function MasterplanPage() {
   const masterplanWebp =
-    "/assets/masterplan/prime-view-abbottabad-final-master-plan-11-08-2026.webp";
+    "/assets/masterplan/prime-view-master-plan-10-12-26.webp";
   const masterplanPdf =
-    "/assets/masterplan/prime-view-abbottabad-final-master-plan.pdf";
+    "/assets/masterplan/prime-view-master-plan-10-12-26.pdf";
 
   return (
     <div className="bg-[#F8F7F5] text-[#151914] min-h-screen">
