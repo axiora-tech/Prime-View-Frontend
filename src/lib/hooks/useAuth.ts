@@ -34,8 +34,8 @@ export function useAuth() {
     return () => window.removeEventListener('storage', handleStorage);
   }, [checkSession]);
 
-  const login = async (identifier: string, pass: string): Promise<LoginResult> => {
-    const result = await dalLogin(identifier, pass);
+  const login = async (identifier: string, pass: string, turnstileToken?: string): Promise<LoginResult> => {
+    const result = await dalLogin(identifier, pass, turnstileToken);
     if (result.ok && result.session) {
       setSession(result.session);
       warmMemberCache(result.session.customerId);

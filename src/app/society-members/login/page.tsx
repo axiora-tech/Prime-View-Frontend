@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { siteConfig } from '@/data/site';
 import { useAuth } from '@/lib/hooks/useAuth';
+import { TurnstileWidget } from '@/components/auth/TurnstileWidget';
 
 import { Shield, ArrowRight, AlertCircle, ArrowLeft, Eye, EyeOff, Ban, Mail, Phone, MapPin } from 'lucide-react';
 import { toSafeErrorMessage, NETWORK_ERROR_MESSAGE } from '@/lib/safeError';
@@ -18,8 +19,33 @@ export default function MemberLoginPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isAccountSuspended, setIsAccountSuspended] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
+  const isTurnstileEnforced = process.env.NEXT_PUBLIC_TURNSTILE_ENFORCE === 'true';
   const { login } = useAuth();
   const router = useRouter();
+
+  const resetTurnstile = useCallback(() => {
+    setTurnstileToken(null);
+    setTurnstileResetSignal((prev) => prev + 1);
+  }, []);
+
+  const handleTurnstileSuccess = useCallback((token: string) => {
+    setTurnstileToken(token);
+    setErrorMessage((prev) =>
+      prev && prev.toLowerCase().includes('security verification') ? null : prev
+    );
+  }, []);
+
+  const handleTurnstileExpire = useCallback(() => {
+    setTurnstileToken(null);
+    setErrorMessage('Security verification expired. Please complete it again.');
+  }, []);
+
+  const handleTurnstileError = useCallback(() => {
+    setTurnstileToken(null);
+    setErrorMessage('Security verification encountered an error. Please try again.');
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,19 +57,27 @@ export default function MemberLoginPage() {
       return;
     }
 
+    if (isTurnstileEnforced && !turnstileToken) {
+      setErrorMessage('Please complete the security verification challenge.');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
-      const res = await login(identifier, password);
+      const res = await login(identifier, password, turnstileToken || undefined);
       if (res.ok) {
         router.push('/society-members/dashboard');
       } else if (res.isSuspended) {
         setIsAccountSuspended(true);
+        resetTurnstile();
       } else {
         const msg = toSafeErrorMessage(res.error || 'Invalid credentials. Please try again.');
         setErrorMessage(msg);
+        resetTurnstile();
       }
     } catch {
       setErrorMessage(NETWORK_ERROR_MESSAGE);
+      resetTurnstile();
     } finally {
       setIsSubmitting(false);
     }
@@ -209,9 +243,17 @@ export default function MemberLoginPage() {
                 </div>
               </div>
 
+              {/* Cloudflare Turnstile Verification Widget */}
+              <TurnstileWidget
+                onSuccess={handleTurnstileSuccess}
+                onExpire={handleTurnstileExpire}
+                onError={handleTurnstileError}
+                resetSignal={turnstileResetSignal}
+              />
+
               <button
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || (isTurnstileEnforced && !turnstileToken)}
                 className="w-full mt-2 min-h-[48px] py-3 px-6 rounded-xl bg-[#43612B] hover:bg-[#365222] disabled:opacity-60 text-white font-bold text-xs sm:text-sm tracking-wide shadow-[0_4px_16px_rgba(67,97,43,0.3)] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
               >
                 {isSubmitting ? (

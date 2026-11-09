@@ -27,19 +27,30 @@ import { API_BASE_URL } from '../api';
 /**
  * Authenticate member by CNIC, Phone, Email, or Membership Number via real NestJS backend.
  */
-export async function login(identifier: string, password: string): Promise<LoginResult> {
+export async function login(identifier: string, password: string, turnstileToken?: string): Promise<LoginResult> {
   const trimmedId = identifier.trim();
 
   try {
     const res = await fetch(`${API_BASE_URL}/auth/member/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ membershipNo: trimmedId, password }),
+      body: JSON.stringify({
+        membershipNo: trimmedId,
+        password,
+        ...(turnstileToken && turnstileToken.trim() ? { turnstileToken: turnstileToken.trim() } : {}),
+      }),
     });
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      const msg = err.message;
+      const msg = typeof err.message === 'string'
+        ? err.message
+        : Array.isArray(err.message)
+          ? err.message[0]
+          : typeof err.error === 'string'
+            ? err.error
+            : undefined;
+
       if (res.status === 403 || (typeof msg === 'string' && msg.toLowerCase().includes('suspended'))) {
         return {
           ok: false,
@@ -47,12 +58,12 @@ export async function login(identifier: string, password: string): Promise<Login
           error: typeof msg === 'string' ? msg : 'Your account is suspended. Please contact admin.',
         };
       }
-      if (msg === 'Invalid credentials.' || msg === 'Account locked due to too many failed attempts.') {
+      if (msg) {
         return { ok: false, error: msg };
       }
       return {
         ok: false,
-        error: typeof msg === 'string' ? msg : 'Something went wrong. Please try again.',
+        error: 'Something went wrong. Please try again.',
       };
     }
 
