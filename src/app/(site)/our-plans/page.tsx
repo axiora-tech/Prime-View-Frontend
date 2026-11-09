@@ -434,7 +434,7 @@ export default function OurPlansPage() {
                 </p>
               </div>
 
-              {/* Card 3: 20% Discount (Item 20) */}
+              {/* Card 3: 20% Extra Charges */}
               <div className="rounded-[18px] p-4 sm:p-5 bg-[#FAF9F5] border border-black/[0.05] shadow-xs hover:shadow-sm transition-all duration-200 flex flex-col justify-between min-h-[170px]">
                 <div className="flex flex-col items-start gap-2.5">
                   <ScallopedBadge>
@@ -442,7 +442,7 @@ export default function OurPlansPage() {
                   </ScallopedBadge>
                   <div>
                     <div className="text-2xl sm:text-3xl font-extrabold text-[#1B4324] leading-none tracking-tight">20%</div>
-                    <div className="text-[11px] font-extrabold tracking-wider text-[#1B4324] mt-0.5 uppercase">Discount</div>
+                    <div className="text-[11px] font-extrabold tracking-wider text-[#1B4324] mt-0.5 uppercase">Extra charges</div>
                   </div>
                 </div>
 
