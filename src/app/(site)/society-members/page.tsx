@@ -91,7 +91,7 @@ export default function SocietyMembersPage() {
         {/* Bylaws Regulatory Footer Box - same inset, radius, and border as criteria card */}
         <div className="bg-[#FAF9F7] rounded-3xl sm:rounded-[2rem] border border-black/[0.08] p-4 sm:p-6 md:p-8 text-xs text-[#6B7462] space-y-1 shadow-[0_12px_40px_rgba(0,0,0,0.06)]">
           <p className="font-bold text-[#151914] font-sans uppercase tracking-wider text-[11px]">
-            PrimeView Cooperative Housing Society Abt
+            PrimeView Cooperative Housing Society
           </p>
           <p className="leading-relaxed">
             Membership applications and file allotment transfers are processed strictly according to the Co-operative Societies Act 1925 (Amended 2020) &amp; Co-operative Societies Rules 1927.
