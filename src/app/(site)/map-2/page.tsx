@@ -46,7 +46,7 @@ export default function MasterplanPage() {
             
           </h1>
           <p className="text-white/90 text-sm sm:text-base font-medium drop-shadow-[0_1px_8px_rgba(0,0,0,0.8)] tracking-wide max-w-2xl mx-auto leading-relaxed">
-            PrimeView Cooperative Housing Society Abt Approved Final Master Plan &amp; Block Layout
+            PrimeView Cooperative Housing Society Approved Final Master Plan &amp; Block Layout
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-4 pt-2">

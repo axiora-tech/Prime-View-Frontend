@@ -438,45 +438,20 @@ const TeamMemberFullCard = ({
       className="relative w-full max-w-[840px] lg:max-w-[880px] bg-[#F6F3EA] rounded-[22px] border border-[#E4DCC8] shadow-[0_16px_45px_rgba(20,28,24,0.12)] overflow-hidden flex flex-col md:flex-row transition-all duration-300 hover:shadow-[0_20px_55px_rgba(20,28,24,0.16)] hover:border-[#D8CEB7] group"
     >
       {/* ── LEFT COLUMN (Portrait: 38% desktop, full width mobile) ── */}
-      <div className="w-full md:w-[38%] relative self-stretch min-h-[300px] md:min-h-[440px] shrink-0 overflow-hidden border-b md:border-b-0 md:border-r border-[#C4A265]/70 bg-[#EFECE3]">
-        {member.name.toLowerCase().includes("ahmed nawaz") || member.id === "mc-3" ? (
-          <>
-            {/* Portrait Photo with existing office background */}
-            <Image
-              src={member.photoPath || "/assets/placeholder.jpg"}
-              alt={member.name}
-              fill
-              priority={index < 2}
-              className="object-cover object-[center_15%] transition-transform duration-700 ease-out group-hover:scale-[1.02]"
-              sizes="(max-width: 768px) 100vw, 360px"
-            />
-            {/* Geometric Floral Mark in Top-Left Corner (at ~40% opacity) */}
-            <div className="absolute top-3.5 left-3.5 md:top-4 md:left-4 pointer-events-none z-10 text-[#C4A265] opacity-40">
-              <GeometricFloralMark className="w-12 h-12" />
-            </div>
-          </>
-        ) : (
-          <>
-            {/* Green Mountain Background (popup-card-bg) */}
-            <Image
-              src="/new assests/team/popup-card-bg.png"
-              alt="Green Mountain Background"
-              fill
-              priority={index < 2}
-              className="object-cover object-left"
-              sizes="(max-width: 768px) 100vw, 360px"
-            />
-            {/* Team Member Cutout Portrait */}
-            <Image
-              src={member.photoPath || "/assets/placeholder.jpg"}
-              alt={member.name}
-              fill
-              priority={index < 2}
-              className="object-cover object-[center_15%] relative z-10 transition-transform duration-700 ease-out group-hover:scale-[1.02]"
-              sizes="(max-width: 768px) 100vw, 360px"
-            />
-          </>
-        )}
+      <div className="w-full md:w-[38%] relative self-stretch min-h-[300px] md:min-h-[440px] shrink-0 overflow-hidden border-b md:border-b-0 md:border-r border-[#E4DCC8] bg-white">
+        {/* Team Member Portrait Photo (Original clean photograph) */}
+        <Image
+          src={member.photoPath || "/assets/placeholder.jpg"}
+          alt={member.name}
+          fill
+          priority={index < 2}
+          className="object-cover object-[center_15%] transition-transform duration-700 ease-out group-hover:scale-[1.02]"
+          sizes="(max-width: 768px) 100vw, 360px"
+        />
+        {/* Geometric Floral Mark in Top-Left Corner (at ~40% opacity) */}
+        <div className="absolute top-3.5 left-3.5 md:top-4 md:left-4 pointer-events-none z-10 text-[#C4A265] opacity-40">
+          <GeometricFloralMark className="w-12 h-12" />
+        </div>
 
         {/* Email Pill: white/ivory pill centered across bottom edge */}
         {member.email && (

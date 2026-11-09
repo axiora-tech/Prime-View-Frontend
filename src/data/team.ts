@@ -33,9 +33,9 @@ export const executiveTeamProfiles: TeamMemberProfile[] = [
     role: "Beneficial owner & Director",
     email: "info@primeview.pk",
     category: "Managing Committee",
-    photoPath: "/new assests/team/team new/president.png",
+    photoPath: "/new assests/team/team new/president.jpeg",
     photoDiscovered: true,
-    bio: "Liaqat Khan Jadoon serves as President of Prime View Co-Operative Housing Society Ltd. With a distinguished background in specialized operations, advanced tactical instruction, and engineering discipline, he provides strategic direction and steadfast governance to ensure Prime View remains a symbol of integrity and excellence.",
+    bio: "Liaqat Khan Jadoon is a dynamic business leader and Executive Director of Roman Builders & Developers (Private) Limited, bringing strategic leadership and extensive expertise in real estate development, town planning, construction, regulatory approvals, and project commercialization. With a strong command of sales and marketing, he plays a pivotal role in driving business growth and advancing real estate ventures. A retired Navy SEAL commando with distinguished national and international achievements in skydiving, sailing, and allied disciplines, he embodies strategic vision, operational excellence, discipline, and decisive leadership.",
     bioBullets: [
       "Sky diver International",
       "Deep Sea Diver International",
@@ -51,7 +51,7 @@ export const executiveTeamProfiles: TeamMemberProfile[] = [
     role: "Medical Professional / Businessman",
     email: "info@primeview.pk",
     category: "Managing Committee",
-    photoPath: "/new assests/team/team new/secretary.png",
+    photoPath: "/new assests/team/team new/secretary.jpeg",
     photoDiscovered: true,
     bio: "Dr. Roman Gul is an accomplished Medical Professional and Businessman. Serving as the General Secretary of Prime View Cooperative Housing Society Abbottabad, he brings strong organizational governance across institutional healthcare and property development.",
     bioBullets: [
@@ -108,7 +108,7 @@ export const executiveTeamProfiles: TeamMemberProfile[] = [
     role: "CEO Nexus Builders | Group Director J7",
     email: "info@primeview.pk",
     category: "Managing Committee",
-    photoPath: "/new assests/team/team new/chairman.png",
+    photoPath: "/new assests/team/team new/chairman.jpeg",
     photoDiscovered: true,
     bio: "Chaudhary Mohsin Azad serves as Chairman of Prime View Co-Operative Housing Society Ltd. With over 26 years of distinguished leadership in the construction and real estate industry, he has successfully delivered multiple landmark residential and commercial projects across Pakistan.",
     bioSections: [
@@ -120,8 +120,6 @@ export const executiveTeamProfiles: TeamMemberProfile[] = [
           "Group Director — J7 Group",
           "CEO — Nexus Builders",
           "Built several residential and commercial projects with 26 years of experience in this field",
-          
-          
         ],
       },
     ],
@@ -131,7 +129,6 @@ export const executiveTeamProfiles: TeamMemberProfile[] = [
       "Group Director — J7 Group",
       "CEO — Nexus Builders",
       "Built several residential and commercial projects with 26 years of experience in this field",
-      
     ],
   },
   {
@@ -141,7 +138,7 @@ export const executiveTeamProfiles: TeamMemberProfile[] = [
     role: "Planning & operation",
     email: "info@primeview.pk",
     category: "Managing Committee",
-    photoPath: "/new assests/team/team new/director.png",
+    photoPath: "/new assests/team/team new/director.jpeg",
     photoDiscovered: true,
     bio: "Qazi Safeer Hashmi Qureshi serves as Director Management of Prime View Co-Operative Housing Society Ltd. He spearheads strategic operational planning, administrative oversight, and on-ground project management to uphold prime execution standards.",
     bioBullets: [
@@ -156,21 +153,21 @@ export const executiveTeamProfiles: TeamMemberProfile[] = [
   {
     id: "mkt-1",
     name: "Muhammad Aleem",
-    title: "Exclusive Marketing & Sales Partner",
+    title: "Marketing & Sales Partner",
     role: "CEO-Sign Marketing",
     email: "info@primeview.pk",
     category: "Marketing Partner",
-    photoPath: "/new assests/team/team new/Muhammad aleem.png",
+    photoPath: "/new assests/team/team new/Muhammad aleem.jpeg",
     photoDiscovered: true,
   },
   {
     id: "mkt-2",
     name: "Malik Kamran Munir",
-    title: "Exclusive Marketing & Sales Partner",
+    title: "Marketing & Sales Partner",
     role: "Director-Sign Marketing",
     email: "info@primeview.pk",
     category: "Marketing Partner",
-    photoPath: "/new assests/team/team new/Malik kamaran munir.png",
+    photoPath: "/new assests/team/team new/Malik kamaran munir.jpeg",
     photoDiscovered: true,
   },
   {
@@ -180,33 +177,23 @@ export const executiveTeamProfiles: TeamMemberProfile[] = [
     role: "Hz markings SMC Pvt Ltd",
     email: "info@primeview.pk",
     category: "Marketing Partner",
-    photoPath: "/new assests/team/team new/Huzaifa Zahid.png",
+    photoPath: "/new assests/team/team new/Huzaifa Zahid.jpeg",
     photoDiscovered: true,
   },
 
   // 3. Legal Team (/legal-team)
   {
-    id: "leg-1",
-    name: "Justice (R) Arshad Manzoor Khan",
-    title: "Director Legal",
-    role: "Legal Counsel & Director",
-    email: "info@primeview.pk",
-    category: "Legal Team",
-    photoPath: "/new assests/team/team new/Justice (R) Arshad Manzoor Khan.png",
-    photoDiscovered: true,
-  },
-  {
     id: "leg-2",
-    name: "Raja Gulfam Kayani",
-    title: "Advocate & Legal Counsel",
-    role: "Advocate & Legal Counsel",
+    name: "Raja Gulfam",
+    title: "Advisory, Compliance and Financial Management",
+    role: "Advisory, Compliance and Financial Management",
     email: "info@primeview.pk",
     category: "Legal Team",
-    photoPath: "/new assests/team/team new/Advocate Raja Gulfam Kiani.png",
+    photoPath: "/new assests/team/team new/Advocate Raja Gulfam Kiani.jpeg",
     photoDiscovered: true,
     bio: "Raja Gulfam oversees advisory, compliance, and financial management at Roman Builders & Developers. With deep domain knowledge in financial planning, statutory compliances, and strategic oversight, he ensures every project meets rigorous institutional standards and regulatory integrity.",
     bioBullets: [
-      "Advocate & Legal Counsel",
+      "Advisory, Compliance and Financial Management",
     ],
   },
 ];

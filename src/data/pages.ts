@@ -7,46 +7,46 @@ export interface PageMeta {
 
 export const pagesData: Record<string, PageMeta> = {
   home: {
-    title: "Home - PrimeView Cooperative Housing Society Abt",
+    title: "Home - PrimeView Cooperative Housing Society",
     description: "Get Your Dream House Today in Abbottabad Book Now Close to Heaven.",
     h1: "Get Your Dream House Today in Abbottabad",
     h2: "Having a Good House is always a Dream so let's make your Dream True",
   },
   about: {
-    title: "About - PrimeView Cooperative Housing Society Abt",
-    description: "Learn about PrimeView Cooperative Housing Society Abt located in Abbottabad.",
+    title: "About - PrimeView Cooperative Housing Society",
+    description: "Learn about PrimeView Cooperative Housing Society located in Abbottabad.",
     h1: "About Prime View Housing Society",
     h2: "A Modern Living Experience Surrounded by Nature",
   },
   "our-plans": {
-    title: "Our Plans - PrimeView Cooperative Housing Society Abt",
+    title: "Our Plans - PrimeView Cooperative Housing Society",
     description: "Explore plot categories, pricing, and easy installment plans.",
     h1: "Our Payment & Plot Plans",
     h2: "Flexible & Affordable Installments Without Financial Strain",
   },
   contact: {
-    title: "Contact - PrimeView Cooperative Housing Society Abt",
+    title: "Contact - PrimeView Cooperative Housing Society",
     description: "Contact Prime View Marketing & Booking Office in Islamabad and Abbottabad.",
     h1: "Contact & Booking Office",
    
   },
   "our-team": {
-    title: "Our Team - PrimeView Cooperative Housing Society Abt",
+    title: "Our Team - PrimeView Cooperative Housing Society",
     description: "Meet the leadership and administration behind Prime View.",
     h1: "Our Team & Leadership",
   },
   "gallery-prime-view": {
-    title: "Picture Gallery - PrimeView Cooperative Housing Society Abt",
+    title: "Picture Gallery - PrimeView Cooperative Housing Society",
     description: "View project photos, brochures, and visual highlights.",
     h1: "Prime View Picture Gallery",
   },
   map: {
-    title: "Map - PrimeView Cooperative Housing Society Abt",
+    title: "Map - PrimeView Cooperative Housing Society",
     description: "View location map and access routes to Prime View Abbottabad.",
     h1: "Society Location Map",
   },
   "map-2": {
-    title: "Masterplan Map - PrimeView Cooperative Housing Society Abt",
+    title: "Masterplan Map - PrimeView Cooperative Housing Society",
     description: "Detailed masterplan layout and block allocations.",
     h1: "Masterplan Layout Map",
   },
@@ -67,7 +67,7 @@ export const pagesData: Record<string, PageMeta> = {
   },
   "marketing-sales-partner": {
     title: "Marketing & Sales Partner - Prime View Housing Society",
-    description: "Exclusive marketing and booking partners.",
+    description: "Marketing and booking partners.",
     h1: "Marketing & Sales Partner Office",
   },
 };
