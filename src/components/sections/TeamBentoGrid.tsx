@@ -452,22 +452,6 @@ const TeamMemberFullCard = ({
         <div className="absolute top-3.5 left-3.5 md:top-4 md:left-4 pointer-events-none z-10 text-[#C4A265] opacity-40">
           <GeometricFloralMark className="w-12 h-12" />
         </div>
-
-        {/* Email Pill: white/ivory pill centered across bottom edge */}
-        {member.email && (
-          <div className="absolute bottom-3 sm:bottom-4 left-0 right-0 flex justify-center z-20 px-3 pointer-events-none">
-            <a
-              href={`mailto:${member.email}`}
-              className="pointer-events-auto inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 rounded-full bg-white/95 backdrop-blur-sm border-[1.5px] border-[#C4A265] shadow-md hover:bg-white hover:shadow-lg transition-all group/mail shrink-0 max-w-[90%]"
-              style={{ fontFamily: "var(--font-outfit), Outfit, sans-serif" }}
-            >
-              <Mail className="w-3.5 h-3.5 text-[#A6843D] shrink-0 stroke-[1.8] group-hover/mail:scale-110 transition-transform" />
-              <span className="text-[11px] sm:text-[12px] font-medium text-[#1C3D32] leading-none tracking-tight truncate">
-                {member.email}
-              </span>
-            </a>
-          </div>
-        )}
       </div>
 
       {/* ── RIGHT COLUMN (Text: 62% desktop) ── */}
@@ -570,27 +554,31 @@ const TeamMemberFullCard = ({
               </>
             )}
 
-            {/* Developer Social Links */}
-            {member.category === "Software Developers" && (member.email || member.linkedinUrl) && (
-              <div className="flex items-center gap-3 mt-4 pt-4 border-t border-[#C4A265]/30">
+            {/* Email Pill & Social Actions: placed below Leadership & Service, aligned left */}
+            {(member.email || member.linkedinUrl) && (
+              <div className="flex flex-wrap items-center gap-2.5 mt-3.5 pt-2">
                 {member.email && (
                   <a
                     href={`mailto:${member.email}`}
-                    className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/80 border border-[#E4DCC8] hover:bg-white hover:border-[#C4A265] hover:shadow-md transition-all text-[#1C3D32]"
+                    className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 rounded-full bg-white/95 backdrop-blur-sm border-[1.5px] border-[#C4A265] shadow-xs hover:bg-white hover:shadow-md transition-all group/mail shrink-0"
+                    style={{ fontFamily: "var(--font-outfit), Outfit, sans-serif" }}
                   >
-                    <Mail className="w-4 h-4 text-[#A6843D] shrink-0" />
-                    <span className="text-[13px] font-semibold" style={{ fontFamily: "var(--font-outfit), Outfit, sans-serif" }}>Email</span>
+                    <Mail className="w-3.5 h-3.5 text-[#A6843D] shrink-0 stroke-[1.8] group-hover/mail:scale-110 transition-transform" />
+                    <span className="text-[11px] sm:text-[12px] font-medium text-[#1C3D32] leading-none tracking-tight">
+                      {member.email}
+                    </span>
                   </a>
                 )}
-                {member.linkedinUrl && (
+                {member.category === "Software Developers" && member.linkedinUrl && (
                   <a
                     href={member.linkedinUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/80 border border-[#E4DCC8] hover:bg-white hover:border-[#0A66C2] hover:shadow-md transition-all text-[#1C3D32]"
+                    className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 rounded-full bg-white/95 backdrop-blur-sm border-[1.5px] border-[#0A66C2]/40 shadow-xs hover:bg-white hover:border-[#0A66C2] hover:shadow-md transition-all text-[#1C3D32] shrink-0"
+                    style={{ fontFamily: "var(--font-outfit), Outfit, sans-serif" }}
                   >
-                    <Linkedin className="w-4 h-4 text-[#0A66C2] fill-[#0A66C2] shrink-0" />
-                    <span className="text-[13px] font-semibold" style={{ fontFamily: "var(--font-outfit), Outfit, sans-serif" }}>LinkedIn</span>
+                    <Linkedin className="w-3.5 h-3.5 text-[#0A66C2] fill-[#0A66C2] shrink-0" />
+                    <span className="text-[11px] sm:text-[12px] font-medium leading-none tracking-tight">LinkedIn</span>
                   </a>
                 )}
               </div>
