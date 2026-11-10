@@ -442,7 +442,7 @@ export default function OurPlansPage() {
                   </ScallopedBadge>
                   <div>
                     <div className="text-2xl sm:text-3xl font-extrabold text-[#1B4324] leading-none tracking-tight">20%</div>
-                    <div className="text-[11px] font-extrabold tracking-wider text-[#1B4324] mt-0.5 uppercase">Extra charges</div>
+                    <div className="text-[11px] font-extrabold tracking-wider text-[#1B4324] mt-0.5 uppercase">EXTRA CHARGES</div>
                   </div>
                 </div>
 
@@ -454,7 +454,7 @@ export default function OurPlansPage() {
                 </div>
 
                 <p className="text-xs font-semibold text-[#242E22] leading-relaxed">
-                  For a corner plot on the main road
+                  Corner plot on the main boulevard
                 </p>
               </div>
 
@@ -466,7 +466,7 @@ export default function OurPlansPage() {
                   </ScallopedBadge>
                   <div>
                     <div className="text-2xl sm:text-3xl font-extrabold text-[#1B4324] leading-none tracking-tight">10%</div>
-                    <div className="text-[11px] font-extrabold tracking-wider text-[#1B4324] mt-0.5 uppercase">Extra Charges</div>
+                    <div className="text-[11px] font-extrabold tracking-wider text-[#1B4324] mt-0.5 uppercase">EXTRA CHARGES</div>
                   </div>
                 </div>
 
@@ -477,9 +477,13 @@ export default function OurPlansPage() {
                   <span className="h-[1.5px] w-5 bg-[#A8BBA2]" />
                 </div>
 
-                <p className="text-xs font-semibold text-[#242E22] leading-relaxed">
-                  For main road and corner plots.
-                </p>
+                <div className="text-xs font-semibold text-[#242E22] leading-snug">
+                  <div>Corner plot</div>
+                  <div className="text-[10px] font-medium text-[#7D8877] my-1 uppercase tracking-wider">
+                    OR
+                  </div>
+                  <div>Plot on main boulevard</div>
+                </div>
               </div>
 
               {/* Card 5: Installment Deadline (Item 19) */}
