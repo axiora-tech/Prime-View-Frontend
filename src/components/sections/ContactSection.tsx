@@ -2,6 +2,7 @@ import React from "react";
 import Image from "next/image";
 import { ContactForm } from "@/components/ui/ContactForm";
 import { siteConfig } from "@/data/site";
+import { SOCIETY_CONTACT } from "@/lib/constants/societyContact";
 import { MapPin, Phone, Mail } from "lucide-react";
 import { ScrollReveal } from "@/components/ui/ScrollReveal";
 
@@ -69,8 +70,8 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                       <MapPin className="w-4 h-4 text-white drop-shadow-md" />
                     </div>
                     <div className="text-white drop-shadow-lg min-w-0 flex-1">
-                      <p className="text-[11px] uppercase tracking-wider font-extrabold text-white/90 drop-shadow-md">Site Office</p>
-                      <p className="text-sm lg:text-base font-bold leading-tight mt-1 max-w-[260px]">2nd Floor, Office No. 205, Iqbal Shopping Complex The Mall Abbottabad</p>
+                      <p className="text-[11px] uppercase tracking-wider font-extrabold text-white/90 drop-shadow-md">Marketing and Developer Office</p>
+                      <p className="text-sm lg:text-base font-bold leading-tight mt-1 max-w-[260px]">{SOCIETY_CONTACT.marketingOffice}</p>
                     </div>
                   </div>
 
@@ -169,8 +170,8 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                 <MapPin className="w-4 h-4 text-white drop-shadow-md" />
               </div>
               <div className="text-white drop-shadow-lg min-w-0 flex-1">
-                <p className="text-[11px] uppercase tracking-wider font-extrabold text-white/90 drop-shadow-md">Site Office</p>
-                <p className="text-sm lg:text-base font-bold leading-tight mt-1 max-w-[260px]">2nd Floor, Office No. 205, Iqbal Shopping Complex The Mall Abbottabad</p>
+                <p className="text-[11px] uppercase tracking-wider font-extrabold text-white/90 drop-shadow-md">Marketing and Developer Office</p>
+                <p className="text-sm lg:text-base font-bold leading-tight mt-1 max-w-[260px]">{SOCIETY_CONTACT.marketingOffice}</p>
               </div>
             </div>
 

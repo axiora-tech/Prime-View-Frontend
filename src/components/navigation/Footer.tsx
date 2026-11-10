@@ -138,7 +138,7 @@ export const Footer: React.FC = () => {
                   >
                     <div className="w-5 shrink-0 flex items-center justify-center pt-0.5">📍</div>
                     <span>
-                      <strong className="group-hover:underline">Marketing and developer office:</strong> 2nd Floor, Office No. 205, Iqbal Shopping Complex The Mall Abbottabad ↗
+                      <strong className="group-hover:underline">Marketing and developer office:</strong> {SOCIETY_CONTACT.marketingOffice} ↗
                     </span>
                   </a>
                 </div>
