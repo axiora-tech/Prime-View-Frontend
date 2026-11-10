@@ -180,6 +180,19 @@ export const executiveTeamProfiles: TeamMemberProfile[] = [
     photoPath: "/new assests/team/team new/Huzaifa Zahid.jpeg",
     photoDiscovered: true,
   },
+  {
+    id: "mkt-4",
+    name: "Ahmed Ali Syed",
+    title: "Marketing and Sales Partner",
+    role: "Marketing Director, Roman Builders & Developers (Pvt.) Ltd.",
+    email: "info@primeview.pk",
+    category: "Marketing Partner",
+    photoPath: "/new assests/team/team new/ahmedalisyed.webp",
+    photoDiscovered: true,
+    bioBullets: [
+      "Marketing Director",
+    ],
+  },
 
   // 3. Legal Team (/legal-team)
   {
