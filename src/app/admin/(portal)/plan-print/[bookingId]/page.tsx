@@ -334,10 +334,6 @@ export default function InstallmentPlanPrintPage() {
                 Property & Plan Summary
               </div>
               <div className="grid grid-cols-[100px_1fr] gap-1">
-                <span className="text-slate-600 font-medium">File / Booking No:</span>
-                <span className="font-mono font-bold text-slate-900">{booking.paperInstallmentRef || booking.id.slice(0, 8).toUpperCase()}</span>
-              </div>
-              <div className="grid grid-cols-[100px_1fr] gap-1">
                 <span className="text-slate-600 font-medium">Plot & Block:</span>
                 <span className="font-bold text-slate-900">
                   Plot #{plot?.plotNumber || '—'} &bull; {plot?.block?.name || 'Main Society'}

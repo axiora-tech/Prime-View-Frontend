@@ -682,11 +682,6 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
           <div className="grid grid-cols-2 gap-4 px-1">
             <div className="space-y-1">
               <FormUnderlineField
-                label="Booking / File No."
-                value={slip.bookingFileNo || slip.membershipNo}
-                labelWidth="110px"
-              />
-              <FormUnderlineField
                 label="Plot No."
                 value={slip.plotNumber}
                 labelWidth="110px"

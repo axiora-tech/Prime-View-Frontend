@@ -119,7 +119,6 @@ export default function ManualReceiptsPage() {
   };
 
   // Property Details
-  const [bookingOrFileNumber, setBookingOrFileNumber] = useState<string>('');
   const [plotNumber, setPlotNumber] = useState<string>('');
   const [blockName, setBlockName] = useState<string>('');
   const [plotSize, setPlotSize] = useState<string>('');
@@ -243,7 +242,6 @@ export default function ManualReceiptsPage() {
     setFatherOrHusbandName('');
     setCnic('');
     setMembershipNumber('');
-    setBookingOrFileNumber('');
     setPlotNumber('');
     setBlockName('');
     setPlotSize('');
@@ -326,7 +324,6 @@ export default function ManualReceiptsPage() {
       fatherOrHusbandName: fatherOrHusbandName.trim() || undefined,
       cnic: cnic.trim() || undefined,
       membershipNumber: membershipNumber.trim() || undefined,
-      bookingOrFileNumber: bookingOrFileNumber.trim() || undefined,
       plotNumber: plotNumber.trim() || undefined,
       blockName: blockName.trim() || undefined,
       plotSize: plotSize.trim() || undefined,
@@ -1179,26 +1176,8 @@ export default function ManualReceiptsPage() {
               </div>
 
               <div className="grid grid-cols-2 gap-4 px-1">
-                {/* Left: Booking / File No & Plot No */}
+                {/* Left: Plot No */}
                 <div className="space-y-1">
-                  <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
-                    <span className="shrink-0 text-slate-800 font-medium w-[110px]">Booking / File No.</span>
-                    <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
-                    <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
-                      {isViewingIssued ? (
-                        <span className="font-bold text-slate-900 font-mono">{activeRecord?.bookingOrFileNumber || '—'}</span>
-                      ) : (
-                        <input
-                          type="text"
-                          value={bookingOrFileNumber}
-                          onChange={(e) => setBookingOrFileNumber(e.target.value)}
-                          placeholder="File No."
-                          className="w-full bg-transparent border-0 font-bold text-slate-900 font-mono focus:outline-hidden text-[11px]"
-                        />
-                      )}
-                    </div>
-                  </div>
-
                   <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
                     <span className="shrink-0 text-slate-800 font-medium w-[110px]">Plot No.</span>
                     <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
