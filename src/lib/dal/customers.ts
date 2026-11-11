@@ -62,6 +62,7 @@ export interface AddBookingToCustomerInput {
   reservationId?: string;
   installmentPlan?: InstallmentPlanConfig;
   plotPrice?: number;
+  applicantPhotoUrl?: string;
 }
 
 export interface CustomerDirectoryPlot {
@@ -86,6 +87,7 @@ export interface SetPaymentPlanInput {
   installmentPlan?: InstallmentPlanConfig;
   paperInstallmentRef?: string;
   plotPrice?: number;
+  applicantPhotoUrl?: string;
 }
 
 
@@ -383,6 +385,8 @@ export async function createCustomerWithBooking(
     };
   }
 
+  clearCachePrefix('/customers');
+  clearCachePrefix('/me/plots');
   return {
     ok: true,
     customer: res.data.customer,
@@ -414,6 +418,7 @@ export async function addBookingToCustomer(
     lockToken: input.lockToken,
     reservationId: input.reservationId,
     plotPrice: input.plotPrice,
+    applicantPhotoUrl: input.applicantPhotoUrl,
   };
 
   const res = await apiPost<any>(`/customers/${input.customerId}/bookings`, payload, session?.token);
@@ -428,6 +433,8 @@ export async function addBookingToCustomer(
     };
   }
 
+  clearCachePrefix('/customers');
+  clearCachePrefix('/me/plots');
   return {
     ok: true,
     booking: res.data.booking,
@@ -498,6 +505,8 @@ export async function updateProfile(
     return { ok: false, error: res.error, message: res.message || res.error };
   }
 
+  clearCachePrefix(`/customers/${session.customerId}`);
+  clearCachePrefix('/customers');
   return { ok: true, data: res.data?.customer || res.data };
 }
 
@@ -845,6 +854,8 @@ export async function completeMemberRegistration(
     };
   }
 
+  clearCachePrefix('/customers');
+  clearCachePrefix('/me/plots');
   return {
     ok: true,
     customer: res.data.customer,

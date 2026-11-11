@@ -97,7 +97,8 @@ export async function getAdminAllPlots(session: AdminSession, search?: string, s
   plots?: Plot[];
   error?: string;
 }> {
-  const url = search ? `/plots?search=${encodeURIComponent(search)}` : '/plots';
+  const trimmedSearch = search?.trim();
+  const url = trimmedSearch ? `/plots?search=${encodeURIComponent(trimmedSearch)}` : '/plots';
   const apiRes = await apiGet<any[]>(url, session?.token, signal);
   if (!apiRes.ok || !Array.isArray(apiRes.data)) {
     return { ok: false, error: apiRes.error || 'Failed to fetch all plots' };

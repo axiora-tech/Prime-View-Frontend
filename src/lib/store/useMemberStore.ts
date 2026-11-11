@@ -17,6 +17,8 @@ interface MemberState {
   transactions: PaymentTransaction[];
   documents: PlotDocuments[];
   isLoading: boolean;
+  profileLoading: boolean;
+  profileError: string | null;
   error: string | null;
   /**
    * Set when a non-401 fetch fails and there is no existing data to show.
@@ -48,6 +50,8 @@ export const useMemberStore = create<MemberState>((set, get) => ({
   transactions: [],
   documents: [],
   isLoading: false,
+  profileLoading: false,
+  profileError: null,
   error: null,
   fetchError: null,
   termsModalOpen: false,
@@ -173,6 +177,11 @@ export const useMemberStore = create<MemberState>((set, get) => ({
     inFlightProfilePromise = (async () => {
       try {
         if (!isBackground) {
+          if (!get().profile) {
+            set({ profileLoading: true, profileError: null });
+          } else {
+            set({ profileError: null });
+          }
           try {
             await runLane1({
               screen: 'member-profile',
@@ -181,6 +190,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
                 const res = await getCustomerProfile(signal);
                 if (res.error === 'UNAUTHORIZED') {
                   handleMemberSessionExpired();
+                  set({ profileLoading: false });
                   return;
                 }
                 if (res.ok && res.data) {
@@ -190,14 +200,28 @@ export const useMemberStore = create<MemberState>((set, get) => ({
                       ...profileData,
                       termsAccepted: Boolean(state.profile?.termsAccepted || profileData.termsAccepted),
                     },
+                    profileLoading: false,
+                    profileError: null,
                     fetchError: null,
+                  }));
+                } else {
+                  set((state) => ({
+                    profileLoading: false,
+                    profileError: state.profile
+                      ? null
+                      : res.error || 'Could not load your member profile. Please retry.',
                   }));
                 }
               },
             });
           } catch (err: any) {
             if (err?.message !== 'REQUEST_SUPERSEDED') {
-              // ignore — profile failure is non-critical
+              set((state) => ({
+                profileLoading: false,
+                profileError: state.profile
+                  ? null
+                  : err?.message || 'Could not load your member profile. Please retry.',
+              }));
             }
           }
         } else {
@@ -219,12 +243,14 @@ export const useMemberStore = create<MemberState>((set, get) => ({
                       ...profileData,
                       termsAccepted: Boolean(state.profile?.termsAccepted || profileData.termsAccepted),
                     },
+                    profileLoading: false,
+                    profileError: null,
                   }));
                 }
               },
             });
           } catch {
-            // non-blocking
+            // non-blocking background refresh
           }
         }
       } finally {

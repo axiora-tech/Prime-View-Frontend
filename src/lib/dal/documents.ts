@@ -1,6 +1,7 @@
 import { AdminSession, CustomerDocument, CustomerDocumentType } from '../mock/types';
 import { requireMemberSession, handleMemberSessionExpired } from './auth';
-import { compressAndEncodeReceipt } from '../utils/imageCompression';
+import { uploadPrivateApplicantPhoto } from '../utils/profilePhotoUpload';
+import { clearCachePrefix } from './apiCache';
 import { apiGet, apiPost, apiDelete } from '../api';
 
 export interface UploadCustomerDocumentInput {
@@ -45,7 +46,16 @@ export async function uploadCustomerDocument(
   }
 
   // 3. File format validation
-  const validMimeTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+  const validImageTypes = ['image/jpeg', 'image/png', 'image/webp'];
+  if (input.type === 'applicant_photo' && !validImageTypes.includes(input.file.type)) {
+    return {
+      ok: false,
+      error: 'INVALID_FILE_TYPE',
+      message: 'Applicant photograph must be JPEG, PNG, or WEBP image format.',
+    };
+  }
+
+  const validMimeTypes = [...validImageTypes, 'application/pdf'];
   if (!validMimeTypes.includes(input.file.type)) {
     return {
       ok: false,
@@ -63,15 +73,13 @@ export async function uploadCustomerDocument(
     };
   }
 
-  // 5. Compress images or read PDF as Data URL
-  let fileUrl: string;
-  try {
-    fileUrl = await compressAndEncodeReceipt(input.file, 1000, 0.75);
-  } catch {
+  // 5. Upload directly to private customer-documents storage bucket via presigned URL
+  const uploadResult = await uploadPrivateApplicantPhoto(input.file, session.token);
+  if (!uploadResult.ok || !uploadResult.fileUrl) {
     return {
       ok: false,
-      error: 'COMPRESSION_FAILED',
-      message: 'Failed to process and compress document attachment.',
+      error: 'STORAGE_UPLOAD_FAILED',
+      message: uploadResult.error || 'Failed to upload applicant photograph to private storage.',
     };
   }
 
@@ -80,9 +88,9 @@ export async function uploadCustomerDocument(
     bookingId: input.bookingId,
     type: input.type,
     label: input.type === 'other' ? input.label?.trim() : undefined,
-    fileUrl,
-    fileName: input.file.name,
-    fileSizeKb: Math.max(1, Math.round(input.file.size / 1024)),
+    fileUrl: uploadResult.fileUrl,
+    fileName: input.file.name || 'applicant_photo.jpg',
+    fileSizeKb: uploadResult.sizeKb || Math.max(1, Math.round(input.file.size / 1024)),
   };
 
   const res = await apiPost<{ document: CustomerDocument }>(
@@ -99,6 +107,7 @@ export async function uploadCustomerDocument(
     };
   }
 
+  clearCachePrefix('/customers');
   const doc = (res.data as any)?.document || res.data;
   return {
     ok: true,
@@ -193,6 +202,7 @@ export async function deleteCustomerDocument(
     };
   }
 
+  clearCachePrefix('/customers');
   return { ok: true, message: 'Document deleted successfully.' };
 }
 

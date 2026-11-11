@@ -58,6 +58,13 @@ import LiveMemberPicker from '@/components/admin/customers/LiveMemberPicker';
 import LiveCnicMemberPicker from '@/components/admin/customers/LiveCnicMemberPicker';
 import { releaseLock, releaseLockSync, getAdminAllPlots, updatePlotPrice, getAdminPlotDetails, acquireLock } from '@/lib/dal/adminPlots';
 import { compressAndEncodeReceipt } from '@/lib/utils/imageCompression';
+import { uploadPrivateApplicantPhoto } from '@/lib/utils/profilePhotoUpload';
+import {
+  filterEligibleAvailablePlots,
+  getPlotSelectorPlaceholder,
+  createPlotSearchTracker,
+  isValidPlotSearchQuery,
+} from '@/lib/utils/plotSelectorHelpers';
 import { QuickBookingModal } from '@/components/admin/booking/QuickBookingModal';
 import { AdminCustomerRegistrationSkeleton } from '@/components/ui/skeleton';
 import { BookingAgreementModal } from '@/components/admin/BookingAgreementModal';
@@ -91,68 +98,136 @@ function PlotSelector({
   const [search, setSearch] = useState('');
   const [results, setResults] = useState<Plot[]>([]);
   const [loading, setLoading] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  
+  const [retryTick, setRetryTick] = useState(0);
+  const trackerRef = useRef(createPlotSearchTracker());
+  const prevValueRef = useRef(value);
+
+  // Reset search state cleanly when the parent form resets a previously selected plot
+  useEffect(() => {
+    if (prevValueRef.current && !value) {
+      trackerRef.current.invalidate();
+      setSearch('');
+      setDebouncedSearch('');
+      setResults([]);
+      setHasSearched(false);
+      setSearchError(null);
+      setLoading(false);
+    }
+    prevValueRef.current = value;
+  }, [value]);
+
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(search), 300);
     return () => clearTimeout(t);
   }, [search]);
 
   useEffect(() => {
-    if (debouncedSearch.length >= 2 && session) {
+    const trimmedSearch = debouncedSearch.trim();
+    if (isValidPlotSearchQuery(trimmedSearch) && session) {
+      const seq = trackerRef.current.next();
       setLoading(true);
+      setSearchError(null);
       runLane1({
         screen: 'plot-selector',
-        fn: async (signal) => getAdminAllPlots(session, debouncedSearch, signal),
-      }).then(res => {
-        if (res.ok && res.plots) {
-          const availableOnly = res.plots.filter((p: Plot) => {
-            if (p.status !== 'available') return false;
-            if (p.category === 'amenity') return false;
-            if (p.isAdjustment) return false;
-            if (session.role !== 'super_admin' && !session.assignedBlocks?.includes(p.blockId)) return false;
-            return true;
-          });
-          setResults(availableOnly);
-        }
-        setLoading(false);
-      }).catch((err) => {
-        if (err?.message !== 'REQUEST_SUPERSEDED') {
+        fn: async (signal) => getAdminAllPlots(session, trimmedSearch, signal),
+      })
+        .then((res) => {
+          if (!trackerRef.current.isCurrent(seq)) return;
+          if (res.ok && res.plots) {
+            const availableOnly = filterEligibleAvailablePlots(res.plots, session);
+            setRegisteredPlotsCache(availableOnly);
+            setResults(availableOnly);
+            setHasSearched(true);
+            setSearchError(null);
+          } else {
+            setResults([]);
+            setHasSearched(true);
+            setSearchError(res.error || 'Failed to search registered plots.');
+          }
           setLoading(false);
-        }
-      });
+        })
+        .catch((err) => {
+          if (!trackerRef.current.isCurrent(seq)) return;
+          if (err?.message !== 'REQUEST_SUPERSEDED') {
+            setResults([]);
+            setHasSearched(true);
+            setSearchError('Failed to search registered plots.');
+            setLoading(false);
+          }
+        });
     } else {
+      trackerRef.current.invalidate();
       setResults([]);
+      setHasSearched(false);
+      setSearchError(null);
+      setLoading(false);
     }
-  }, [debouncedSearch, session]);
+  }, [debouncedSearch, session, retryTick]);
+
+  const handleSearchChange = (nextVal: string) => {
+    setSearch(nextVal);
+    setResults([]);
+    setHasSearched(false);
+    setSearchError(null);
+    if (!isValidPlotSearchQuery(nextVal)) {
+      trackerRef.current.invalidate();
+      setLoading(false);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-2">
-      <input 
-        type="text" 
+      <input
+        type="text"
         placeholder="Search by plot number or size (min 2 chars)..."
         value={search}
-        onChange={e => setSearch(e.target.value)}
+        onChange={(e) => handleSearchChange(e.target.value)}
         className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-emerald-600 bg-slate-50"
       />
       <select
         value={value}
         onChange={(e) => {
-           const selected = results.find(p => p.id === e.target.value);
-           onChange(e.target.value);
-           if (selected && onSelectPlot) onSelectPlot(selected);
-           if (onErrorClear) onErrorClear();
+          const selected = results.find((p) => p.id === e.target.value);
+          if (selected) {
+            setRegisteredPlotsCache(results);
+            if (onSelectPlot) onSelectPlot(selected);
+          }
+          onChange(e.target.value);
+          if (onErrorClear) onErrorClear();
         }}
         required
         className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-emerald-600 bg-white"
       >
-        <option value="">{loading ? 'Searching...' : (results.length > 0 ? '-- Select Available Plot --' : '-- Type to search plots --')}</option>
+        <option value="">
+          {getPlotSelectorPlaceholder({
+            loading,
+            searchError,
+            resultsCount: results.length,
+            hasSearched,
+          })}
+        </option>
         {results.map((p) => (
           <option key={p.id} value={p.id}>
-            {p.blockId.toUpperCase()} • Plot {p.plotNumber} ({p.size}) — {p.price > 0 ? `PKR ${p.price.toLocaleString()}` : 'Price not set'}
+            {p.blockId.toUpperCase()} • Plot {p.plotNumber} ({p.size}) —{' '}
+            {p.price > 0 ? `PKR ${p.price.toLocaleString()}` : 'Price not set'}
           </option>
         ))}
       </select>
+      {searchError && (
+        <div className="flex items-center justify-between gap-2 text-[11px] text-rose-600 font-medium">
+          <span>{searchError}</span>
+          <button
+            type="button"
+            onClick={() => setRetryTick((t) => t + 1)}
+            className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 font-semibold shrink-0 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -919,6 +994,30 @@ function CustomersPageContent() {
   const handleFileUpload = async (type: 'photo' | 'cnic' | 'nokCnic', file: File) => {
     try {
       setDocUploading(type);
+
+      if (type === 'photo') {
+        const uploadRes = await uploadPrivateApplicantPhoto(file, session?.token);
+        if (!uploadRes.ok || !uploadRes.fileUrl) {
+          setFeedback({
+            type: 'error',
+            message: uploadRes.error || 'Failed to upload applicant photograph to private storage.',
+          });
+          return;
+        }
+        const sizeKb = uploadRes.sizeKb || Math.max(1, Math.round(file.size / 1024));
+        setDocFiles((prev) => ({
+          ...prev,
+          photo: {
+            name: file.name,
+            sizeKb,
+            dataUrl: uploadRes.previewUrl || uploadRes.fileUrl || '',
+            isPdf: false,
+          },
+        }));
+        setPathAForm((prev) => ({ ...prev, applicantPhotoUrl: uploadRes.fileUrl }));
+        return;
+      }
+
       const dataUrl = await compressAndEncodeReceipt(file, 1000, 0.75);
       const sizeKb = Math.max(1, Math.round(file.size / 1024));
       const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
@@ -928,9 +1027,7 @@ function CustomersPageContent() {
         [type]: { name: file.name, sizeKb, dataUrl, isPdf },
       }));
 
-      if (type === 'photo') {
-        setPathAForm((prev) => ({ ...prev, applicantPhotoUrl: dataUrl }));
-      } else if (type === 'cnic') {
+      if (type === 'cnic') {
         setPathAForm((prev) => ({ ...prev, cnicCopyUrl: dataUrl }));
       } else if (type === 'nokCnic') {
         setPathAForm((prev) => ({ ...prev, nokCnicCopyUrl: dataUrl }));
@@ -1420,6 +1517,7 @@ function CustomersPageContent() {
           installmentPlan,
           paperInstallmentRef: pathAForm.paperInstallmentRef?.trim() || undefined,
           plotPrice: finalPriceA,
+          applicantPhotoUrl: pathAForm.applicantPhotoUrl?.includes('placeholder') ? undefined : pathAForm.applicantPhotoUrl,
         }),
       });
 
@@ -1437,6 +1535,7 @@ function CustomersPageContent() {
               reservationId: queryReservationId || undefined,
               installmentPlan,
               plotPrice: finalPriceA,
+              applicantPhotoUrl: pathAForm.applicantPhotoUrl?.includes('placeholder') ? undefined : pathAForm.applicantPhotoUrl,
             }),
           });
 
@@ -1592,6 +1691,7 @@ function CustomersPageContent() {
           reservationId: queryReservationId || undefined,
           installmentPlan,
           plotPrice: finalPriceA,
+          applicantPhotoUrl: pathAForm.applicantPhotoUrl?.includes('placeholder') ? undefined : pathAForm.applicantPhotoUrl,
         }),
       });
 
@@ -3140,6 +3240,7 @@ function CustomersPageContent() {
                       setPathAFieldErrors((prev) => ({ ...prev, plot: undefined }));
                     }}
                     onSelectPlot={(p) => {
+                      setPathAPlotError(null);
                       setRegisteredPlotsCache([p]);
                       const cleanPrice = toPlainNumber(p.price);
                       const normalizedPlot = { ...p, price: cleanPrice };
@@ -4195,6 +4296,7 @@ function CustomersPageContent() {
                           setPathBFieldErrors((prev) => ({ ...prev, plot: undefined }));
                         }}
                         onSelectPlot={(p) => {
+                          setPathBPlotError(null);
                           setRegisteredPlotsCache([p]);
                           const cleanPrice = toPlainNumber(p.price);
                           const normalizedPlot = { ...p, price: cleanPrice };

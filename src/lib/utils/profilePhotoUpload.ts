@@ -5,13 +5,15 @@ import { getActiveAdminSession } from '../dal/adminAuth';
 export interface ProfilePhotoUploadResult {
   ok: boolean;
   fileUrl?: string;
+  previewUrl?: string;
+  sizeKb?: number;
   error?: string;
 }
 
 /**
  * Resize image so longest dimension is at most 320px and export as JPEG blob.
  */
-function shrinkImageTo320Jpeg(file: File): Promise<Blob> {
+export function shrinkImageTo320Jpeg(file: File): Promise<Blob> {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith('image/')) {
       return reject(new Error('Selected file is not a valid image.'));
@@ -83,11 +85,20 @@ function shrinkImageTo320Jpeg(file: File): Promise<Blob> {
  * On 401 from step 2 (presigned URL): signs the member out and redirects to login.
  * On other failures: returns a specific message indicating which step failed.
  */
-export async function uploadProfilePhoto(file: File): Promise<ProfilePhotoUploadResult> {
+async function uploadResizedPhotoToBucket(
+  file: File,
+  options: {
+    bucket: 'public-media' | 'customer-documents';
+    tokenOverride?: string;
+    fileName?: string;
+    authErrorMessage: string;
+  }
+): Promise<ProfilePhotoUploadResult> {
   try {
-    const token = getActiveSession()?.token || getActiveAdminSession()?.token;
+    const memberToken = getActiveSession()?.token;
+    const token = options.tokenOverride || memberToken || getActiveAdminSession()?.token;
     if (!token) {
-      return { ok: false, error: 'You must be logged in to upload a profile picture.' };
+      return { ok: false, error: options.authErrorMessage };
     }
 
     // Step 1 — Resize
@@ -98,13 +109,14 @@ export async function uploadProfilePhoto(file: File): Promise<ProfilePhotoUpload
       return { ok: false, error: `Could not prepare image for upload: ${err?.message || 'Unknown error.'}` };
     }
     const sizeKb = Math.max(1, Math.ceil(jpegBlob.size / 1024));
+    const uploadFileName = options.fileName || 'profile_avatar.jpg';
 
-    // Step 2 — Request presigned upload URL for 'public-media' bucket
+    // Step 2 — Request presigned upload URL for the target bucket
     const presignedRes = await apiPost<any>(
       '/storage/presigned-url',
       {
-        bucket: 'public-media',
-        fileName: 'profile_avatar.jpg',
+        bucket: options.bucket,
+        fileName: uploadFileName,
         fileType: 'image/jpeg',
         fileSizeKb: sizeKb,
       },
@@ -112,8 +124,7 @@ export async function uploadProfilePhoto(file: File): Promise<ProfilePhotoUpload
     );
 
     if (!presignedRes.ok || !presignedRes.data?.uploadUrl) {
-      // 401 → session expired, sign out and redirect
-      if (presignedRes.status === 401) {
+      if (presignedRes.status === 401 && memberToken && token === memberToken) {
         handleMemberSessionExpired();
         return { ok: false, error: 'Your session has expired. Please sign in again.' };
       }
@@ -134,7 +145,7 @@ export async function uploadProfilePhoto(file: File): Promise<ProfilePhotoUpload
         for (const [k, v] of Object.entries(fields)) {
           formData.append(k, v as string);
         }
-        formData.append('file', jpegBlob, 'profile_avatar.jpg');
+        formData.append('file', jpegBlob, uploadFileName);
 
         const uploadRes = await fetch(uploadUrl, {
           method: 'POST',
@@ -168,10 +179,16 @@ export async function uploadProfilePhoto(file: File): Promise<ProfilePhotoUpload
       };
     }
 
-    // Step 4 — Return permanent HTTPS file link
+    const previewUrl =
+      typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+        ? URL.createObjectURL(jpegBlob)
+        : undefined;
+
     return {
       ok: true,
       fileUrl,
+      previewUrl,
+      sizeKb,
     };
   } catch (err: any) {
     return {
@@ -179,4 +196,31 @@ export async function uploadProfilePhoto(file: File): Promise<ProfilePhotoUpload
       error: err?.message || 'Unexpected error while processing profile picture.',
     };
   }
+}
+
+/**
+ * Upload an admin profile picture to public-media via presigned URL.
+ */
+export async function uploadProfilePhoto(file: File): Promise<ProfilePhotoUploadResult> {
+  return uploadResizedPhotoToBucket(file, {
+    bucket: 'public-media',
+    fileName: 'profile_avatar.jpg',
+    authErrorMessage: 'You must be logged in to upload a profile picture.',
+  });
+}
+
+/**
+ * Upload an applicant photograph to the private customer-documents bucket via presigned URL.
+ * Returns the canonical private reference ('customer-documents:<key>') without base64 persistence.
+ */
+export async function uploadPrivateApplicantPhoto(
+  file: File,
+  tokenOverride?: string
+): Promise<ProfilePhotoUploadResult> {
+  return uploadResizedPhotoToBucket(file, {
+    bucket: 'customer-documents',
+    tokenOverride,
+    fileName: file.name?.trim() ? file.name.trim() : 'applicant_photo.jpg',
+    authErrorMessage: 'You must be logged in to upload an applicant photograph.',
+  });
 }

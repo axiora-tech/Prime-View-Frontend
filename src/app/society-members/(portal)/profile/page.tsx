@@ -10,7 +10,7 @@ import { updateProfile, changeCustomerPassword } from '@/lib/dal/customers';
 import { runLane1 } from '@/lib/requestLanes';
 import { formatCnic, isValidCnic } from '@/lib/utils/cnic';
 import { formatPhone, isValidPhone } from '@/lib/utils/phone';
-import { uploadProfilePhoto } from '@/lib/utils/profilePhotoUpload';
+import { uploadPrivateApplicantPhoto } from '@/lib/utils/profilePhotoUpload';
 import {
   User,
   Shield,
@@ -49,7 +49,7 @@ const profileSchema = z.object({
 type ProfileFormValues = z.infer<typeof profileSchema>;
 
 export default function ProfilePage() {
-  const { profile, fetchProfile } = useMemberStore();
+  const { profile, profileLoading, profileError, fetchProfile } = useMemberStore();
   const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -89,8 +89,8 @@ export default function ProfilePage() {
     setToastMessage(null);
 
     try {
-      // 1. Shrink step & upload to public-media bucket via presigned URL
-      const uploadRes = await uploadProfilePhoto(file);
+      // 1. Shrink step & upload to private customer-documents bucket via presigned URL
+      const uploadRes = await uploadPrivateApplicantPhoto(file);
       if (!uploadRes.ok || !uploadRes.fileUrl) {
         setToastMessage({
           type: 'error',
@@ -100,21 +100,27 @@ export default function ProfilePage() {
         return;
       }
 
-      const httpsUrl = uploadRes.fileUrl;
+      const storageRef = uploadRes.fileUrl;
 
-      // 2. Save only the returned https file link to the server
-      const res = await updateProfile({ applicantPhotoUrl: httpsUrl });
+      // 2. Save private customer-documents storage reference to CustomerDocument and receive resolved view URL
+      const res = await updateProfile({ applicantPhotoUrl: storageRef });
       if (res.ok) {
-        setMemberAvatar(httpsUrl);
+        const displayAvatar = res.data?.applicantPhotoUrl || uploadRes.previewUrl || '';
+        setMemberAvatar(displayAvatar);
         useMemberStore.setState((state) => ({
           ...state,
-          profile: state.profile ? { ...state.profile, applicantPhotoUrl: httpsUrl } : null,
+          profile: state.profile
+            ? { ...state.profile, ...(res.data || {}), applicantPhotoUrl: displayAvatar }
+            : null,
         }));
 
         // Delete old browser copy
         try {
           localStorage.removeItem(`pv_member_avatar_${profile.id}`);
         } catch {}
+
+        // Refresh background profile state cleanly without leaving stale data
+        fetchProfile(true);
 
         // Show success notice only after the link is saved
         setToastMessage({ type: 'success', text: 'Profile picture updated successfully.' });
@@ -158,10 +164,10 @@ export default function ProfilePage() {
   });
 
   useEffect(() => {
-    if (!profile) {
+    if (!profile && !profileError && !profileLoading) {
       fetchProfile();
     }
-  }, [profile, fetchProfile]);
+  }, [profile, profileError, profileLoading, fetchProfile]);
 
   // Real-time 30-second background refresh via Lane 2
   useEffect(() => {
@@ -268,6 +274,35 @@ export default function ProfilePage() {
       }, 6000);
     }
   };
+
+  if (!profile && profileError && !profileLoading) {
+    return (
+      <div className="flex-1 flex flex-col min-h-screen">
+        <MemberHeader
+          title="Member Profile"
+          subtitle="Manage contact records & verified account details"
+        />
+        <main className="p-6 sm:p-8 max-w-2xl w-full mx-auto">
+          <div className="bg-white rounded-3xl border border-red-200 p-6 sm:p-8 text-center space-y-4 shadow-xs">
+            <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto">
+              <AlertCircle className="w-6 h-6" />
+            </div>
+            <div className="space-y-1">
+              <h2 className="text-base font-bold text-[#141414]">Unable to load member profile</h2>
+              <p className="text-xs text-[#666666]">{profileError}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => fetchProfile()}
+              className="px-5 py-2.5 rounded-xl bg-[#43612B] text-white text-xs font-bold hover:bg-[#375123] transition-colors cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   if (!profile) {
     return (
