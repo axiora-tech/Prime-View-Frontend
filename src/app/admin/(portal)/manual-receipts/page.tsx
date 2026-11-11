@@ -818,7 +818,8 @@ export default function ManualReceiptsPage() {
                   </h2>
                   <div className="text-[9.5px] font-semibold text-[#2d5a3f] mt-1 space-y-0.5 leading-normal">
                     <div><strong>Head Office:</strong> {SOCIETY_CONTACT.headOffice}</div>
-                    <div><strong>Site Office:</strong> {SOCIETY_CONTACT.siteOffice} &bull; <strong>Phones:</strong> {SOCIETY_CONTACT.phones}</div>
+                    <div><strong>Site Office:</strong> {SOCIETY_CONTACT.siteOffice}</div>
+                    <div><strong>Phones:</strong> {SOCIETY_CONTACT.phones}</div>
                   </div>
 
                   {/* Decorative bronze mountain icon line */}
@@ -849,7 +850,7 @@ export default function ManualReceiptsPage() {
                   />
                   <div className="mt-1 px-2.5 py-0.5 rounded-full border border-slate-400 text-center bg-[#f1f5f1] shadow-2xs w-full max-w-[125px]">
                     <div className="text-[8px] font-black tracking-wider leading-tight text-[#1c3829] uppercase">
-                      ADMIN COPY
+                      MEMBER COPY
                     </div>
                     <div className="text-[6.5px] font-bold text-slate-600 tracking-tight leading-tight uppercase">
                       (OFFICIAL VERIFIED RECEIPT)

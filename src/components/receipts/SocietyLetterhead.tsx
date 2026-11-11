@@ -49,7 +49,10 @@ export const SocietyLetterhead: React.FC<SocietyLetterheadProps> = ({
               <strong>Head Office:</strong> {SOCIETY_CONTACT.headOffice}
             </div>
             <div>
-              <strong>Site Office:</strong> {SOCIETY_CONTACT.siteOffice} &bull; <strong>Phones:</strong> {SOCIETY_CONTACT.phones}
+              <strong>Site Office:</strong> {SOCIETY_CONTACT.siteOffice}
+            </div>
+            <div>
+              <strong>Phones:</strong> {SOCIETY_CONTACT.phones}
             </div>
           </div>
 
