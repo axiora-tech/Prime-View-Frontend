@@ -9,7 +9,6 @@ import {
   ShieldCheck,
   ShieldAlert,
   ShieldX,
-  CheckCircle2,
   Clock,
   XCircle,
   Lock,
@@ -351,16 +350,6 @@ export default function VerifySlipPage() {
                           </span>
                         </div>
                       )}
-                    </div>
-
-                    <div className="rounded-xl border border-emerald-800/40 bg-emerald-950/30 p-4 text-xs text-emerald-200 space-y-1.5">
-                      <p className="font-semibold text-emerald-100 flex items-center gap-1.5">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                        Cryptographically Protected Record
-                      </p>
-                      <p className="text-[11px] text-emerald-300/80 leading-relaxed">
-                        This receipt has been validated against its immutable cryptographic fingerprint stored at the time of issuance.
-                      </p>
                     </div>
 
                     <div className="pt-2 flex flex-col sm:flex-row gap-3">
