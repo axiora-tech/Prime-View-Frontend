@@ -186,13 +186,17 @@ export function RecordManualPaymentModal({
         return (a.installmentNumber || 0) - (b.installmentNumber || 0);
       });
 
-    const totalBalance = sorted.reduce(
-      (sum: number, p: any) => sum + Math.max(0, Number(p.amount) - Number(p.paidAmount || 0)),
+    const totalBalancePaisa = sorted.reduce(
+      (sum: number, p: any) =>
+        sum + Math.max(0, Math.round(Number(p.amount) * 100) - Math.round(Number(p.paidAmount || 0) * 100)),
       0
     );
+    const totalBalance = totalBalancePaisa / 100;
 
     const first = sorted[0] || null;
-    const min = first ? Math.max(0, Number(first.amount) - Number(first.paidAmount || 0)) : 0;
+    const min = first
+      ? Math.max(0, Math.round(Number(first.amount) * 100) - Math.round(Number(first.paidAmount || 0) * 100)) / 100
+      : 0;
 
     return {
       pendingBills: sorted,
@@ -216,10 +220,11 @@ export function RecordManualPaymentModal({
   const enteredAmount = Number(amountStr) || 0;
   const isBalloonPayment = enteredAmount > minAmount && minAmount > 0;
 
-  // Local waterfall preview calculation
+  // Local waterfall preview calculation (integer paisa math to match backend allocateBalloon)
   const allocationPreview = useMemo(() => {
-    if (enteredAmount <= 0 || pendingBills.length === 0) return null;
-    let rem = enteredAmount;
+    const enteredPaisa = Math.round(enteredAmount * 100);
+    if (enteredPaisa <= 0 || pendingBills.length === 0) return null;
+    let remPaisa = enteredPaisa;
     const allocations: Array<{
       id: string;
       feeType: string;
@@ -233,11 +238,13 @@ export function RecordManualPaymentModal({
     }> = [];
 
     for (const bill of pendingBills) {
-      if (rem <= 0) break;
-      const outstanding = Math.max(0, Number(bill.amount) - Number(bill.paidAmount || 0));
-      const applied = Math.min(rem, outstanding);
-      rem -= applied;
-      const isFull = applied >= outstanding;
+      if (remPaisa <= 0) break;
+      const billAmountPaisa = Math.round(Number(bill.amount) * 100);
+      const paidPaisa = Math.round(Number(bill.paidAmount || 0) * 100);
+      const outstandingPaisa = Math.max(0, billAmountPaisa - paidPaisa);
+      const appliedPaisa = Math.min(remPaisa, outstandingPaisa);
+      remPaisa -= appliedPaisa;
+      const isFull = appliedPaisa >= outstandingPaisa;
 
       const label =
         bill.feeType === 'plot_downpayment'
@@ -253,11 +260,11 @@ export function RecordManualPaymentModal({
         feeType: bill.feeType,
         installmentNumber: bill.installmentNumber,
         label,
-        billTotal: Number(bill.amount),
-        previouslyPaid: Number(bill.paidAmount || 0),
-        applied,
+        billTotal: billAmountPaisa / 100,
+        previouslyPaid: paidPaisa / 100,
+        applied: appliedPaisa / 100,
         newStatus: isFull ? 'paid' : 'partially_paid',
-        remainingDue: outstanding - applied,
+        remainingDue: (outstandingPaisa - appliedPaisa) / 100,
       });
     }
 
@@ -376,12 +383,16 @@ export function RecordManualPaymentModal({
     onClose();
   };
 
-  const formatPKR = (amt: number) =>
-    new Intl.NumberFormat('en-PK', {
+  const formatPKR = (amt: number) => {
+    const rounded = Math.round((Number(amt) || 0) * 100) / 100;
+    const hasFraction = Math.round(rounded * 100) % 100 !== 0;
+    return new Intl.NumberFormat('en-PK', {
       style: 'currency',
       currency: 'PKR',
-      maximumFractionDigits: 0,
-    }).format(amt);
+      minimumFractionDigits: hasFraction ? 2 : 0,
+      maximumFractionDigits: hasFraction ? 2 : 0,
+    }).format(rounded);
+  };
 
   if (!isOpen) return null;
 
@@ -661,9 +672,17 @@ export function RecordManualPaymentModal({
               {/* Waterfall Balloon Notice & Allocation Preview */}
               {isBalloonPayment && allocationPreview && allocationPreview.length > 0 && (
                 <div className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200 text-xs text-indigo-950 space-y-2">
-                  <div className="flex items-center gap-1.5 font-bold text-indigo-900">
-                    <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
-                    <span>Balloon Payment Allocation Preview ({allocationPreview.length} bills affected)</span>
+                  <div className="flex items-center justify-between gap-2 font-bold text-indigo-900">
+                    <div className="flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+                      <span>Balloon Payment Allocation Preview ({allocationPreview.length} bills affected)</span>
+                    </div>
+                    <span className="text-[11px] font-bold text-indigo-800">
+                      Total Applied:{' '}
+                      {formatPKR(
+                        allocationPreview.reduce((sum, item) => sum + Math.round(item.applied * 100), 0) / 100
+                      )}
+                    </span>
                   </div>
                   <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
                     {allocationPreview.map((item) => (
