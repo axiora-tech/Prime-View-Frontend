@@ -61,13 +61,28 @@ export default function ManualReceiptsPage() {
   const [statusFilter, setStatusFilter] = useState<'new' | 'issued' | 'cancelled'>('new');
   const [issuedList, setIssuedList] = useState<ManualReceiptRecord[]>([]);
   const [loadingList, setLoadingList] = useState<boolean>(false);
+  const [listError, setListError] = useState<string | null>(null);
+  const [queueSearch, setQueueSearch] = useState<string>('');
   const [selectedReceiptId, setSelectedReceiptId] = useState<string | null>(null);
 
   // Filtered list of receipts to display as cards
   const filteredReceipts = useMemo(() => {
     if (statusFilter === 'new') return [];
-    return issuedList.filter((r) => r.status === statusFilter);
-  }, [issuedList, statusFilter]);
+    const q = queueSearch.trim().toLowerCase();
+    return issuedList.filter((r) => {
+      if (r.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        r.slipNumber?.toLowerCase().includes(q) ||
+        r.memberName?.toLowerCase().includes(q) ||
+        r.cnic?.toLowerCase().includes(q) ||
+        r.transactionReference?.toLowerCase().includes(q) ||
+        r.membershipNumber?.toLowerCase().includes(q) ||
+        r.plotNumber?.toLowerCase().includes(q) ||
+        r.blockName?.toLowerCase().includes(q)
+      );
+    });
+  }, [issuedList, statusFilter, queueSearch]);
 
   // Is a filter currently active (card queue mode)
   const isFilterActive = statusFilter === 'issued' || statusFilter === 'cancelled';
@@ -178,17 +193,32 @@ export default function ManualReceiptsPage() {
   const loadReceipts = useCallback(async () => {
     if (!session || !hasAuthority) return;
     setLoadingList(true);
+    setListError(null);
     try {
-      const res = await getManualReceipts(session, {
-        page: 1,
-        pageSize: 100,
-        status: 'all',
-      });
-      if (res.ok && res.data) {
-        setIssuedList(res.data.receipts || []);
-      }
-    } catch {
-      // non-fatal
+      const collected: ManualReceiptRecord[] = [];
+      let page = 1;
+      let totalPages = 1;
+      const MAX_PAGES = 20;
+
+      do {
+        const res = await getManualReceipts(session, {
+          page,
+          pageSize: 100,
+          status: 'all',
+        });
+        if (!res.ok || !res.data) {
+          setListError(res.message || 'Unable to load manual receipts.');
+          return;
+        }
+        const batch = res.data.receipts || [];
+        collected.push(...batch);
+        totalPages = Math.min(MAX_PAGES, Math.max(1, res.data.totalPages || 1));
+        page += 1;
+      } while (page <= totalPages);
+
+      setIssuedList(collected);
+    } catch (err: any) {
+      setListError(err?.message || 'Unable to load manual receipts.');
     } finally {
       setLoadingList(false);
     }
@@ -581,23 +611,93 @@ export default function ManualReceiptsPage() {
          ───────────────────────────────────────────────────────────── */}
       {isFilterActive && (
         <div className="space-y-4 print:hidden">
-          {filteredReceipts.length === 0 ? (
+          {/* Queue Search Bar */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-3 shadow-xs flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="manual-receipts-queue-search"
+                type="text"
+                value={queueSearch}
+                onChange={(e) => setQueueSearch(e.target.value)}
+                placeholder="Search by Slip No. (e.g. PC115...), Member Name, CNIC, Bank Ref, Membership No., or Plot..."
+                className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+              />
+              {queueSearch && (
+                <button
+                  type="button"
+                  onClick={() => setQueueSearch('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={loadReceipts}
+              disabled={loadingList}
+              className="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"
+            >
+              {loadingList ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
+              <span>Refresh</span>
+            </button>
+          </div>
+
+          {listError ? (
+            <div className="bg-rose-50 rounded-2xl border border-rose-200 p-6 text-center space-y-3 shadow-xs">
+              <AlertTriangle className="w-8 h-8 text-rose-600 mx-auto" />
+              <h3 className="font-serif font-bold text-sm text-rose-900">
+                Could not load manual receipts
+              </h3>
+              <p className="text-xs text-rose-700 max-w-md mx-auto">{listError}</p>
+              <button
+                type="button"
+                onClick={loadReceipts}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-700 text-white text-xs font-bold hover:bg-rose-800 transition cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Retry</span>
+              </button>
+            </div>
+          ) : loadingList && issuedList.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-10 text-center space-y-2 shadow-xs">
+              <Loader2 className="w-7 h-7 animate-spin text-emerald-700 mx-auto" />
+              <p className="text-xs font-medium text-slate-500">Loading manual receipts...</p>
+            </div>
+          ) : filteredReceipts.length === 0 ? (
             <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center space-y-3 shadow-xs">
               <Receipt className="w-12 h-12 text-slate-300 mx-auto" />
               <h3 className="font-serif font-bold text-base text-slate-800">
-                No {statusFilter === 'issued' ? 'Issued' : 'Cancelled'} Receipts in this Queue
+                {queueSearch.trim()
+                  ? `No ${statusFilter === 'issued' ? 'Issued' : 'Cancelled'} Receipts Match "${queueSearch.trim()}"`
+                  : `No ${statusFilter === 'issued' ? 'Issued' : 'Cancelled'} Receipts in this Queue`}
               </h3>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
-                There are currently no manual receipts matching the selected {statusFilter} filter.
+                {queueSearch.trim()
+                  ? 'Try clearing your search or switching between Issued and Cancelled.'
+                  : `There are currently no manual receipts matching the selected ${statusFilter} filter.`}
               </p>
-              <button
-                type="button"
-                onClick={handleStartNewSlip}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1C3829] text-white text-xs font-bold hover:bg-[#233f2c] transition cursor-pointer mt-2"
-              >
-                <PlusCircle className="w-4 h-4" />
-                <span>+ Issue New Slip</span>
-              </button>
+              {queueSearch.trim() ? (
+                <button
+                  type="button"
+                  onClick={() => setQueueSearch('')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold hover:bg-slate-900 transition cursor-pointer mt-2"
+                >
+                  <X className="w-4 h-4" />
+                  <span>Clear Search</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleStartNewSlip}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1C3829] text-white text-xs font-bold hover:bg-[#233f2c] transition cursor-pointer mt-2"
+                >
+                  <PlusCircle className="w-4 h-4" />
+                  <span>+ Issue New Slip</span>
+                </button>
+              )}
             </div>
           ) : (
             filteredReceipts.map((r) => (

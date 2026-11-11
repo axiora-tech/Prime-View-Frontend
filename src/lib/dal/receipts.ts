@@ -1,5 +1,5 @@
 import { AdminSession, ReceiptSubmission, ReceiptStatus } from '../mock/types';
-import { apiGet, apiPost, getAdminToken, getMemberToken } from '../api';
+import { apiGet, apiGetRaw, apiPost, getAdminToken, getMemberToken } from '../api';
 import { handleMemberSessionExpired, getActiveSession } from './auth';
 import { getCache, setCache, clearCachePrefix } from './apiCache';
 
@@ -790,7 +790,7 @@ export async function getManualReceipts(
   if (params?.status) q.set('status', params.status);
 
   const endpoint = `/receipts/manual${q.toString() ? `?${q.toString()}` : ''}`;
-  const res = await apiGet<ManualReceiptsListResult>(endpoint, token);
+  const res = await apiGetRaw<any>(endpoint, token);
 
   if (!res.ok) {
     return {
@@ -800,7 +800,31 @@ export async function getManualReceipts(
     };
   }
 
-  return { ok: true, data: res.data };
+  const raw = res.data;
+  const receipts: ManualReceiptRecord[] = Array.isArray(raw)
+    ? raw
+    : Array.isArray(raw?.receipts)
+      ? raw.receipts
+      : Array.isArray(raw?.data)
+        ? raw.data
+        : [];
+  const total = typeof raw?.total === 'number' ? raw.total : receipts.length;
+  const page = typeof raw?.page === 'number' ? raw.page : params?.page || 1;
+  const pageSize = typeof raw?.pageSize === 'number' ? raw.pageSize : params?.pageSize || 10;
+  const totalPages = typeof raw?.totalPages === 'number'
+    ? raw.totalPages
+    : Math.max(1, Math.ceil(total / Math.max(1, pageSize)));
+
+  return {
+    ok: true,
+    data: {
+      receipts,
+      total,
+      page,
+      pageSize,
+      totalPages,
+    },
+  };
 }
 
 /**

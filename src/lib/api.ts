@@ -142,9 +142,19 @@ function resolveHttpErrorMessage(res: Response, body: any): { message: string; f
 }
 
 /**
- * Generic API GET helper.
+ * Generic API GET helper (unwraps `{ data }` envelopes automatically).
  */
 export async function apiGet<T>(path: string, token?: string, signal?: AbortSignal): Promise<ApiResponse<T>> {
+  const rawRes = await apiGetRaw<any>(path, token, signal);
+  if (!rawRes.ok) return rawRes;
+  const body = rawRes.data;
+  return { ok: true, data: (body?.data !== undefined ? body.data : body) as T, status: rawRes.status };
+}
+
+/**
+ * Raw API GET helper that preserves top-level envelope metadata (e.g. `{ data, total, totalPages }`).
+ */
+export async function apiGetRaw<T>(path: string, token?: string, signal?: AbortSignal): Promise<ApiResponse<T>> {
   try {
     const res = await fetch(`${API_BASE_URL}${path}`, {
       headers: { 'Content-Type': 'application/json', ...authHeader(token) },
@@ -163,7 +173,7 @@ export async function apiGet<T>(path: string, token?: string, signal?: AbortSign
         referenceId: errInfo.referenceId,
       };
     }
-    return { ok: true, data: (body?.data !== undefined ? body.data : body) as T, status: res.status };
+    return { ok: true, data: body as T, status: res.status };
   } catch (err: any) {
     if (err?.name === 'AbortError') {
       return { ok: false, error: TIMEOUT_ERROR_MESSAGE, message: TIMEOUT_ERROR_MESSAGE, status: 0 };
