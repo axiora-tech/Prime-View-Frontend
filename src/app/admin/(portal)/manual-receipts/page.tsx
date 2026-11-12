@@ -890,9 +890,9 @@ export default function ManualReceiptsPage() {
             {/* HEADER: Exactly as in Picture (Logos, Title, Badges)      */}
             {/* ═════════════════════════════════════════════════════════ */}
             <div className="relative shrink-0">
-              <div className="flex flex-col sm:flex-row print:flex-row items-center sm:items-start print:items-start justify-between gap-2">
+              <div className="flex flex-wrap sm:flex-nowrap print:flex-nowrap items-start justify-between gap-2">
                 {/* Left Logo: Circular laurel emblem */}
-                <div className="w-16 sm:w-24 print:w-24 shrink-0 flex items-center justify-center pt-0.5">
+                <div className="order-1 w-16 sm:w-24 print:w-24 shrink-0 flex items-center justify-center pt-0.5">
                   <img
                     src="/new%20assests/updated%20Logo/prime-view-main-brand-logo.png"
                     alt="Prime View Official Brand Mark"
@@ -908,7 +908,7 @@ export default function ManualReceiptsPage() {
                     HOUSING SOCIETY
                     Head Office: House No. CB-946/2, Near Silk Plaza, Supply, Abbottabad
                     Site Office: Rajoiya Road, Near Bypass Havelian, Abbottabad • Phones: 0333 01 111 12 | +92 312 9980707 */}
-                <div className="grow min-w-0 text-center px-1">
+                <div className="order-3 sm:order-2 print:order-2 w-full sm:w-auto sm:grow print:w-auto print:grow min-w-0 text-center px-1">
                   <h1 className="font-serif font-black text-base sm:text-2xl print:text-2xl tracking-[0.06em] sm:tracking-[0.12em] print:tracking-[0.12em] text-[#1c3829] leading-tight break-words">
                     PRIME VIEW COOPERATIVE
                   </h1>
@@ -938,7 +938,7 @@ export default function ManualReceiptsPage() {
                 </div>
 
                 {/* Right Logo: KPK Cooperative Department + Badge */}
-                <div className="w-24 sm:w-28 print:w-28 shrink-0 flex flex-col items-center pt-0.5">
+                <div className="order-2 sm:order-3 print:order-3 w-24 sm:w-28 print:w-28 shrink-0 flex flex-col items-center pt-0.5">
                   <img
                     src="/new%20assests/updated%20Logo/cooperative-department-kpk-logo.png"
                     alt="Co-operative Department KPK"
