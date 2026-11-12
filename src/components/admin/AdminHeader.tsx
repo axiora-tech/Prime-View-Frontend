@@ -67,7 +67,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   return (
     <header className="bg-white border-b border-slate-200/90 px-4 sm:px-8 py-4 flex items-center justify-between shadow-sm sticky top-0 z-30">
       {/* Page Title & Breadcrumb */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         {onOpenMobileMenu && (
           <button
             onClick={onOpenMobileMenu}
@@ -95,7 +95,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
       </div>
 
       {/* Right Controls: Live Sync Badge + Active Admin Info (No role-switching) */}
-      <div className="flex items-center gap-3 sm:gap-4">
+      <div className="flex items-center gap-2 sm:gap-4 shrink-0">
         {/* Live Sync Badge */}
         <div
           className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-mono font-semibold transition-all ${

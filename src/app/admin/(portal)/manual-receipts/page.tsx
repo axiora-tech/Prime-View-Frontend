@@ -474,14 +474,14 @@ export default function ManualReceiptsPage() {
   const isViewingIssued = Boolean(activeRecord);
 
   return (
-    <div className="space-y-4 pb-20 max-w-5xl mx-auto">
+    <div className="space-y-4 pb-20 max-w-5xl mx-auto w-full min-w-0">
       {/* ─────────────────────────────────────────────────────────────
           CLEAN FILTER BAR: ONLY ALL, ISSUED, CANCELLED + ACTIONS
          ───────────────────────────────────────────────────────────── */}
       <div className="bg-white border-2 border-slate-200/90 rounded-2xl p-3 sm:p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3 print:hidden">
         {/* Left: ONLY Issued & Cancelled Filter Tabs + New Slip */}
-        <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200 text-xs">
+        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto min-w-0">
+          <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1 border border-slate-200 text-xs max-w-full">
             <button
               id="manual-filter-issued"
               type="button"
@@ -489,7 +489,7 @@ export default function ManualReceiptsPage() {
                 setStatusFilter('issued');
                 setSelectedReceiptId(null);
               }}
-              className={`px-3.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer ${statusFilter === 'issued'
+              className={`px-3 sm:px-3.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${statusFilter === 'issued'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
                 }`}
@@ -509,7 +509,7 @@ export default function ManualReceiptsPage() {
                 setStatusFilter('cancelled');
                 setSelectedReceiptId(null);
               }}
-              className={`px-3.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer ${statusFilter === 'cancelled'
+              className={`px-3 sm:px-3.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${statusFilter === 'cancelled'
                   ? 'bg-rose-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
                 }`}
@@ -528,18 +528,18 @@ export default function ManualReceiptsPage() {
           <button
             type="button"
             onClick={handleStartNewSlip}
-            className={`px-3.5 py-1.5 rounded-xl border text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${statusFilter === 'new'
+            className={`px-3.5 py-1.5 rounded-xl border text-xs font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${statusFilter === 'new'
                 ? 'bg-[#1C3829] text-white border-[#1C3829] shadow-xs'
                 : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
               }`}
           >
-            <PlusCircle className="w-3.5 h-3.5" />
+            <PlusCircle className="w-3.5 h-3.5 shrink-0" />
             <span>+ New Slip</span>
           </button>
         </div>
 
         {/* Right: Actions */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center justify-end gap-2 w-full md:w-auto shrink-0">
           {isFilterActive ? (
             <div className="text-xs text-slate-500 font-semibold px-2 py-1">
               Showing {filteredReceipts.length} {statusFilter} {filteredReceipts.length === 1 ? 'slip' : 'slips'}
@@ -550,9 +550,9 @@ export default function ManualReceiptsPage() {
                 type="button"
                 onClick={handleStartNewSlip}
                 disabled={isSubmitting}
-                className="px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-600 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+                className="flex-1 sm:flex-initial justify-center px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-600 text-xs font-bold transition flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                 <span>Reset</span>
               </button>
 
@@ -561,16 +561,16 @@ export default function ManualReceiptsPage() {
                 form="editable-a4-slip-form"
                 type="submit"
                 disabled={isSubmitting || numericAmount <= 0}
-                className="px-5 py-2 rounded-xl bg-[#2D4F37] hover:bg-[#233f2c] disabled:opacity-50 text-white text-xs font-bold transition shadow-md flex items-center gap-2 cursor-pointer"
+                className="flex-1 sm:flex-initial justify-center px-4 sm:px-5 py-2 rounded-xl bg-[#2D4F37] hover:bg-[#233f2c] disabled:opacity-50 text-white text-xs font-bold transition shadow-md flex items-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 {isSubmitting ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                     <span>Issuing &amp; Printing…</span>
                   </>
                 ) : (
                   <>
-                    <Printer className="w-4 h-4" />
+                    <Printer className="w-4 h-4 shrink-0" />
                     <span>Issue &amp; Print Receipt</span>
                   </>
                 )}
@@ -706,23 +706,23 @@ export default function ManualReceiptsPage() {
                 className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-6 shadow-xs hover:border-teal-600/30 transition-all flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-6 overflow-hidden"
               >
                 {/* Left Details */}
-                <div className="space-y-3 flex-1">
+                <div className="space-y-3 flex-1 min-w-0">
                   {/* Top row: Member Name, Membership No, Plot, Category, Plot Type, Status */}
-                  <div className="flex items-center gap-2.5 sm:gap-3 flex-wrap">
-                    <span className="font-serif font-bold text-base text-slate-900">
+                  <div className="flex items-center gap-2 sm:gap-3 flex-wrap min-w-0">
+                    <span className="font-serif font-bold text-base text-slate-900 break-words max-w-full">
                       {r.memberName}
                     </span>
                     {r.membershipNumber && (
-                      <span className="font-mono text-xs text-slate-500 font-semibold bg-slate-100 px-2 py-0.5 rounded">
+                      <span className="font-mono text-xs text-slate-500 font-semibold bg-slate-100 px-2 py-0.5 rounded break-all max-w-full">
                         {r.membershipNumber}
                       </span>
                     )}
                     <span className="text-xs text-slate-400">&bull;</span>
-                    <span className="font-bold text-xs text-teal-800 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded">
+                    <span className="font-bold text-xs text-teal-800 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded break-words max-w-full">
                       Plot {r.plotNumber || '—'} ({r.blockName || 'Elite Block'})
                     </span>
                     <span className="text-xs text-slate-400">&bull;</span>
-                    <span className="text-xs font-semibold text-slate-700">
+                    <span className="text-xs font-semibold text-slate-700 break-words">
                       {r.onAccountOf || r.paymentCategory}
                     </span>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-900 border border-indigo-200">
@@ -742,12 +742,12 @@ export default function ManualReceiptsPage() {
 
                     {/* Member details from receipt */}
                     {r.fatherOrHusbandName && (
-                      <span className="text-xs text-slate-500 font-medium">
+                      <span className="text-xs text-slate-500 font-medium break-words">
                         S/O {r.fatherOrHusbandName}
                       </span>
                     )}
                     {r.cnic && (
-                      <span className="font-mono text-[11px] text-slate-600 bg-slate-100/80 px-2 py-0.5 rounded border border-slate-200">
+                      <span className="font-mono text-[11px] text-slate-600 bg-slate-100/80 px-2 py-0.5 rounded border border-slate-200 break-all max-w-full">
                         CNIC: {formatSlipCnic(r.cnic)}
                       </span>
                     )}
@@ -755,34 +755,34 @@ export default function ManualReceiptsPage() {
 
                   {/* Financial details row - exact 4 columns from screenshot */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-slate-50 p-3.5 rounded-xl border border-slate-100">
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                         DEPOSITED AMOUNT
                       </span>
-                      <span className="font-serif font-bold text-sm text-emerald-800">
+                      <span className="font-serif font-bold text-sm text-emerald-800 break-words">
                         Rs {r.amount.toLocaleString()}
                       </span>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                         DEPOSITORY BANK
                       </span>
-                      <span className="font-semibold text-slate-800 truncate block">
+                      <span className="font-semibold text-slate-800 truncate block" title={r.bankName || (r.paymentMode === 'Cash' ? 'Cash Payment' : 'Meezan Bank Limited')}>
                         {r.bankName || (r.paymentMode === 'Cash' ? 'Cash Payment' : 'Meezan Bank Limited')}
                       </span>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                         BANK REF / CHALLAN
                       </span>
-                      <span className="font-mono font-bold text-slate-800 truncate block">
+                      <span className="font-mono font-bold text-slate-800 truncate block" title={r.transactionReference || '—'}>
                         {r.transactionReference || '—'}
                       </span>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                         DEPOSIT DATE
                       </span>
@@ -793,23 +793,23 @@ export default function ManualReceiptsPage() {
                   </div>
 
                   {/* Bottom mint-green strip */}
-                  <div className="flex items-center gap-3 text-xs text-slate-600 flex-wrap bg-emerald-50/50 border border-emerald-100 px-3 py-2 rounded-xl">
-                    <span className="font-mono font-bold text-emerald-900">
+                  <div className="flex items-center gap-x-3 gap-y-1 text-xs text-slate-600 flex-wrap bg-emerald-50/50 border border-emerald-100 px-3 py-2 rounded-xl min-w-0">
+                    <span className="font-mono font-bold text-emerald-900 break-all">
                       Slip #{r.slipNumber}
                     </span>
                     <span>&bull;</span>
-                    <span>
-                      Security Hash: <code className="text-[10px] font-mono">{r.securityHash}</code>
+                    <span className="break-all">
+                      Security Hash: <code className="text-[10px] font-mono break-all">{r.securityHash}</code>
                     </span>
                     <span>&bull;</span>
-                    <span>
+                    <span className="break-words">
                       Verified by: <strong>{r.issuedByName || 'Chief Executive Officer'}</strong>
                     </span>
                   </div>
 
                   {/* Cancellation Reason if cancelled */}
                   {r.status === 'cancelled' && (
-                    <div className="text-xs text-rose-800 bg-rose-50 p-2.5 rounded-xl border border-rose-200">
+                    <div className="text-xs text-rose-800 bg-rose-50 p-2.5 rounded-xl border border-rose-200 break-words">
                       <strong>Cancellation Reason:</strong> {r.cancelReason || 'Cancelled by admin'}
                       {r.cancelledAt && ` (${formatDateDDMMYYYY(r.cancelledAt)})`}
                     </div>
@@ -821,9 +821,9 @@ export default function ManualReceiptsPage() {
                   <button
                     type="button"
                     onClick={() => handlePrintCardSlip(r)}
-                    className="px-4 py-2 bg-[#10251E] hover:bg-[#18392C] text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center gap-2 cursor-pointer min-h-[44px] min-w-[170px]"
+                    className="w-full sm:w-auto lg:min-w-[170px] px-4 py-2 bg-[#10251E] hover:bg-[#18392C] text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center gap-2 cursor-pointer min-h-[44px]"
                   >
-                    <Printer className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <Printer className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
                     <span>View / Print A4 Slip</span>
                   </button>
 
@@ -858,12 +858,12 @@ export default function ManualReceiptsPage() {
         id="editable-a4-slip-form"
         onSubmit={handleIssueAndPrint}
         className={`${isFilterActive ? 'hidden print:flex' : 'flex'
-          } bg-slate-200/90 p-2 sm:p-5 rounded-3xl border border-slate-300 shadow-inner justify-center print:bg-transparent print:p-0 print:border-none print:shadow-none print:m-0`}
+          } w-full min-w-0 bg-slate-200/90 p-2 sm:p-5 rounded-2xl sm:rounded-3xl border border-slate-300 shadow-inner justify-center print:bg-transparent print:p-0 print:border-none print:shadow-none print:m-0`}
       >
         {/* A4 Sheet Container */}
         <div
           id="pv-manual-live-slip-sheet"
-          className="relative bg-white w-full max-w-[794px] p-5 sm:p-7 shadow-xl rounded-md transition-all select-text print:max-w-none print:w-full print:p-0 print:shadow-none print:border-none"
+          className="relative bg-white w-full max-w-[794px] min-w-0 p-2.5 sm:p-7 shadow-xl rounded-md transition-all select-text print:max-w-none print:w-full print:p-0 print:shadow-none print:border-none"
           style={{
             border: '2px solid #1C3829',
             boxSizing: 'border-box',
@@ -872,18 +872,17 @@ export default function ManualReceiptsPage() {
           {/* Status Watermark for Cancelled */}
           {activeRecord?.status === 'cancelled' && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
-              <span className="text-rose-500/15 font-black text-7xl sm:text-8xl transform -rotate-25 tracking-widest uppercase border-8 border-rose-500/20 px-8 py-4 rounded-3xl">
+              <span className="text-rose-500/15 font-black text-5xl sm:text-8xl transform -rotate-25 tracking-widest uppercase border-8 border-rose-500/20 px-6 sm:px-8 py-3 sm:py-4 rounded-3xl">
                 CANCELLED
               </span>
             </div>
           )}
 
           <div
-            className="w-full h-full flex flex-col justify-between"
+            className="w-full min-w-0 h-full flex flex-col justify-between p-2.5 sm:p-3 print:p-3"
             style={{
               border: '2px solid #1C3829',
               borderRadius: '8px',
-              padding: '12px',
               boxSizing: 'border-box',
             }}
           >
@@ -891,13 +890,13 @@ export default function ManualReceiptsPage() {
             {/* HEADER: Exactly as in Picture (Logos, Title, Badges)      */}
             {/* ═════════════════════════════════════════════════════════ */}
             <div className="relative shrink-0">
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex flex-col sm:flex-row print:flex-row items-center sm:items-start print:items-start justify-between gap-2">
                 {/* Left Logo: Circular laurel emblem */}
-                <div className="w-24 shrink-0 flex items-center justify-center pt-0.5">
+                <div className="w-16 sm:w-24 print:w-24 shrink-0 flex items-center justify-center pt-0.5">
                   <img
                     src="/new%20assests/updated%20Logo/prime-view-main-brand-logo.png"
                     alt="Prime View Official Brand Mark"
-                    className="h-[74px] w-auto object-contain block"
+                    className="h-14 sm:h-[74px] print:h-[74px] w-auto object-contain block"
                     onError={(e) => {
                       e.currentTarget.src = '/invoice/prime-view-main-brand-logo.png';
                     }}
@@ -909,21 +908,21 @@ export default function ManualReceiptsPage() {
                     HOUSING SOCIETY
                     Head Office: House No. CB-946/2, Near Silk Plaza, Supply, Abbottabad
                     Site Office: Rajoiya Road, Near Bypass Havelian, Abbottabad • Phones: 0333 01 111 12 | +92 312 9980707 */}
-                <div className="grow text-center px-1">
-                  <h1 className="font-serif font-black text-2xl tracking-[0.12em] text-[#1c3829] leading-tight">
+                <div className="grow min-w-0 text-center px-1">
+                  <h1 className="font-serif font-black text-base sm:text-2xl print:text-2xl tracking-[0.06em] sm:tracking-[0.12em] print:tracking-[0.12em] text-[#1c3829] leading-tight break-words">
                     PRIME VIEW COOPERATIVE
                   </h1>
-                  <h2 className="font-serif font-black text-lg tracking-[0.16em] text-[#1c3829] leading-tight">
+                  <h2 className="font-serif font-black text-xs sm:text-lg print:text-lg tracking-[0.1em] sm:tracking-[0.16em] print:tracking-[0.16em] text-[#1c3829] leading-tight">
                     HOUSING SOCIETY
                   </h2>
-                  <div className="text-[9.5px] font-semibold text-[#2d5a3f] mt-1 space-y-0.5 leading-normal">
+                  <div className="text-[9.5px] font-semibold text-[#2d5a3f] mt-1 space-y-0.5 leading-normal break-words">
                     <div><strong>Head Office:</strong> {SOCIETY_CONTACT.headOffice}</div>
                     <div><strong>Site Office:</strong> {SOCIETY_CONTACT.siteOffice}</div>
                     <div><strong>Phones:</strong> {SOCIETY_CONTACT.phones}</div>
                   </div>
 
                   {/* Decorative bronze mountain icon line */}
-                  <div className="flex items-center justify-center gap-2 mt-1 w-48 mx-auto">
+                  <div className="flex items-center justify-center gap-2 mt-1 w-32 sm:w-48 print:w-48 mx-auto">
                     <div className="h-[1px] bg-amber-700/50 grow" />
                     <svg
                       className="w-5 h-3 text-amber-700/80 shrink-0"
@@ -939,11 +938,11 @@ export default function ManualReceiptsPage() {
                 </div>
 
                 {/* Right Logo: KPK Cooperative Department + Badge */}
-                <div className="w-28 shrink-0 flex flex-col items-center pt-0.5">
+                <div className="w-24 sm:w-28 print:w-28 shrink-0 flex flex-col items-center pt-0.5">
                   <img
                     src="/new%20assests/updated%20Logo/cooperative-department-kpk-logo.png"
                     alt="Co-operative Department KPK"
-                    className="h-[68px] w-auto object-contain block"
+                    className="h-12 sm:h-[68px] print:h-[68px] w-auto object-contain block"
                     onError={(e) => {
                       e.currentTarget.src = '/invoice/cooperative-department-kpk-logo.png';
                     }}
@@ -960,17 +959,17 @@ export default function ManualReceiptsPage() {
               </div>
 
               {/* Title: PAYMENT RECEIPT pill with side divider lines */}
-              <div className="flex items-center justify-center gap-3 my-2">
-                <div className="h-[1.5px] bg-gradient-to-r from-transparent via-amber-700/40 to-amber-700/70 w-24" />
+              <div className="flex items-center justify-center gap-2 sm:gap-3 my-2">
+                <div className="h-[1.5px] bg-gradient-to-r from-transparent via-amber-700/40 to-amber-700/70 w-8 sm:w-24 print:w-24" />
                 <div
-                  className="rounded-full px-5 py-0.5 border border-[#1a3826]/30 shadow-2xs"
+                  className="rounded-full px-4 sm:px-5 py-0.5 border border-[#1a3826]/30 shadow-2xs"
                   style={{ backgroundColor: '#e9f1e8' }}
                 >
-                  <span className="font-serif font-black text-sm sm:text-base tracking-[0.2em] text-[#1a3826]">
+                  <span className="font-serif font-black text-xs sm:text-base print:text-base tracking-[0.12em] sm:tracking-[0.2em] print:tracking-[0.2em] text-[#1a3826] whitespace-nowrap">
                     PAYMENT RECEIPT
                   </span>
                 </div>
-                <div className="h-[1.5px] bg-gradient-to-l from-transparent via-amber-700/40 to-amber-700/70 w-24" />
+                <div className="h-[1.5px] bg-gradient-to-l from-transparent via-amber-700/40 to-amber-700/70 w-8 sm:w-24 print:w-24" />
               </div>
             </div>
 
@@ -990,13 +989,13 @@ export default function ManualReceiptsPage() {
                 </span>
               </div>
 
-              <div className="grid grid-cols-[1.25fr_1fr] gap-3 px-1">
+              <div className="grid grid-cols-1 md:grid-cols-[1.25fr_1fr] print:grid-cols-[1.25fr_1fr] gap-2.5 sm:gap-3 px-1">
                 {/* Receipt No */}
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 min-w-0">
                   <Receipt className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                   <span className="text-[11px] font-semibold text-slate-700 shrink-0">Receipt No.</span>
                   {isViewingIssued ? (
-                    <div className="grow min-w-0 border border-slate-400 rounded-md bg-white px-2 py-0.5 font-mono font-bold text-[11px] sm:text-[12px] text-slate-900 tracking-normal whitespace-nowrap shadow-2xs">
+                    <div className="grow min-w-0 border border-slate-400 rounded-md bg-white px-2 py-0.5 font-mono font-bold text-[11px] sm:text-[12px] text-slate-900 tracking-normal truncate shadow-2xs">
                       {activeRecord?.slipNumber}
                     </div>
                   ) : (
@@ -1012,16 +1011,16 @@ export default function ManualReceiptsPage() {
                 </div>
 
                 {/* Receipt Date */}
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 min-w-0">
                   <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                   <span className="text-[11px] font-semibold text-slate-700 shrink-0">Receipt Date</span>
                   {isViewingIssued ? (
-                    <div className="grow border border-slate-400 rounded-md bg-white px-2.5 py-0.5 font-mono font-bold text-[11.5px] text-slate-900 tracking-wider shadow-2xs">
+                    <div className="grow min-w-0 border border-slate-400 rounded-md bg-white px-2.5 py-0.5 font-mono font-bold text-[11.5px] text-slate-900 tracking-wider shadow-2xs">
                       {formatDateDDMMYYYY(activeRecord?.receiptDate)}
                     </div>
                   ) : (
                     <>
-                      <div className="hidden print:block grow border border-slate-400 rounded-md bg-white px-2.5 py-0.5 font-mono font-bold text-[11.5px] text-slate-900 tracking-wider shadow-2xs">
+                      <div className="hidden print:block grow min-w-0 border border-slate-400 rounded-md bg-white px-2.5 py-0.5 font-mono font-bold text-[11.5px] text-slate-900 tracking-wider shadow-2xs">
                         {formatDateDDMMYYYY(receiptDate)}
                       </div>
                       <input
@@ -1030,7 +1029,7 @@ export default function ManualReceiptsPage() {
                         value={receiptDate}
                         onChange={(e) => setReceiptDate(e.target.value)}
                         required
-                        className="print:hidden grow border border-slate-400 rounded-md bg-white px-2 py-0.5 font-mono font-bold text-[11px] sm:text-[12px] text-slate-900 focus:outline-hidden focus:border-[#1c3829] focus:ring-1 focus:ring-[#1c3829] shadow-2xs"
+                        className="print:hidden grow min-w-0 border border-slate-400 rounded-md bg-white px-2 py-0.5 font-mono font-bold text-[11px] sm:text-[12px] text-slate-900 focus:outline-hidden focus:border-[#1c3829] focus:ring-1 focus:ring-[#1c3829] shadow-2xs"
                       />
                     </>
                   )}
@@ -1054,9 +1053,9 @@ export default function ManualReceiptsPage() {
                 </span>
               </div>
 
-              <div className="grid grid-cols-12 gap-3 px-1 items-center">
+              <div className="grid grid-cols-1 md:grid-cols-12 print:grid-cols-12 gap-3 px-1 items-start md:items-center print:items-center">
                 {/* Left checkboxes: Cash, Bank, Cheque */}
-                <div className="col-span-5 flex items-center justify-between pr-3 border-r border-slate-200">
+                <div className="md:col-span-5 print:col-span-5 flex flex-wrap items-center justify-between gap-2 md:pr-3 print:pr-3 pb-2 md:pb-0 print:pb-0 border-b md:border-b-0 md:border-r print:border-b-0 print:border-r border-slate-200">
                   {(['Cash', 'Bank', 'Cheque'] as const).map((mode) => {
                     const isChecked = isViewingIssued
                       ? activeRecord?.paymentMode === mode
@@ -1093,52 +1092,52 @@ export default function ManualReceiptsPage() {
                 </div>
 
                 {/* Right stacked lines: Bank Name, Transaction Ref, Deposit Date */}
-                <div className="col-span-7 flex items-start gap-2 pl-1">
+                <div className="md:col-span-7 print:col-span-7 flex items-start gap-2 md:pl-1 print:pl-1 min-w-0 w-full">
                   <Building2 className="w-4 h-4 text-slate-500 shrink-0 mt-1" />
-                  <div className="grow space-y-1">
+                  <div className="grow min-w-0 space-y-1.5 sm:space-y-1">
                     {/* Bank Name */}
-                    <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
-                      <span className="shrink-0 text-slate-800 font-medium w-[160px]">Bank Name</span>
-                      <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
-                      <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                    <div className="flex flex-col sm:flex-row sm:items-baseline print:flex-row print:items-baseline min-h-[22px] text-[11px] leading-tight gap-0.5 sm:gap-0">
+                      <span className="shrink-0 text-slate-800 font-medium sm:w-[160px] print:w-[160px]">Bank Name</span>
+                      <span className="hidden sm:inline print:inline shrink-0 text-slate-500 font-normal px-1">:</span>
+                      <div className="grow min-w-0 w-full sm:w-auto border-b border-slate-500 flex items-baseline px-1 pb-0.5">
                         {isViewingIssued ? (
-                          <span className="font-bold text-slate-900">{activeRecord?.bankName || '—'}</span>
+                          <span className="font-bold text-slate-900 break-words">{activeRecord?.bankName || '—'}</span>
                         ) : (
                           <input
                             type="text"
                             value={bankName}
                             onChange={(e) => setBankName(e.target.value)}
                             placeholder="Bank Name"
-                            className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                            className="w-full min-w-0 bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
                           />
                         )}
                       </div>
                     </div>
 
                     {/* Transaction / Reference No */}
-                    <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
-                      <span className="shrink-0 text-slate-800 font-medium w-[160px]">Transaction / Reference No.</span>
-                      <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
-                      <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                    <div className="flex flex-col sm:flex-row sm:items-baseline print:flex-row print:items-baseline min-h-[22px] text-[11px] leading-tight gap-0.5 sm:gap-0">
+                      <span className="shrink-0 text-slate-800 font-medium sm:w-[160px] print:w-[160px]">Transaction / Reference No.</span>
+                      <span className="hidden sm:inline print:inline shrink-0 text-slate-500 font-normal px-1">:</span>
+                      <div className="grow min-w-0 w-full sm:w-auto border-b border-slate-500 flex items-baseline px-1 pb-0.5">
                         {isViewingIssued ? (
-                          <span className="font-bold text-slate-900 font-mono">{activeRecord?.transactionReference || '—'}</span>
+                          <span className="font-bold text-slate-900 font-mono break-all">{activeRecord?.transactionReference || '—'}</span>
                         ) : (
                           <input
                             type="text"
                             value={transactionReference}
                             onChange={(e) => setTransactionReference(e.target.value)}
                             placeholder="Reference No."
-                            className="w-full bg-transparent border-0 font-bold text-slate-900 font-mono focus:outline-hidden text-[11px]"
+                            className="w-full min-w-0 bg-transparent border-0 font-bold text-slate-900 font-mono focus:outline-hidden text-[11px]"
                           />
                         )}
                       </div>
                     </div>
 
                     {/* Deposit Date */}
-                    <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
-                      <span className="shrink-0 text-slate-800 font-medium w-[160px]">Deposit Date</span>
-                      <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
-                      <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                    <div className="flex flex-col sm:flex-row sm:items-baseline print:flex-row print:items-baseline min-h-[22px] text-[11px] leading-tight gap-0.5 sm:gap-0">
+                      <span className="shrink-0 text-slate-800 font-medium sm:w-[160px] print:w-[160px]">Deposit Date</span>
+                      <span className="hidden sm:inline print:inline shrink-0 text-slate-500 font-normal px-1">:</span>
+                      <div className="grow min-w-0 w-full sm:w-auto border-b border-slate-500 flex items-baseline px-1 pb-0.5">
                         {isViewingIssued ? (
                           <span className="font-bold text-slate-900">{formatDateDDMMYYYY(activeRecord?.depositDate)}</span>
                         ) : (
@@ -1149,7 +1148,7 @@ export default function ManualReceiptsPage() {
                               max={maxDate}
                               value={depositDate}
                               onChange={(e) => setDepositDate(e.target.value)}
-                              className="print:hidden w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                              className="print:hidden w-full min-w-0 bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
                             />
                           </>
                         )}
@@ -1176,15 +1175,15 @@ export default function ManualReceiptsPage() {
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-4 px-1">
+              <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-2.5 md:gap-4 print:gap-4 px-1">
                 {/* Left: Name & CNIC No */}
-                <div className="space-y-1">
+                <div className="space-y-1.5 sm:space-y-1 min-w-0">
                   <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
                     <span className="shrink-0 text-slate-800 font-medium w-[60px]">Name</span>
                     <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
-                    <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                    <div className="grow min-w-0 border-b border-slate-500 flex items-baseline px-1 pb-0.5">
                       {isViewingIssued ? (
-                        <span className="font-bold text-slate-900">{activeRecord?.memberName}</span>
+                        <span className="font-bold text-slate-900 break-words">{activeRecord?.memberName}</span>
                       ) : (
                         <input
                           type="text"
@@ -1192,7 +1191,7 @@ export default function ManualReceiptsPage() {
                           onChange={(e) => setMemberName(e.target.value)}
                           placeholder="Member Name"
                           required
-                          className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                          className="w-full min-w-0 bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
                         />
                       )}
                     </div>
@@ -1201,7 +1200,7 @@ export default function ManualReceiptsPage() {
                   <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
                     <span className="shrink-0 text-slate-800 font-medium w-[60px]">CNIC No.</span>
                     <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
-                    <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                    <div className="grow min-w-0 border-b border-slate-500 flex items-baseline px-1 pb-0.5">
                       {isViewingIssued ? (
                         <span className="font-bold text-slate-900 font-mono">{formatSlipCnic(activeRecord?.cnic)}</span>
                       ) : (
@@ -1212,7 +1211,7 @@ export default function ManualReceiptsPage() {
                           placeholder="XXXXX-XXXXXXX-X"
                           maxLength={15}
                           required
-                          className="w-full bg-transparent border-0 font-bold text-slate-900 font-mono focus:outline-hidden text-[11px]"
+                          className="w-full min-w-0 bg-transparent border-0 font-bold text-slate-900 font-mono focus:outline-hidden text-[11px]"
                         />
                       )}
                     </div>
@@ -1220,38 +1219,38 @@ export default function ManualReceiptsPage() {
                 </div>
 
                 {/* Right: Father's Name & Membership No */}
-                <div className="space-y-1">
-                  <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
-                    <span className="shrink-0 text-slate-800 font-medium w-[165px]">Father&apos;s / Husband&apos;s Name</span>
-                    <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
-                    <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                <div className="space-y-1.5 sm:space-y-1 min-w-0">
+                  <div className="flex flex-col sm:flex-row sm:items-baseline print:flex-row print:items-baseline min-h-[22px] text-[11px] leading-tight gap-0.5 sm:gap-0">
+                    <span className="shrink-0 text-slate-800 font-medium sm:w-[165px] print:w-[165px]">Father&apos;s / Husband&apos;s Name</span>
+                    <span className="hidden sm:inline print:inline shrink-0 text-slate-500 font-normal px-1">:</span>
+                    <div className="grow min-w-0 w-full sm:w-auto border-b border-slate-500 flex items-baseline px-1 pb-0.5">
                       {isViewingIssued ? (
-                        <span className="font-bold text-slate-900">{activeRecord?.fatherOrHusbandName || '—'}</span>
+                        <span className="font-bold text-slate-900 break-words">{activeRecord?.fatherOrHusbandName || '—'}</span>
                       ) : (
                         <input
                           type="text"
                           value={fatherOrHusbandName}
                           onChange={(e) => setFatherOrHusbandName(e.target.value)}
                           placeholder="Father's / Husband's Name"
-                          className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                          className="w-full min-w-0 bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
                         />
                       )}
                     </div>
                   </div>
 
-                  <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
-                    <span className="shrink-0 text-slate-800 font-medium w-[165px]">Membership No.</span>
-                    <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
-                    <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                  <div className="flex flex-col sm:flex-row sm:items-baseline print:flex-row print:items-baseline min-h-[22px] text-[11px] leading-tight gap-0.5 sm:gap-0">
+                    <span className="shrink-0 text-slate-800 font-medium sm:w-[165px] print:w-[165px]">Membership No.</span>
+                    <span className="hidden sm:inline print:inline shrink-0 text-slate-500 font-normal px-1">:</span>
+                    <div className="grow min-w-0 w-full sm:w-auto border-b border-slate-500 flex items-baseline px-1 pb-0.5">
                       {isViewingIssued ? (
-                        <span className="font-bold text-slate-900 font-mono">{activeRecord?.membershipNumber || '—'}</span>
+                        <span className="font-bold text-slate-900 font-mono break-all">{activeRecord?.membershipNumber || '—'}</span>
                       ) : (
                         <input
                           type="text"
                           value={membershipNumber}
                           onChange={(e) => setMembershipNumber(e.target.value)}
                           placeholder="Membership No."
-                          className="w-full bg-transparent border-0 font-bold text-slate-900 font-mono focus:outline-hidden text-[11px]"
+                          className="w-full min-w-0 bg-transparent border-0 font-bold text-slate-900 font-mono focus:outline-hidden text-[11px]"
                         />
                       )}
                     </div>
@@ -1276,13 +1275,13 @@ export default function ManualReceiptsPage() {
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-4 px-1">
+              <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-2.5 md:gap-4 print:gap-4 px-1">
                 {/* Left: Plot No */}
-                <div className="space-y-1">
+                <div className="space-y-1 min-w-0">
                   <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
-                    <span className="shrink-0 text-slate-800 font-medium w-[110px]">Plot No.</span>
+                    <span className="shrink-0 text-slate-800 font-medium w-[65px] sm:w-[110px] print:w-[110px]">Plot No.</span>
                     <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
-                    <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                    <div className="grow min-w-0 border-b border-slate-500 flex items-baseline px-1 pb-0.5">
                       {isViewingIssued ? (
                         <span className="font-bold text-slate-900">{activeRecord?.plotNumber || '—'}</span>
                       ) : (
@@ -1291,7 +1290,7 @@ export default function ManualReceiptsPage() {
                           value={plotNumber}
                           onChange={(e) => setPlotNumber(e.target.value)}
                           placeholder="Plot No."
-                          className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                          className="w-full min-w-0 bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
                         />
                       )}
                     </div>
@@ -1299,11 +1298,11 @@ export default function ManualReceiptsPage() {
                 </div>
 
                 {/* Right: Block, Plot Size, Plot Type */}
-                <div className="space-y-1">
+                <div className="space-y-1 min-w-0">
                   <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
                     <span className="shrink-0 text-slate-800 font-medium w-[65px]">Block</span>
                     <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
-                    <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                    <div className="grow min-w-0 border-b border-slate-500 flex items-baseline px-1 pb-0.5">
                       {isViewingIssued ? (
                         <span className="font-bold text-slate-900">{activeRecord?.blockName || '—'}</span>
                       ) : (
@@ -1312,7 +1311,7 @@ export default function ManualReceiptsPage() {
                           value={blockName}
                           onChange={(e) => setBlockName(e.target.value)}
                           placeholder="Block"
-                          className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                          className="w-full min-w-0 bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
                         />
                       )}
                     </div>
@@ -1321,7 +1320,7 @@ export default function ManualReceiptsPage() {
                   <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
                     <span className="shrink-0 text-slate-800 font-medium w-[65px]">Plot Size</span>
                     <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
-                    <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                    <div className="grow min-w-0 border-b border-slate-500 flex items-baseline px-1 pb-0.5">
                       {isViewingIssued ? (
                         <span className="font-bold text-slate-900">{activeRecord?.plotSize || '—'}</span>
                       ) : (
@@ -1330,24 +1329,24 @@ export default function ManualReceiptsPage() {
                           value={plotSize}
                           onChange={(e) => setPlotSize(e.target.value)}
                           placeholder="Plot Size"
-                          className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                          className="w-full min-w-0 bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
                         />
                       )}
                     </div>
                     <span className="shrink-0 text-slate-600 text-[10px] pl-1.5 self-center">Marla ()</span>
                   </div>
 
-                  <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
+                  <div className="flex flex-wrap sm:flex-nowrap print:flex-nowrap items-baseline min-h-[22px] text-[11px] leading-tight gap-y-0.5">
                     <span className="shrink-0 text-slate-800 font-medium w-[65px]">Plot Type</span>
                     <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
-                    <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                    <div className="grow min-w-0 border-b border-slate-500 flex items-baseline px-1 pb-0.5">
                       {isViewingIssued ? (
                         <span className="font-bold text-slate-900">{activeRecord?.plotType || 'Residential'}</span>
                       ) : (
                         <select
                           value={plotType}
                           onChange={(e) => setPlotType(e.target.value as any)}
-                          className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                          className="w-full min-w-[95px] bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
                         >
                           <option value="Residential">Residential</option>
                           <option value="Commercial">Commercial</option>
@@ -1355,7 +1354,7 @@ export default function ManualReceiptsPage() {
                         </select>
                       )}
                     </div>
-                    <span className="shrink-0 text-slate-600 text-[10px] pl-1.5 self-center">(Residential / Commercial / Farm Houses)</span>
+                    <span className="w-full sm:w-auto print:w-auto sm:shrink-0 print:shrink-0 text-slate-600 text-[9.5px] sm:text-[10px] pl-[77px] sm:pl-1.5 print:pl-1.5 self-center">(Residential / Commercial / Farm Houses)</span>
                   </div>
                 </div>
               </div>
@@ -1377,9 +1376,9 @@ export default function ManualReceiptsPage() {
                 </span>
               </div>
 
-              <div className="grid grid-cols-12 gap-3 px-1">
+              <div className="grid grid-cols-1 md:grid-cols-12 print:grid-cols-12 gap-3 px-1">
                 {/* Left: Payment Category Boxes */}
-                <div className="col-span-6 pr-2">
+                <div className="md:col-span-6 print:col-span-6 md:pr-2 print:pr-2 min-w-0">
                   <div className="text-[10px] font-black uppercase tracking-wider text-slate-800 mb-1.5">
                     PAYMENT CATEGORY
                   </div>
@@ -1422,7 +1421,7 @@ export default function ManualReceiptsPage() {
                   {paymentCategory === 'Other' && (
                     <div className="mt-2 flex items-baseline gap-1.5 text-[11px]">
                       <span className="shrink-0 text-slate-700 font-semibold">Other Specify:</span>
-                      <div className="grow border-b border-slate-500 flex items-baseline pb-0.5">
+                      <div className="grow min-w-0 border-b border-slate-500 flex items-baseline pb-0.5">
                         {isViewingIssued ? (
                           <span className="font-bold text-slate-900">{activeRecord?.otherCategoryLabel || '—'}</span>
                         ) : (
@@ -1433,7 +1432,7 @@ export default function ManualReceiptsPage() {
                             placeholder="Specify payment category..."
                             maxLength={40}
                             required={paymentCategory === 'Other'}
-                            className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                            className="w-full min-w-0 bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
                           />
                         )}
                       </div>
@@ -1442,12 +1441,12 @@ export default function ManualReceiptsPage() {
                 </div>
 
                 {/* Right: Membership Plan Boxes & On Account Of */}
-                <div className="col-span-6 border-l border-dashed border-slate-300 pl-3 flex flex-col justify-between">
+                <div className="md:col-span-6 print:col-span-6 border-t pt-3 md:border-t-0 md:pt-0 md:border-l print:border-t-0 print:pt-0 print:border-l border-dashed border-slate-300 md:pl-3 print:pl-3 flex flex-col justify-between min-w-0">
                   <div>
                     <div className="text-[10px] font-black uppercase tracking-wider text-slate-800 mb-1.5">
                       MEMBERSHIP PLAN
                     </div>
-                    <div className="flex items-center gap-6 mt-1 mb-2">
+                    <div className="flex flex-wrap items-center gap-4 sm:gap-6 mt-1 mb-2">
                       {['Full Payment', 'Installments'].map((plan) => {
                         const isChecked = isViewingIssued
                           ? activeRecord?.membershipPlan === plan
@@ -1488,9 +1487,9 @@ export default function ManualReceiptsPage() {
                     <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
                       <span className="shrink-0 text-slate-800 font-medium w-[90px]">On Account Of</span>
                       <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
-                      <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                      <div className="grow min-w-0 border-b border-slate-500 flex items-baseline px-1 pb-0.5">
                         {isViewingIssued ? (
-                          <span className="font-bold text-slate-900">{activeRecord?.onAccountOf}</span>
+                          <span className="font-bold text-slate-900 break-words">{activeRecord?.onAccountOf}</span>
                         ) : (
                           <input
                             type="text"
@@ -1498,7 +1497,7 @@ export default function ManualReceiptsPage() {
                             onChange={(e) => setOnAccountOf(e.target.value)}
                             placeholder="On Account Of"
                             required
-                            className="w-full bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                            className="w-full min-w-0 bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
                           />
                         )}
                       </div>
@@ -1512,7 +1511,7 @@ export default function ManualReceiptsPage() {
             {/* 6. AMOUNT RECEIVED & IN WORDS                             */}
             {/* ═════════════════════════════════════════════════════════ */}
             <div
-              className="shrink-0 mb-1.5 rounded-lg border border-[#cbd8cb] p-2 flex items-center justify-between gap-3 shadow-2xs"
+              className="shrink-0 mb-1.5 rounded-lg border border-[#cbd8cb] p-2.5 sm:p-2 flex flex-col sm:flex-row print:flex-row sm:items-center print:items-center justify-between gap-2.5 sm:gap-3 shadow-2xs"
               style={{ backgroundColor: '#ebf1eb' }}
             >
               {/* Amount Box: PKR 71,130/- */}
@@ -1540,7 +1539,7 @@ export default function ManualReceiptsPage() {
                       onChange={(e) => setAmount(e.target.value)}
                       placeholder="0"
                       required
-                      className="w-32 border-0 bg-transparent font-mono font-black text-sm sm:text-base text-slate-900 focus:outline-hidden"
+                      className="w-28 sm:w-32 print:w-32 min-w-0 border-0 bg-transparent font-mono font-black text-sm sm:text-base text-slate-900 focus:outline-hidden"
                     />
                     <span className="font-mono font-black text-xs text-slate-700">/-</span>
                   </div>
@@ -1548,11 +1547,11 @@ export default function ManualReceiptsPage() {
               </div>
 
               {/* In Words */}
-              <div className="grow border-l border-slate-300 pl-3 flex flex-col justify-center">
+              <div className="grow min-w-0 border-t pt-2 sm:border-t-0 sm:pt-0 sm:border-l print:border-t-0 print:pt-0 print:border-l border-slate-300 sm:pl-3 print:pl-3 flex flex-col justify-center">
                 <span className="text-[9.5px] font-bold text-slate-600 uppercase tracking-wider mb-0.5">
                   IN WORDS
                 </span>
-                <div className="border-b border-slate-400 pb-0.5 text-[11px] font-bold text-slate-900 leading-tight font-serif">
+                <div className="border-b border-slate-400 pb-0.5 text-[11px] font-bold text-slate-900 leading-tight font-serif break-words">
                   {numericAmount > 0 ? calculatedAmountInWords : '—'}
                 </div>
               </div>
@@ -1561,14 +1560,14 @@ export default function ManualReceiptsPage() {
             {/* ═════════════════════════════════════════════════════════ */}
             {/* 7. LOWER 3 CARDS: Instructions, Hash, Verification QR    */}
             {/* ═════════════════════════════════════════════════════════ */}
-            <div className="shrink-0 mb-1 grid grid-cols-12 gap-3 px-1">
+            <div className="shrink-0 mb-1 grid grid-cols-1 sm:grid-cols-12 print:grid-cols-12 gap-3 px-1">
               {/* Col 1: Special Instructions */}
-              <div className="col-span-6 flex flex-col">
+              <div className="sm:col-span-6 print:col-span-6 flex flex-col min-w-0">
                 <div className="flex items-center gap-1.5 mb-1 text-slate-800 font-bold text-[10px]">
-                  <Info className="w-3 h-3 text-slate-600" />
+                  <Info className="w-3 h-3 text-slate-600 shrink-0" />
                   <span>SPECIAL INSTRUCTIONS</span>
                 </div>
-                <div className="border border-slate-400 rounded-md bg-white p-2 h-[120px] flex flex-col justify-center text-[9px] text-slate-700 leading-relaxed shadow-2xs">
+                <div className="border border-slate-400 rounded-md bg-white p-2 min-h-[100px] sm:h-[120px] print:h-[120px] flex flex-col justify-center text-[9px] text-slate-700 leading-relaxed shadow-2xs">
                   <ol className="list-decimal pl-3 space-y-1 font-medium">
                     <li>Please make sure to pay the installment before 01st day of each month.</li>
                     <li>Don&apos;t forget to receive the duly stamped receipt from the treasurer.</li>
@@ -1578,12 +1577,12 @@ export default function ManualReceiptsPage() {
               </div>
 
               {/* Col 2: Security Hash Box */}
-              <div className="col-span-3 flex flex-col">
+              <div className="sm:col-span-3 print:col-span-3 flex flex-col min-w-0">
                 <div className="flex items-center gap-1.5 mb-1 text-slate-800 font-bold text-[9.5px]">
-                  <Lock className="w-3 h-3 text-slate-600" />
+                  <Lock className="w-3 h-3 text-slate-600 shrink-0" />
                   <span>SECURITY HASH</span>
                 </div>
-                <div className="border border-slate-400 rounded-md bg-white p-2 h-[120px] flex flex-col justify-center items-center text-center shadow-2xs">
+                <div className="border border-slate-400 rounded-md bg-white p-2 min-h-[90px] sm:h-[120px] print:h-[120px] flex flex-col justify-center items-center text-center shadow-2xs">
                   <span className="text-[8.5px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
                     DIGITAL SIGNATURE
                   </span>
@@ -1600,12 +1599,12 @@ export default function ManualReceiptsPage() {
               </div>
 
               {/* Col 3: Receipt Verification QR */}
-              <div className="col-span-3 flex flex-col">
+              <div className="sm:col-span-3 print:col-span-3 flex flex-col min-w-0">
                 <div className="flex items-center gap-1.5 mb-1 text-slate-800 font-bold text-[10px]">
-                  <ShieldCheck className="w-3 h-3 text-slate-600" />
+                  <ShieldCheck className="w-3 h-3 text-slate-600 shrink-0" />
                   <span>RECEIPT VERIFICATION</span>
                 </div>
-                <div className="border border-slate-400 rounded-md bg-white p-1.5 h-[120px] flex flex-col justify-between items-center text-center shadow-2xs">
+                <div className="border border-slate-400 rounded-md bg-white p-1.5 min-h-[120px] sm:h-[120px] print:h-[120px] flex flex-col justify-between items-center text-center shadow-2xs">
                   <div className="w-[74px] h-[74px] flex items-center justify-center overflow-hidden">
                     {isViewingIssued && activeQrUri ? (
                       <img
@@ -1634,10 +1633,10 @@ export default function ManualReceiptsPage() {
             {/* 8. FOOTER: Exact society footer from picture              */}
             {/* ═════════════════════════════════════════════════════════ */}
             <div className="shrink-0 pt-1 mt-1 border-t-2 border-[#1c3829] text-center select-none">
-              <div className="text-[9.5px] font-black tracking-wider text-[#1c3829] uppercase">
+              <div className="text-[9.5px] font-black tracking-wider text-[#1c3829] uppercase break-words">
                 Prime View Cooperative Housing Society Limited
               </div>
-              <div className="text-[7.5px] font-semibold text-slate-600 tracking-tight mt-0.5">
+              <div className="text-[7.5px] font-semibold text-slate-600 tracking-tight mt-0.5 break-words">
                 Head Office: {SOCIETY_CONTACT.headOffice} &bull; Site Office: {SOCIETY_CONTACT.siteOffice} &bull; Contact: {SOCIETY_CONTACT.phones}
               </div>
             </div>
@@ -1651,8 +1650,8 @@ export default function ManualReceiptsPage() {
           MODAL: CANCELLATION REASON CONFIRMATION
          ───────────────────────────────────────────────────────────── */}
       {showCancelModal && activeRecord && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center gap-3 text-rose-600">
               <span className="p-2.5 rounded-2xl bg-rose-50">
                 <ShieldAlert className="w-6 h-6" />

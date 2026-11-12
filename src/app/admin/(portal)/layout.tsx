@@ -160,6 +160,9 @@ export default function AdminPortalLayout({
   } else if (pathname.includes('/admin/sales-history')) {
     pageTitle = 'Sales History';
     pageSubtitle = 'Audit Ledger & Revenue Attribution';
+  } else if (pathname.includes('/admin/manual-receipts')) {
+    pageTitle = 'Manual Receipts';
+    pageSubtitle = 'Direct Issue & Register';
   } else if (pathname.includes('/admin/receipts')) {
     pageTitle = 'Receipt Verification';
     pageSubtitle = 'Payment Approvals & Bank Slips';
@@ -188,7 +191,7 @@ export default function AdminPortalLayout({
             onOpenMobileMenu={() => setMobileOpen(true)}
           />
         </div>
-        <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 bg-[#F4F7F5] print:p-0 print:m-0 print:bg-white print:overflow-visible print:h-auto print:block">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 md:p-6 lg:p-8 bg-[#F4F7F5] print:p-0 print:m-0 print:bg-white print:overflow-visible print:h-auto print:block">
           {children}
         </main>
       </div>
