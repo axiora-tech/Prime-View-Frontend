@@ -209,6 +209,21 @@ export const executiveTeamProfiles: TeamMemberProfile[] = [
       "Advisory, Compliance and Financial Management",
     ],
   },
+
+  // 4. Engineering & Development (/engineering-development)
+  {
+    id: "eng-1",
+    name: "Engr. Waqar Ahmad",
+    title: "Civil Engineer",
+    role: "Roman Builders and Developers (Pvt.) Ltd.",
+    email: "info@primeview.pk",
+    category: "Engineering & Development",
+    photoPath: "/new assests/team/team new/waqar.jpeg",
+    photoDiscovered: true,
+    bioBullets: [
+      "Civil Engineer",
+    ],
+  },
 ];
 
 export const membershipCriteriaList: string[] = [
