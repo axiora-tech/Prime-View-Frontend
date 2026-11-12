@@ -76,10 +76,13 @@ export default function VerifySlipPage() {
               <Building2 className="w-5 h-5" />
             </div>
             <div>
-              <div className="font-bold tracking-tight text-white flex items-center gap-1.5 text-base">
-                Prime View Housing Society
+              <div className="font-serif font-black tracking-[0.12em] text-white leading-tight text-sm sm:text-base uppercase">
+                PRIME VIEW COOPERATIVE
               </div>
-              <p className="text-[11px] text-slate-400 font-mono tracking-wide">
+              <div className="font-serif font-black tracking-[0.18em] text-emerald-100/95 leading-tight text-[11px] sm:text-xs uppercase">
+                HOUSING SOCIETY
+              </div>
+              <p className="text-[11px] text-slate-400 font-mono tracking-wide mt-0.5">
                 Govt Reg # 411/Abbottabad &bull; Public Verification Registry
               </p>
             </div>
@@ -807,7 +810,7 @@ export default function VerifySlipPage() {
                   <span className="font-mono font-bold text-amber-300 break-all">{slipNumber || 'N/A'}</span>
                 </p>
                 <p className="text-xs text-slate-400 max-w-sm mx-auto leading-relaxed">
-                  This slip number does not match any receipt in the Prime View Housing Society registry. Physical
+                  This slip number does not match any receipt in the Prime View Cooperative Housing Society registry. Physical
                   slips with unrecognized reference numbers may be invalid.
                 </p>
               </div>
@@ -842,7 +845,7 @@ export default function VerifySlipPage() {
 
       {/* Footer */}
       <footer className="relative z-10 border-t border-slate-800/80 py-4 text-center text-xs text-slate-500 font-mono no-print">
-        &copy; {new Date().getFullYear()} Prime View Housing Society &bull; All Rights Reserved
+        &copy; {new Date().getFullYear()} Prime View Cooperative Housing Society &bull; All Rights Reserved
       </footer>
 
       {/* Global print style */}
