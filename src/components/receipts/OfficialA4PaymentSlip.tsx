@@ -294,17 +294,39 @@ export function buildSlipDataFromSubmission(
     sub.paymentType === 'full_payment'
   );
 
-  const isInstallmentCategory = isInstallment;
-  const isFullSettlementCategory = (feeType === 'plot_one_time' || (sub.paymentType === 'one_time' && instNum === null));
+  const isBalloon =
+    (sub as any).paymentKind === 'balloon' ||
+    Boolean((sub as any).previewData?.onAccountOf) ||
+    Boolean((sub as any).onAccountOf) ||
+    (Array.isArray((sub as any).allocations) && (sub as any).allocations.length > 0);
+
+  const isInstallmentCategory = isInstallment || isBalloon;
+  const isFullSettlementCategory = !isBalloon && (feeType === 'plot_one_time' || (sub.paymentType === 'one_time' && instNum === null));
   const isBookingCategory = false;
   const isTransferFeeCategory = false;
-  const isDownPaymentCategory = feeType === 'plot_downpayment';
+  const isDownPaymentCategory = !isBalloon && feeType === 'plot_downpayment';
 
-  const isInstallmentsPlan = isInstallment || isDownPaymentCategory;
-  const isFullPaymentPlan = isFullPayment || isFullSettlementCategory || (!isInstallmentsPlan && isExplicitOneTime);
+  const isInstallmentsPlan = isInstallment || isDownPaymentCategory || isBalloon;
+  const isFullPaymentPlan = !isBalloon && (isFullPayment || isFullSettlementCategory || (!isInstallmentsPlan && isExplicitOneTime));
 
   let onAccountOf = '';
-  if (feeType === 'plot_biannual' || feeType.includes('biannual')) {
+  if ((sub as any).onAccountOf) {
+    onAccountOf = (sub as any).onAccountOf;
+  } else if ((sub as any).previewData?.onAccountOf) {
+    onAccountOf = (sub as any).previewData.onAccountOf;
+  } else if (Array.isArray((sub as any).allocations) && (sub as any).allocations.length > 0) {
+    onAccountOf = (sub as any).allocations
+      .map((a: any) => {
+        if (a.identifier) return a.identifier;
+        const ft = (a.feeType || '').toLowerCase();
+        const num = a.installmentNumber;
+        if (ft === 'plot_biannual' || ft.includes('biannual')) return `Bi-annual${num || 1}`;
+        if (ft === 'plot_downpayment') return 'Downpayment';
+        if (ft === 'plot_possession') return 'Possession';
+        return `Installment${num || 1}`;
+      })
+      .join(', ');
+  } else if (feeType === 'plot_biannual' || feeType.includes('biannual')) {
     onAccountOf = instNum !== null ? `Bi-Annual #${instNum}` : 'Bi-Annual';
   } else if (isInstallment) {
     onAccountOf = instNum !== null ? `Monthly installment #${instNum}` : 'Monthly installment';

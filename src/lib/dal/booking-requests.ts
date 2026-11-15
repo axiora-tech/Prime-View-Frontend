@@ -80,6 +80,19 @@ export async function createBookingRequest(
       referenceId: res.referenceId,
     };
   }
+
+  if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+    try {
+      const channel = new BroadcastChannel('prime-view-sync');
+      channel.postMessage({
+        type: 'BOOKING_REQUEST_CREATED',
+        requestId: res.data.request?.id,
+        plotId: res.data.request?.plotId,
+      });
+      channel.close();
+    } catch {}
+  }
+
   return {
     ok: true,
     request: res.data.request,
@@ -171,6 +184,18 @@ export async function cancelBookingRequest(
   if (!res.ok) {
     return { ok: false, error: res.error, message: res.error || 'Failed to cancel request.' };
   }
+
+  if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+    try {
+      const channel = new BroadcastChannel('prime-view-sync');
+      channel.postMessage({
+        type: 'BOOKING_REQUEST_CANCELLED',
+        requestId,
+      });
+      channel.close();
+    } catch {}
+  }
+
   return { ok: true, message: res.data?.message };
 }
 
@@ -189,6 +214,19 @@ export async function approveBookingRequest(
   if (!res.ok) {
     return { ok: false, error: res.error, message: res.error || 'Failed to approve request.' };
   }
+
+  if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+    try {
+      const channel = new BroadcastChannel('prime-view-sync');
+      channel.postMessage({
+        type: 'BOOKING_REQUEST_APPROVED',
+        requestId,
+        bookingId: res.data?.bookingId,
+      });
+      channel.close();
+    } catch {}
+  }
+
   return {
     ok: true,
     bookingId: res.data?.bookingId,
@@ -213,5 +251,17 @@ export async function rejectBookingRequest(
   if (!res.ok) {
     return { ok: false, error: res.error, message: res.error || 'Failed to reject request.' };
   }
+
+  if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+    try {
+      const channel = new BroadcastChannel('prime-view-sync');
+      channel.postMessage({
+        type: 'BOOKING_REQUEST_REJECTED',
+        requestId,
+      });
+      channel.close();
+    } catch {}
+  }
+
   return { ok: true, message: res.data?.message };
 }

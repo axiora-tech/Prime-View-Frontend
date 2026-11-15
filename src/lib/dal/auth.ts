@@ -18,6 +18,7 @@ export interface LoginResult {
   lockedUntil?: number;
   session?: MemberSession;
   isSuspended?: boolean;
+  suspensionReason?: string;
 }
 
 
@@ -56,6 +57,7 @@ export async function login(identifier: string, password: string, turnstileToken
           ok: false,
           isSuspended: true,
           error: typeof msg === 'string' ? msg : 'Your account is suspended. Please contact admin.',
+          suspensionReason: err?.suspensionReason || err?.reason || undefined,
         };
       }
       if (msg) {

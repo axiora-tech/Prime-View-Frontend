@@ -93,6 +93,33 @@ export default function MyBookingRequestsPage() {
     }
   }, [session, fetchRequests]);
 
+  // Live synchronization via BroadcastChannel
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('BroadcastChannel' in window)) return;
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel('prime-view-sync');
+      channel.onmessage = (event) => {
+        const type = event?.data?.type;
+        if (
+          type === 'BOOKING_REQUEST_CREATED' ||
+          type === 'BOOKING_REQUEST_APPROVED' ||
+          type === 'BOOKING_REQUEST_REJECTED' ||
+          type === 'BOOKING_REQUEST_CANCELLED' ||
+          type === 'PLOT_BOOKED' ||
+          type === 'PLOT_UNLOCKED' ||
+          type === 'SYNC'
+        ) {
+          fetchRequests();
+        }
+      };
+    } catch {}
+
+    return () => {
+      if (channel) channel.close();
+    };
+  }, [fetchRequests]);
+
   const handleStatusChange = (st: string) => {
     if (loading && statusFilter === st) return;
     setStatusFilter(st);

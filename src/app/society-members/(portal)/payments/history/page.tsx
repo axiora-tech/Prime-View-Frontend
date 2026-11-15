@@ -15,12 +15,14 @@ import {
   Loader2,
 } from 'lucide-react';
 import { MemberHistorySkeleton } from '@/components/ui/skeleton';
+import { OfficialInstallmentStatementModal } from '@/components/receipts/OfficialInstallmentStatementModal';
 
 export default function PaymentHistoryPage() {
-  const { transactions, plots, fetchPaymentHistory, fetchPlots, profile, isLoading } = useMemberStore();
+  const { transactions, plots, schedules, fetchPaymentHistory, fetchPlots, fetchPayments, profile, isLoading } = useMemberStore();
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const filterAbortRef = useRef<AbortController | null>(null);
   const [selectedFilter, setSelectedFilter] = useState('all');
+  const [showStatementModal, setShowStatementModal] = useState(false);
 
   useEffect(() => {
     if (!isLoading) {
@@ -28,10 +30,11 @@ export default function PaymentHistoryPage() {
     }
   }, [isLoading]);
 
-  // Load plot options for the dropdown on initial page entry
+  // Load plot options and schedules on initial page entry
   useEffect(() => {
     fetchPlots();
-  }, [fetchPlots]);
+    fetchPayments();
+  }, [fetchPlots, fetchPayments]);
 
   // When selected filter changes: refresh payment history only
   useEffect(() => {
@@ -77,38 +80,17 @@ export default function PaymentHistoryPage() {
     return clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
   };
 
-  // Client-side CSV Statement Generator (Section 2.6)
+  // Active statement schedule based on selected plot filter
+  const activeSchedule = React.useMemo(() => {
+    if (selectedFilter && selectedFilter !== 'all') {
+      return schedules.find((s) => s.plotId === selectedFilter) || null;
+    }
+    return schedules.find((s) => s.paymentType === 'installment') || schedules[0] || null;
+  }, [schedules, selectedFilter]);
+
+  // Open Official Installment Statement PDF Preview & Print
   const downloadStatement = () => {
-    if (transactions.length === 0) return;
-
-    const headers = ['Date', 'Plot Number', 'Description', 'Amount (PKR)', 'Status', 'Reference'];
-    const rows = transactions.map((t) => [
-      t.date,
-      formatPlotNumber(t.plotNumber, t.plotId),
-      `"${t.description.replace(/"/g, '""')}"`,
-      t.amount,
-      formatStatus(t.status).toUpperCase(),
-      t.transactionRef || 'N/A',
-    ]);
-
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      `Prime View Housing Society - Official Account Statement\n` +
-      `Member: ${profile?.fullName || 'Member'}\n` +
-      `CNIC: ${profile?.cnic || 'N/A'}\n` +
-      `Generated: ${new Date().toLocaleDateString()}\n\n` +
-      [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute(
-      'download',
-      `Prime_View_Statement_${profile?.fullName?.replace(/\s+/g, '_') || 'Member'}_${Date.now()}.csv`
-    );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    setShowStatementModal(true);
   };
 
   return (
@@ -160,7 +142,7 @@ export default function PaymentHistoryPage() {
             {/* Download Statement Button (full width, 44px on phone) */}
             <button
               onClick={downloadStatement}
-              disabled={transactions.length === 0}
+              disabled={transactions.length === 0 && schedules.length === 0}
               className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-bold bg-[#43612B] hover:bg-[#365222] disabled:opacity-40 text-white flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer"
             >
               <Download className="w-4 h-4" />
@@ -325,6 +307,15 @@ export default function PaymentHistoryPage() {
               </table>
             </div>
           </div>
+        )}
+
+        {/* ── Official Installment Statement A4 PDF Modal ── */}
+        {showStatementModal && (
+          <OfficialInstallmentStatementModal
+            schedule={activeSchedule}
+            profile={profile}
+            onClose={() => setShowStatementModal(false)}
+          />
         )}
       </main>
     </div>

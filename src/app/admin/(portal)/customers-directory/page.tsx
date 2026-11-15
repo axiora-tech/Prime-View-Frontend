@@ -40,6 +40,7 @@ import {
   getCustomersDirectory,
   getAdminCustomerById,
   assignCustomerStrike,
+  revokeCustomerStrike,
   toggleCustomerSuspension,
   resetCustomerPassword,
   issuePortalCredentials,
@@ -48,6 +49,7 @@ import {
   CustomerDirectoryPlot
 } from '@/lib/dal/customers';
 import { AdminSession } from '@/lib/mock/types';
+import { formatDateDDMMYYYY } from '@/lib/utils/dateFormatter';
 import { syncQueryToUrl } from '@/lib/hooks/useInstantTableFilter';
 import { formatCnic } from '@/lib/utils/cnic';
 import { AdminActionToast } from '@/components/admin/AdminActionToast';
@@ -101,6 +103,14 @@ function CustomersDirectoryContent() {
   const [strikeCustomer, setStrikeCustomer] = useState<CustomerDirectoryEntry | null>(null);
   const [strikeReason, setStrikeReason] = useState<string>('');
   const [strikeSubmitting, setStrikeSubmitting] = useState<boolean>(false);
+
+  const [revokingStrike, setRevokingStrike] = useState<{
+    customer: CustomerDirectoryEntry;
+    strike: CustomerDirectoryEntry['strikeHistory'][0];
+    strikeIndex: number;
+  } | null>(null);
+  const [revokeReason, setRevokeReason] = useState<string>('');
+  const [revokeSubmitting, setRevokeSubmitting] = useState<boolean>(false);
 
   const [suspensionCustomer, setSuspensionCustomer] = useState<CustomerDirectoryEntry | null>(null);
   const [suspensionReason, setSuspensionReason] = useState<string>('');
@@ -459,6 +469,65 @@ function CustomersDirectoryContent() {
       });
       setStrikeCustomer(null);
       setStrikeReason('');
+      clearCachePrefix('GET:/customers');
+      loadData(session, page, search, statusFilter, false);
+    }
+  };
+
+  // Handle Strike Revocation Submit
+  const handleRevokeStrike = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!session || !revokingStrike) return;
+    const reasonTrimmed = revokeReason.trim();
+    if (!reasonTrimmed) {
+      setFeedback({ type: 'error', message: 'A mandatory removal reason must be provided to revoke a strike.' });
+      return;
+    }
+    setRevokeSubmitting(true);
+
+    const res = await runLane1({
+      screen: 'customers-directory',
+      isSave: true,
+      fn: async () => revokeCustomerStrike(session, {
+        customerId: revokingStrike.customer.id,
+        strikeId: revokingStrike.strike.id,
+        reason: reasonTrimmed,
+      }),
+    });
+    setRevokeSubmitting(false);
+
+    if (!res.ok) {
+      setFeedback({ type: 'error', message: toSafeErrorMessage(res.message || res.error || 'Failed to remove strike.') });
+    } else {
+      setFeedback({
+        type: 'success',
+        message: `Strike #${revokingStrike.strikeIndex} revoked successfully. Active strike count is now ${res.strikeCount ?? 0}.`,
+      });
+
+      // Update dossier view customer in-place
+      if (dossierCustomer && dossierCustomer.id === revokingStrike.customer.id) {
+        const updatedStrikes = (dossierCustomer.strikeHistory || []).map((s) => {
+          if (s.id === revokingStrike.strike.id) {
+            return {
+              ...s,
+              status: 'revoked' as const,
+              revokedAt: new Date().toISOString(),
+              revokedByName: session.fullName || session.username,
+              revokedReason: reasonTrimmed,
+            };
+          }
+          return s;
+        });
+        const newCount = res.strikeCount ?? Math.max(0, (dossierCustomer.strikeCount || 0) - 1);
+        setDossierCustomer({
+          ...dossierCustomer,
+          strikeCount: newCount,
+          strikeHistory: updatedStrikes,
+        });
+      }
+
+      setRevokingStrike(null);
+      setRevokeReason('');
       clearCachePrefix('GET:/customers');
       loadData(session, page, search, statusFilter, false);
     }
@@ -1590,7 +1659,7 @@ function CustomersDirectoryContent() {
                           </div>
                           <div className="text-right shrink-0 space-y-1">
                             <div className="font-bold font-mono text-slate-900 text-sm">PKR {p.price.toLocaleString()}</div>
-                            <div className="text-[10px] text-slate-400">Booked: {p.bookingDate}</div>
+                            <div className="text-[10px] text-slate-400">Booked: {p.bookingDate ? formatDateDDMMYYYY(p.bookingDate) : '—'}</div>
                             {p.bookingId && (dossierCustomer.registrationStatus !== 'minimal' || !isHeld) && (
                               <div className="pt-0.5">
                                 <button
@@ -1786,11 +1855,115 @@ function CustomersDirectoryContent() {
               </div>
 
               {/* Compliance & Strike Record */}
+              {/* ── Administrative Suspension History (Admin Customer Details Only) ── */}
+              {(dossierCustomer.accountStatus === 'suspended' || ((dossierCustomerDetail as any)?.suspensionHistory?.length || dossierCustomer.suspensionHistory?.length || 0) > 0) && (
+                <div className="space-y-2 pt-1">
+                  <div className="font-bold text-slate-800 flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                      <Ban className="w-4 h-4 text-rose-600" />
+                      <span>Administrative Suspension History</span>
+                    </span>
+                    {dossierCustomer.accountStatus === 'suspended' ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-rose-100 text-rose-800 border border-rose-300 font-mono">
+                        Currently Suspended
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300 font-mono">
+                        Active (Prior Suspension Resolved)
+                      </span>
+                    )}
+                  </div>
+
+                  {(() => {
+                    const records: any[] = ((dossierCustomerDetail as any)?.suspensionHistory || dossierCustomer.suspensionHistory || []);
+                    if (records.length === 0) {
+                      const curReason = (dossierCustomerDetail as any)?.suspensionReason || dossierCustomer.suspensionReason;
+                      const hasReason = curReason && typeof curReason === 'string' &&
+                        curReason.trim() &&
+                        curReason.trim().toLowerCase() !== 'none specified' &&
+                        curReason.trim().toLowerCase() !== 'none' &&
+                        curReason.trim().toLowerCase() !== 'null' &&
+                        curReason.trim().toLowerCase() !== 'undefined';
+
+                      return (
+                        <div className="p-3.5 rounded-xl border border-rose-200 bg-rose-50/60 space-y-1.5">
+                          <div className="flex items-center justify-between font-bold text-rose-900 text-xs">
+                            <span>Account Suspension</span>
+                            <span className="text-[10px] text-rose-700 font-mono">Status: Suspended</span>
+                          </div>
+                          <div className="text-xs text-slate-800 bg-white/80 p-2.5 rounded-lg border border-rose-200 font-medium">
+                            <span className="text-[10px] font-mono font-bold text-slate-500 uppercase tracking-wider block mb-0.5">
+                              Administrative Reason:
+                            </span>
+                            <span className="text-slate-900">
+                              {hasReason ? curReason.trim() : 'No reason provided'}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div className="space-y-2">
+                        {records.map((s: any, sIdx: number) => {
+                          const isSuspended = s.action === 'CUSTOMER_SUSPENDED' || s.status === 'suspended';
+                          const sDate = s.assignedAt ? new Date(s.assignedAt) : null;
+                          const formattedDateTime = sDate && !isNaN(sDate.getTime())
+                            ? `${sDate.toLocaleDateString()} ${sDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                            : 'Date on record';
+
+                          const rawReason = s.reason;
+                          const hasReason = rawReason && typeof rawReason === 'string' &&
+                            rawReason.trim() &&
+                            rawReason.trim().toLowerCase() !== 'none specified' &&
+                            rawReason.trim().toLowerCase() !== 'none' &&
+                            rawReason.trim().toLowerCase() !== 'null' &&
+                            rawReason.trim().toLowerCase() !== 'undefined' &&
+                            rawReason.trim().toLowerCase() !== 'no reason provided';
+
+                          return (
+                            <div
+                              key={s.id || sIdx}
+                              className={`p-3 rounded-xl border space-y-1.5 ${
+                                isSuspended
+                                  ? 'border-rose-200 bg-rose-50/60'
+                                  : 'border-emerald-200 bg-emerald-50/50'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between font-bold text-xs">
+                                <span className={isSuspended ? 'text-rose-900' : 'text-emerald-900'}>
+                                  {isSuspended ? 'Portal Suspension' : 'Portal Reactivation / Reinstatement'}
+                                </span>
+                                <span className="text-[10px] text-slate-500 font-mono">
+                                  {formattedDateTime}
+                                </span>
+                              </div>
+                              <div className="text-xs text-slate-800 bg-white/80 p-2.5 rounded-lg border border-black/[0.06] font-medium">
+                                <span className="text-[10px] font-mono font-bold text-slate-500 uppercase tracking-wider block mb-0.5">
+                                  {isSuspended ? 'Administrative Suspension Reason:' : 'Administrative Action Note:'}
+                                </span>
+                                <span className="text-slate-900">
+                                  {hasReason ? rawReason.trim() : 'No reason provided'}
+                                </span>
+                              </div>
+                              <div className="text-[10px] text-slate-500 font-mono">
+                                Issued by: <strong className="text-slate-700">{s.assignedBy || 'Administrator'}</strong>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
+
+              {/* Compliance & Strike Record */}
               <div>
                 <div className="font-bold text-slate-800 mb-2 flex items-center justify-between">
                   <span>Compliance Strike History ({dossierCustomer.strikeCount})</span>
                   {dossierCustomer.strikeCount === 0 ? (
-                    <span className="text-emerald-700 font-semibold">No strikes recorded</span>
+                    <span className="text-emerald-700 font-semibold">No active strikes</span>
                   ) : (
                     <span className="text-amber-700 font-semibold">{dossierCustomer.strikeCount} active strikes</span>
                   )}
@@ -1801,24 +1974,134 @@ function CustomersDirectoryContent() {
                     Member is in full compliance with society regulatory codes.
                   </div>
                 ) : (
-                  <div className="space-y-2">
-                    {dossierCustomer.strikeHistory.map((s, idx) => (
-                      <div
-                        key={s.id || idx}
-                        className="p-3 rounded-xl border border-amber-200 bg-amber-50/50 space-y-1"
-                      >
-                        <div className="flex items-center justify-between font-bold text-amber-900">
-                          <span>Strike #{idx + 1}</span>
-                          <span className="text-[10px] text-amber-700 font-mono">
-                            {new Date(s.assignedAt).toLocaleDateString()} {new Date(s.assignedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                          </span>
-                        </div>
-                        <div className="text-slate-700">{s.reason}</div>
-                        <div className="text-[10px] text-slate-500">
-                          Assigned by: {s.assignedBy} {s.receiptId ? `• Associated Receipt: ${s.receiptId}` : ''}
-                        </div>
-                      </div>
-                    ))}
+                  <div className="space-y-2.5">
+                    {(() => {
+                      const sortedStrikes = [...dossierCustomer.strikeHistory].sort((a, b) => {
+                        const tA = new Date(a.assignedAt || 0).getTime();
+                        const tB = new Date(b.assignedAt || 0).getTime();
+                        return tA - tB;
+                      });
+
+                      const canManageStrikes = isSuperAdmin || Boolean(
+                        session?.permissions?.can_view_customers || session?.permissions?.can_verify_receipts
+                      );
+
+                      return sortedStrikes.map((s, idx) => {
+                        const isRevoked = s.status === 'revoked';
+                        const rawReason = s.reason;
+                        const lower = typeof rawReason === 'string' ? rawReason.trim().toLowerCase() : '';
+                        const hasNote = lower &&
+                          lower !== 'none' &&
+                          lower !== 'null' &&
+                          lower !== 'undefined' &&
+                          lower !== 'none specified' &&
+                          lower !== 'no note' &&
+                          lower !== 'no note provided' &&
+                          lower !== 'n/a';
+
+                        const dt = s.assignedAt ? new Date(s.assignedAt) : null;
+                        const formattedDateTime = dt && !isNaN(dt.getTime())
+                          ? `${dt.toLocaleDateString()} ${dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                          : 'Date on record';
+
+                        return (
+                          <div
+                            key={s.id || idx}
+                            className={`p-3.5 rounded-xl border space-y-2 transition-colors ${
+                              isRevoked
+                                ? 'border-slate-200 bg-slate-50/70 opacity-90'
+                                : 'border-amber-200 bg-amber-50/50 shadow-2xs'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <div className="flex items-center gap-2">
+                                <span className={`font-bold text-xs ${isRevoked ? 'text-slate-700' : 'text-amber-900'}`}>
+                                  Strike #{idx + 1}
+                                </span>
+                                {isRevoked ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700 border border-slate-300">
+                                    Revoked (Inactive)
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                                    Active Strike
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                <span className={`text-[10px] font-mono ${isRevoked ? 'text-slate-500' : 'text-amber-700'}`}>
+                                  {formattedDateTime}
+                                </span>
+                                {!isRevoked && canManageStrikes && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRevokingStrike({
+                                        customer: dossierCustomer,
+                                        strike: s,
+                                        strikeIndex: idx + 1,
+                                      });
+                                      setRevokeReason('');
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-rose-700 bg-white hover:bg-rose-50 border border-rose-300 hover:border-rose-400 shadow-2xs transition-colors cursor-pointer"
+                                    title={`Remove Strike #${idx + 1}`}
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                                    <span>Remove Strike</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className={`text-xs p-2.5 rounded-lg border font-medium ${
+                              isRevoked
+                                ? 'bg-white/80 border-slate-200 text-slate-700'
+                                : 'bg-white/90 border-amber-200/70 text-slate-800'
+                            }`}>
+                              <span className="text-[10px] font-mono font-bold text-slate-500 uppercase tracking-wider block mb-0.5">
+                                Administrative Note / Reason:
+                              </span>
+                              {hasNote ? (
+                                <span className="text-slate-900 font-semibold">&ldquo;{rawReason.trim()}&rdquo;</span>
+                              ) : (
+                                <span className="text-slate-400 italic">No note provided</span>
+                              )}
+                            </div>
+
+                            <div className="text-[10px] text-slate-500 font-mono flex items-center justify-between flex-wrap gap-1">
+                              <span>
+                                Assigned by: <strong className="text-slate-700">{s.assignedBy}</strong> {s.receiptId ? `• Associated Receipt: ${s.receiptId}` : ''}
+                              </span>
+                            </div>
+
+                            {/* Revocation Audit Trail Details if Revoked */}
+                            {isRevoked && (
+                              <div className="text-[11px] bg-slate-100 p-2.5 rounded-lg border border-slate-200 space-y-1">
+                                <div className="flex items-center justify-between flex-wrap gap-1 text-[10px] text-slate-600 font-mono">
+                                  <span>
+                                    Revoked by: <strong className="text-slate-800">{s.revokedByName || s.revokedBy || 'Administrator'}</strong>
+                                  </span>
+                                  {s.revokedAt && (
+                                    <span>
+                                      {new Date(s.revokedAt).toLocaleDateString()} {new Date(s.revokedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-slate-700 text-xs">
+                                  <span className="text-[9px] font-mono font-bold text-slate-500 uppercase tracking-wider block">
+                                    Removal Reason:
+                                  </span>
+                                  <span className="font-medium italic text-slate-800">
+                                    &ldquo;{s.revokedReason || 'No removal reason recorded'}&rdquo;
+                                  </span>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      });
+                    })()}
                   </div>
                 )}
               </div>
@@ -1969,6 +2252,100 @@ function CustomersDirectoryContent() {
                     </>
                   ) : (
                     <span>Confirm Strike Assignment</span>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL: REVOKE INDIVIDUAL STRIKE ── */}
+      {revokingStrike && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden max-h-[100dvh] overflow-y-auto animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-rose-50/50">
+              <div className="flex items-center gap-2.5 text-rose-900 font-bold">
+                <div className="p-1.5 bg-rose-100 rounded-lg text-rose-700">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-slate-900">Revoke Strike #{revokingStrike.strikeIndex}</h3>
+                  <p className="text-[11px] font-normal text-slate-500 font-mono">
+                    Member: {revokingStrike.customer.fullName} ({revokingStrike.customer.membershipNo})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setRevokingStrike(null);
+                  setRevokeReason('');
+                }}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleRevokeStrike} className="p-5 space-y-4 text-xs">
+              <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-2">
+                <div className="flex items-center justify-between text-amber-900 font-bold text-[11px]">
+                  <span>Strike #{revokingStrike.strikeIndex} Details</span>
+                  <span className="font-mono text-[10px] text-amber-700">
+                    {revokingStrike.strike.assignedAt ? new Date(revokingStrike.strike.assignedAt).toLocaleDateString() : 'Date on record'}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-800 bg-white/90 p-2.5 rounded-lg border border-amber-200/50">
+                  <span className="font-bold text-slate-500 block text-[9px] uppercase tracking-wider mb-0.5">Original Note / Reason:</span>
+                  <span className="font-semibold">{revokingStrike.strike.reason || 'No note provided'}</span>
+                </div>
+                <div className="text-[10px] text-slate-600 font-mono">
+                  Assigned by: <strong>{revokingStrike.strike.assignedBy}</strong>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-rose-50/60 border border-rose-200/70 text-rose-950 text-[11px] leading-relaxed">
+                <strong>Administrative Notice:</strong> Are you sure you want to remove <strong>Strike #{revokingStrike.strikeIndex}</strong>? This strike will be revoked and will no longer count as an active strike. The strike record, timestamp, and your removal reason will be preserved in compliance history.
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1.5">
+                  Removal Reason * (Required)
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  value={revokeReason}
+                  onChange={(e) => setRevokeReason(e.target.value)}
+                  placeholder="Enter the administrative justification for removing this strike (e.g. proof of payment verified at secretariat)..."
+                  className="w-full p-2.5 rounded-xl border border-slate-300 focus:outline-hidden focus:border-rose-600 focus:ring-1 focus:ring-rose-600 text-xs"
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRevokingStrike(null);
+                    setRevokeReason('');
+                  }}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={revokeSubmitting || !revokeReason.trim()}
+                  className="px-4 py-1.5 rounded-xl bg-rose-600 text-white font-bold hover:bg-rose-700 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5"
+                >
+                  {revokeSubmitting ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      <span>Revoking…</span>
+                    </>
+                  ) : (
+                    <span>Confirm Removal</span>
                   )}
                 </button>
               </div>

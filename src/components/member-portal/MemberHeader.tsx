@@ -1,10 +1,12 @@
 'use client';
 
-import React from 'react';
-import { Menu, User, ShieldCheck } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
+import { Menu, User, ShieldCheck, Bell } from 'lucide-react';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { usePortal } from './PortalContext';
 import { useMemberStore } from '@/lib/store/useMemberStore';
+import { deriveMemberNotifications } from '@/lib/dal/notifications';
 
 interface MemberHeaderProps {
   title: string;
@@ -19,12 +21,31 @@ export const MemberHeader: React.FC<MemberHeaderProps> = ({
 }) => {
   const { currentUser } = useAuth();
   const portal = usePortal();
-  const { openTermsModal, profile } = useMemberStore();
+  const { openTermsModal, profile, schedules } = useMemberStore();
   const [mounted, setMounted] = React.useState(false);
+  const [readVersion, setReadVersion] = useState(0);
 
   React.useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('BroadcastChannel' in window)) return;
+    const channel = new BroadcastChannel('prime-view-sync');
+    channel.onmessage = (event) => {
+      const data = event.data;
+      if (data?.type === 'NOTIFICATION_READ' || data?.type === 'NOTIFICATIONS_ALL_READ') {
+        setReadVersion((v) => v + 1);
+      }
+    };
+    return () => {
+      channel.close();
+    };
+  }, []);
+
+  const unreadNotifsCount = useMemo(() => {
+    return deriveMemberNotifications(schedules, profile?.id).unreadCount;
+  }, [schedules, profile?.id, readVersion]);
 
   const handleOpenMenu = onOpenMobileMenu || portal.openMobileMenu;
 
@@ -48,7 +69,24 @@ export const MemberHeader: React.FC<MemberHeaderProps> = ({
         </div>
       </div>
 
-      <div className="flex items-center gap-3 shrink-0">
+      <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+        <Link
+          href="/society-members/notifications"
+          className="relative w-11 h-11 min-w-[44px] min-h-[44px] sm:w-9 sm:h-9 sm:min-w-0 sm:min-h-0 flex items-center justify-center rounded-xl sm:rounded-lg text-[#6B7462] hover:text-[#151914] hover:bg-black/5 transition-colors border border-black/10 sm:border-transparent bg-white sm:bg-transparent"
+          aria-label="View notifications"
+          title="Installment Notifications"
+        >
+          <Bell className="w-5 h-5 sm:w-4 sm:h-4 text-[#43612B]" />
+          {mounted && unreadNotifsCount > 0 && (
+            <span
+              id="header-notifications-badge"
+              className="absolute -top-1 -right-1 sm:top-0 sm:right-0 px-1.5 py-0.2 text-[9px] font-bold rounded-full bg-amber-600 text-white min-w-[16px] text-center shadow-xs"
+            >
+              {unreadNotifsCount > 99 ? '99+' : unreadNotifsCount}
+            </span>
+          )}
+        </Link>
+
         <button
           type="button"
           onClick={openTermsModal}

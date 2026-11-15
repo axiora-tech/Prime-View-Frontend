@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { EnrichedPlot } from '@/lib/dal/plots';
+import { formatDateDDMMYYYY } from '@/lib/utils/dateFormatter';
 import {
   MapPin,
   Clock,
@@ -43,6 +44,8 @@ export const PlotCard: React.FC<PlotCardProps> = ({ plot }) => {
   const isHeld = plot.hasPaymentPlan === false || plot.billsCount === 0;
   const isInstallment = plot.paymentSummary.paymentType === 'installment';
   const progress = plot.paymentSummary.installmentProgress;
+  const isAllotted = plot.status === 'allotted';
+  const allotmentDate = (plot as any).allotmentDate || (isAllotted && (plot as any).statusHistory?.[0]?.changedAt ? (plot as any).statusHistory[0].changedAt : null);
 
   const formattedPrice = new Intl.NumberFormat('en-PK', {
     style: 'currency',
@@ -195,7 +198,7 @@ export const PlotCard: React.FC<PlotCardProps> = ({ plot }) => {
                     Installment Overdue
                   </span>
                 ) : (
-                  <span>Next Due: {progress.nextDueDate ? String(progress.nextDueDate).split('T')[0] : 'All Paid'}</span>
+                  <span>Next Due: {progress.nextDueDate ? formatDateDDMMYYYY(progress.nextDueDate) : 'All Paid'}</span>
                 )
               ) : (
                 <span>
@@ -214,12 +217,14 @@ export const PlotCard: React.FC<PlotCardProps> = ({ plot }) => {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3 bg-[#FAF9F5] p-3 rounded-xl border border-black/[0.04]">
             <div>
               <span className="text-[#6B7462] block">Booking Date:</span>
-              <span className="font-medium text-[#151914]">{plot.booking.bookingDate}</span>
+              <span className="font-medium text-[#151914]">{formatDateDDMMYYYY(plot.booking?.bookingDate)}</span>
             </div>
             <div>
               <span className="text-[#6B7462] block">Allotment Confirmation:</span>
               <span className="font-medium text-[#151914]">
-                {plot.booking.confirmationDate || 'Pending Society Seal'}
+                {isAllotted
+                  ? (allotmentDate ? formatDateDDMMYYYY(allotmentDate) : 'Confirmed (Society Seal)')
+                  : 'Pending Allotment'}
               </span>
             </div>
             <div>

@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   ShieldAlert,
   Info,
+  Ban,
 } from 'lucide-react';
 
 export default function MemberStrikesPage() {
@@ -43,22 +44,34 @@ export default function MemberStrikesPage() {
     );
   }
 
-  const strikeCount = profile?.strikeCount || 0;
-  const recordedStrikes = (profile?.strikes && profile.strikes.length > 0)
-    ? profile.strikes.map((s) => ({
-        id: s.id,
-        reason: s.reason,
-        issuedAt: s.issuedAt,
-        issuedByName: s.issuedByName || 'Administration',
-        receiptId: (s as any).receiptId as string | undefined,
-      }))
-    : (profile?.strikeHistory || []).map((sh) => ({
-        id: sh.id,
-        reason: sh.reason,
-        issuedAt: sh.assignedAt,
-        issuedByName: sh.assignedBy || 'Administration',
-        receiptId: sh.receiptId,
-      }));
+  const rawStrikes = (profile?.strikes && profile.strikes.length > 0)
+    ? profile.strikes
+    : (profile?.strikeHistory && profile.strikeHistory.length > 0)
+      ? profile.strikeHistory
+      : [];
+
+  const activeStrikes = rawStrikes.filter((s: any) => s.status !== 'revoked');
+  const strikeCount = profile?.strikeCount ?? activeStrikes.length;
+
+  // Sort strictly in chronological order (earliest first: Strike #1, Strike #2, ...)
+  const recordedStrikes = [...rawStrikes]
+    .sort((a: any, b: any) => {
+      const tA = new Date(a.assignedAt || a.issuedAt || a.date || 0).getTime();
+      const tB = new Date(b.assignedAt || b.issuedAt || b.date || 0).getTime();
+      return tA - tB;
+    })
+    .map((s: any, idx: number) => ({
+      id: s.id,
+      strikeNumber: idx + 1,
+      reason: s.reason,
+      status: s.status || 'active',
+      revokedAt: s.revokedAt,
+      revokedByName: s.revokedByName || s.revokedBy,
+      revokedReason: s.revokedReason,
+      issuedAt: s.assignedAt || s.issuedAt || s.date,
+      issuedByName: s.assignedBy || s.issuedByName || 'Super Administrator',
+      receiptId: (s as any).receiptId as string | undefined,
+    }));
 
   return (
     <div className="flex-1 flex flex-col min-h-screen">
@@ -111,16 +124,38 @@ export default function MemberStrikesPage() {
           </div>
         </div>
 
+        {/* Account Suspension Banner */}
+        {profile?.accountStatus === 'suspended' && (
+          <div className="p-4 sm:p-5 bg-rose-50 border border-rose-200 rounded-2xl sm:rounded-3xl flex items-start gap-3.5 text-xs text-rose-950 shadow-xs">
+            <Ban className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+            <div className="space-y-1.5 flex-1 min-w-0">
+              <p className="font-bold text-sm text-rose-950">Portal Account Suspended</p>
+              <p className="text-rose-800 text-xs leading-relaxed">
+                Your portal access is currently suspended by society administration.
+              </p>
+              {profile.suspensionReason && (
+                <div className="mt-2 pt-2 border-t border-rose-200/60">
+                  <span className="text-[10px] font-mono font-bold text-rose-700 uppercase tracking-wider block">
+                    Suspension Reason:
+                  </span>
+                  <p className="text-xs sm:text-sm font-semibold text-rose-950 mt-0.5">
+                    &ldquo;{profile.suspensionReason}&rdquo;
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Society Compliance & Strike Record Card */}
         <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-8 border border-black/[0.08] shadow-xs space-y-4 sm:space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-black/[0.06]">
             <div className="flex items-center gap-3">
               <div
-                className={`p-2.5 rounded-2xl ${
-                  strikeCount > 0
-                    ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                    : 'bg-[#F2F5ED] text-[#43612B]'
-                }`}
+                className={`p-2.5 rounded-2xl ${strikeCount > 0
+                  ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                  : 'bg-[#F2F5ED] text-[#43612B]'
+                  }`}
               >
                 {strikeCount > 0 ? (
                   <AlertTriangle className="w-5 h-5 text-amber-600" />
@@ -189,48 +224,101 @@ export default function MemberStrikesPage() {
                     <span className="text-[11px] text-slate-400 font-normal">Administration Disciplinary Ledger</span>
                   </div>
                   <div className="space-y-2.5">
-                    {recordedStrikes.map((s, idx) => {
+                    {recordedStrikes.map((s) => {
                       const strikeDate = s.issuedAt ? new Date(s.issuedAt) : null;
                       const formattedDate = strikeDate && !isNaN(strikeDate.getTime())
                         ? strikeDate.toLocaleDateString('en-PK', {
-                            year: 'numeric',
-                            month: 'long',
-                            day: 'numeric',
-                          })
+                          year: 'numeric',
+                          month: 'short',
+                          day: 'numeric',
+                        })
                         : 'Date on record';
+                      const formattedTime = strikeDate && !isNaN(strikeDate.getTime())
+                        ? strikeDate.toLocaleTimeString('en-PK', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hour12: true,
+                        })
+                        : '';
+
+                      const rawReason = s.reason;
+                      const lower = typeof rawReason === 'string' ? rawReason.trim().toLowerCase() : '';
+                      const hasNote = lower &&
+                        lower !== 'none' &&
+                        lower !== 'null' &&
+                        lower !== 'undefined' &&
+                        lower !== 'none specified' &&
+                        lower !== 'no note' &&
+                        lower !== 'no note provided' &&
+                        lower !== 'n/a';
 
                       return (
                         <div
-                          key={s.id || idx}
-                          className="p-4 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs transition-colors"
+                          key={s.id || s.strikeNumber}
+                          className={`p-4 border rounded-2xl flex flex-col gap-3 text-xs transition-colors ${
+                            s.status === 'revoked'
+                              ? 'bg-slate-50/80 border-slate-200 opacity-90'
+                              : 'bg-slate-50 hover:bg-slate-100/80 border-slate-200'
+                          }`}
                         >
-                          <div className="space-y-1.5 flex-1 min-w-0">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200/60 pb-2.5">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="px-2.5 py-0.5 rounded-md bg-rose-100 text-rose-800 font-mono font-bold text-[11px] border border-rose-300">
-                                Strike #{idx + 1}
+                              <span className={`px-2.5 py-0.5 rounded-md font-mono font-bold text-[11px] border ${
+                                s.status === 'revoked'
+                                  ? 'bg-slate-200 text-slate-700 border-slate-300'
+                                  : 'bg-rose-100 text-rose-800 border-rose-300'
+                              }`}>
+                                Strike #{s.strikeNumber} {s.status === 'revoked' ? '• Revoked' : ''}
                               </span>
-                              <span className="font-semibold text-slate-900 text-sm">
-                                {s.reason}
+                              {s.status === 'revoked' && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200 font-mono">
+                                  Revoked &amp; Inactive
+                                </span>
+                              )}
+                              <span className="text-[11px] text-slate-500 font-mono">
+                                {formattedDate}{formattedTime ? ` at ${formattedTime}` : ''}
                               </span>
                             </div>
-                            <div className="text-[11px] text-slate-600 flex items-center gap-2 flex-wrap font-mono">
-                              <span className="font-medium text-slate-700 bg-slate-200/70 px-2 py-0.5 rounded">
-                                Issued by Administration
-                              </span>
-                              <span>•</span>
-                              <span className="text-slate-600">
-                                Date: {formattedDate}
-                              </span>
+                            <div className="text-[11px] text-slate-600 font-mono">
+                              Assigned by: <strong className="text-slate-700">{s.issuedByName || 'Super Administrator'}</strong>
                               {s.receiptId && (
-                                <>
-                                  <span>•</span>
-                                  <span className="text-slate-500">
-                                    Receipt Ref: {s.receiptId}
-                                  </span>
-                                </>
+                                <span className="ml-2 text-slate-500">
+                                  • Receipt Ref: {s.receiptId}
+                                </span>
                               )}
                             </div>
                           </div>
+
+                          {/* Administrative Strike Note / Explanation */}
+                          <div className="bg-white p-3 rounded-xl border border-slate-200 space-y-1">
+                            <span className="text-[10px] font-mono font-bold text-slate-500 uppercase tracking-wider block">
+                              Administrative Note / Explanation:
+                            </span>
+                            {hasNote ? (
+                              <p className="text-xs sm:text-sm font-semibold text-slate-900 leading-relaxed">
+                                &ldquo;{rawReason.trim()}&rdquo;
+                              </p>
+                            ) : (
+                              <p className="text-xs text-slate-400 italic">
+                                No note provided
+                              </p>
+                            )}
+                          </div>
+
+                          {/* If revoked, show revocation resolution details */}
+                          {s.status === 'revoked' && (
+                            <div className="bg-slate-100/90 p-3 rounded-xl border border-slate-200 space-y-1">
+                              <div className="flex items-center justify-between flex-wrap gap-1 text-[11px] font-mono text-slate-600">
+                                <span>Resolution: <strong className="text-slate-800">Revoked by {s.revokedByName || 'Administration'}</strong></span>
+                                {s.revokedAt && (
+                                  <span className="text-slate-500">{new Date(s.revokedAt).toLocaleDateString('en-PK', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
+                                )}
+                              </div>
+                              <p className="text-xs text-slate-700 italic">
+                                &ldquo;{s.revokedReason || 'Strike removed by administration upon compliance review.'}&rdquo;
+                              </p>
+                            </div>
+                          )}
                         </div>
                       );
                     })}

@@ -108,7 +108,6 @@ function SubmittedReceiptsContent() {
   const [formDate, setFormDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [formFileName, setFormFileName] = useState<string>('');
   const [formFileUrl, setFormFileUrl] = useState<string>('');
-  const [formNotes, setFormNotes] = useState<string>('');
   const [selectedReceiptFile, setSelectedReceiptFile] = useState<File | null>(null);
 
   const [isCompressing, setIsCompressing] = useState(false);
@@ -206,12 +205,16 @@ function SubmittedReceiptsContent() {
     }
   }, [receipts]);
 
-  // Unified available plot options
+  // Unified available plot options (excluding fully settled plots and full-payment plots)
   const availablePlotOptions = useMemo(() => {
     let options: any[] = [];
     if (plots && plots.length > 0) {
       options = plots.map((p) => {
         const matchingSchedule = schedules.find((s) => s.plotId === p.id);
+        const schedList = matchingSchedule?.schedule || [];
+        const hasUnpaid = schedList.some((item: any) =>
+          item.status === 'pending' || item.status === 'overdue' || item.status === 'partially_paid' || (Number(item.paidAmount || 0) < Number(item.amount || 0))
+        );
         return {
           id: p.id,
           plotNumber: p.plotNumber,
@@ -219,19 +222,36 @@ function SubmittedReceiptsContent() {
           size: p.size,
           category: p.category,
           paymentType: matchingSchedule?.paymentType || (p.paymentSummary?.paymentType as any) || 'installment',
+          hasUnpaid,
         };
       });
     } else if (schedules && schedules.length > 0) {
-      options = schedules.map((s) => ({
-        id: s.plotId,
-        plotNumber: s.plotNumber,
-        blockName: s.blockName,
-        size: (s as any).size || (s as any).plotSize,
-        category: (s as any).category || (s as any).plotCategory,
-        paymentType: s.paymentType,
-      }));
+      options = schedules.map((s) => {
+        const schedList = s.schedule || [];
+        const hasUnpaid = schedList.some((item: any) =>
+          item.status === 'pending' || item.status === 'overdue' || item.status === 'partially_paid' || (Number(item.paidAmount || 0) < Number(item.amount || 0))
+        );
+        return {
+          id: s.plotId,
+          plotNumber: s.plotNumber,
+          blockName: s.blockName,
+          size: (s as any).size || (s as any).plotSize,
+          category: (s as any).category || (s as any).plotCategory,
+          paymentType: s.paymentType,
+          hasUnpaid,
+        };
+      });
     }
-    return options;
+    return options.filter((p) => {
+      // Exclude one-time plots that are already fully paid
+      if (p.paymentType === 'one_time') {
+        const sched = schedules.find((s) => s.plotId === p.id);
+        const rem = Number(sched?.remainingBalance ?? 0);
+        return rem > 0;
+      }
+      // For installment plots, only show if they have active unpaid obligations
+      return p.hasUnpaid;
+    });
   }, [plots, schedules]);
 
   // Helper calculation functions for payment locks
@@ -342,7 +362,6 @@ function SubmittedReceiptsContent() {
       setSelectedReceiptFile(null);
       setFormFileName('');
       setFormFileUrl('');
-      setFormNotes('');
       setUploadError(null);
       setBalloonError(null);
       setShowUploadModal(true);
@@ -386,7 +405,6 @@ function SubmittedReceiptsContent() {
       setSelectedReceiptFile(null);
       setFormFileName('');
       setFormFileUrl('');
-      setFormNotes('');
       setShowUploadModal(true);
     },
     [availablePlotOptions, schedules, getTotalStillOwed, getNextUnpaidBill, getResolvedReceiptInstallmentNo]
@@ -622,7 +640,6 @@ function SubmittedReceiptsContent() {
             paymentDate: formDate,
             receiptFileUrl: compressedDataUrl,
             receiptFileName: formFileName || 'deposit_receipt.jpg',
-            notes: formNotes.trim() || undefined,
             paymentKind: formPaymentKind,
             replacesReceiptId: replacesReceipt ? replacesReceipt.id : undefined,
           }),
@@ -966,7 +983,9 @@ function SubmittedReceiptsContent() {
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="font-semibold text-xs sm:text-sm text-[#151914]">
                                 {(sub as any).paymentKind === 'balloon'
-                                  ? 'Balloon Payment'
+                                  ? ((sub as any).onAccountOf || (sub as any).previewData?.onAccountOf
+                                      ? `Balloon (${(sub as any).onAccountOf || (sub as any).previewData?.onAccountOf})`
+                                      : 'Balloon Payment')
                                   : isBiannualReceiptItem(sub)
                                     ? `Bi-Annual #${sub.installmentNumber || 1}`
                                     : sub.paymentType === 'installment'
@@ -1553,20 +1572,6 @@ function SubmittedReceiptsContent() {
                     </span>
                   </label>
                 </div>
-              </div>
-
-              {/* Notes */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-[#151914] uppercase tracking-wider block">
-                  Additional Notes (Optional)
-                </label>
-                <textarea
-                  rows={2}
-                  value={formNotes}
-                  onChange={(e) => setFormNotes(e.target.value)}
-                  placeholder="Any deposit details or branch information..."
-                  className="w-full px-3.5 py-2 text-xs border border-black/10 rounded-xl focus:ring-2 focus:ring-[#43612B] bg-white text-[#151914] resize-none"
-                />
               </div>
 
               {/* Modal Buttons */}

@@ -1,6 +1,7 @@
-import { AdminSession, Reservation, ReservationStatus, Booking, Plot } from '../mock/types';
+  import { AdminSession, Reservation, ReservationStatus, Booking, Plot } from '../mock/types';
 import { canAccessBlock } from './adminAuth';
 import { apiGet, apiPost, apiPatch } from '../api';
+import { clearCachePrefix } from './apiCache';
 
 export interface ReservationWithConflict extends Reservation {
   hasDuplicateConflict: boolean;
@@ -131,7 +132,23 @@ export async function releaseReservation(
     return { ok: false, error: res.error || 'RELEASE_FAILED' };
   }
 
+  clearCachePrefix('/reservations');
+  clearCachePrefix('/master-plan');
+
   const reservation = res.data?.updatedReservation || res.data;
+
+  if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+    try {
+      const channel = new BroadcastChannel('prime-view-sync');
+      channel.postMessage({
+        type: 'RESERVATION_CANCELLED',
+        reservationId,
+        plotId: reservation?.plotId,
+      });
+      channel.close();
+    } catch {}
+  }
+
   return { ok: true, reservation };
 }
 
@@ -156,6 +173,23 @@ export async function confirmReservation(
     return { ok: false, error: res.error || 'CONFIRM_FAILED' };
   }
 
+  clearCachePrefix('/reservations');
+  clearCachePrefix('/master-plan');
+
   const booking = res.data?.booking || res.data;
+
+  if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+    try {
+      const channel = new BroadcastChannel('prime-view-sync');
+      channel.postMessage({
+        type: 'PLOT_BOOKED',
+        reservationId,
+        bookingId: booking?.id,
+        plotId: booking?.plotId,
+      });
+      channel.close();
+    } catch {}
+  }
+
   return { ok: true, booking };
 }

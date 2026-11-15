@@ -38,7 +38,7 @@ export interface CreateCustomerWithBookingInput {
   fatherOrHusbandName: string;
   cnic: string;
   phone: string;
-  email: string;
+  email?: string;
   mailingAddress: string;
   nokName: string;
   nokCnic: string;
@@ -116,6 +116,21 @@ export interface CustomerDirectoryEntry {
     assignedBy: string;
     assignedAt: string;
     receiptId?: string;
+    status?: 'active' | 'revoked';
+    revokedAt?: string | null;
+    revokedBy?: string | null;
+    revokedById?: string | null;
+    revokedByName?: string | null;
+    revokedReason?: string | null;
+  }>;
+  suspensionReason?: string | null;
+  suspensionHistory?: Array<{
+    id: string;
+    action: 'CUSTOMER_SUSPENDED' | 'CUSTOMER_REINSTATED';
+    status: 'suspended' | 'active';
+    reason: string;
+    assignedBy: string;
+    assignedAt: string;
   }>;
   plots: CustomerDirectoryPlot[];
   plotsCount: number;
@@ -150,7 +165,7 @@ export interface CompleteMemberRegistrationInput {
   membershipNo: string;
   fatherOrHusbandName: string;
   phone: string;
-  email: string;
+  email?: string;
   mailingAddress: string;
   nokName: string;
   nokCnic: string;
@@ -358,7 +373,7 @@ export async function createCustomerWithBooking(
     fatherOrHusbandName: input.fatherOrHusbandName,
     cnic: input.cnic,
     phone: input.phone,
-    email: input.email,
+    email: input.email?.trim() || undefined,
     mailingAddress: input.mailingAddress,
     nokName: input.nokName,
     nokCnic: input.nokCnic,
@@ -642,6 +657,8 @@ export async function getCustomersDirectory(
       lastLogin: customer.lastLogin,
       strikeCount: customer.strikeCount || 0,
       strikeHistory: customer.strikeHistory || [],
+      suspensionReason: customer.suspensionReason || null,
+      suspensionHistory: customer.suspensionHistory || [],
       plots: customer.plots || [],
       plotsCount: customer.plotCount || (customer.plots?.length || 0),
       installmentsPaidCount: customer.installmentsPaidCount || 0,
@@ -699,6 +716,35 @@ export async function assignCustomerStrike(
   return {
     ok: true,
     message: res.data.message || 'Strike assigned successfully.',
+  };
+}
+
+/**
+ * Revoke an individual administrative strike from a customer.
+ */
+export async function revokeCustomerStrike(
+  session: AdminSession,
+  input: { customerId: string; strikeId: string; reason: string }
+): Promise<{ ok: boolean; strike?: any; strikeCount?: number; error?: string; message?: string }> {
+  const res = await apiPost<any>(
+    `/customers/${input.customerId}/strikes/${input.strikeId}/revoke`,
+    { reason: input.reason },
+    session?.token
+  );
+
+  if (!res.ok || !res.data) {
+    return {
+      ok: false,
+      error: res.error,
+      message: res.error || 'Failed to revoke strike.',
+    };
+  }
+
+  return {
+    ok: true,
+    strike: res.data.strike,
+    strikeCount: res.data.strikeCount,
+    message: res.data.message || 'Strike revoked successfully.',
   };
 }
 

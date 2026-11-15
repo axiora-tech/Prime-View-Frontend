@@ -850,7 +850,11 @@ export default function AdminReceiptsPage() {
                   </span>
                   <span className="text-xs text-slate-400">&bull;</span>
                   <span className="text-xs font-semibold text-slate-700">
-                    {(sub as any).feeType === 'plot_biannual'
+                    {(sub as any).paymentKind === 'balloon'
+                      ? ((sub as any).onAccountOf || (sub as any).previewData?.onAccountOf
+                          ? `Balloon: ${(sub as any).onAccountOf || (sub as any).previewData?.onAccountOf}`
+                          : 'Balloon Payment')
+                      : (sub as any).feeType === 'plot_biannual'
                       ? `Biannual #${sub.installmentNumber}`
                       : sub.paymentType === 'installment'
                       ? `Installment #${sub.installmentNumber}`
@@ -863,7 +867,7 @@ export default function AdminReceiptsPage() {
                   )}
                   {(sub as any).paymentKind === 'balloon' && (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-900 border border-indigo-200 shadow-sm">
-                      Balloon Payment
+                      Bulk Coverage
                     </span>
                   )}
 

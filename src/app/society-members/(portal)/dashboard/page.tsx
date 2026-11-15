@@ -101,23 +101,6 @@ export default function MemberDashboardPage() {
   let hasOverdue = false;
   let nearestDueDate: string | undefined = undefined;
 
-  interface UpcomingAlert {
-    plotNumber: string;
-    plotId: string;
-    dueDate: string;
-    amount: number;
-    totalAmount?: number;
-    paidAmount?: number;
-    installmentNumber: number;
-    feeType?: string;
-    displayNumber: number;
-    isOverdue: boolean;
-    isPartiallyPaid?: boolean;
-  }
-
-  let upcomingAlert: UpcomingAlert | null = null;
-  const today = new Date().toISOString().split('T')[0];
-
   for (const plot of payablePlots) {
     if (plot.paymentSummary.installmentProgress) {
       const prog = plot.paymentSummary.installmentProgress;
@@ -127,72 +110,6 @@ export default function MemberDashboardPage() {
         const cleanDue = String(prog.nextDueDate).split('T')[0];
         if (!nearestDueDate || cleanDue < nearestDueDate) {
           nearestDueDate = cleanDue;
-        }
-      }
-    }
-  }
-
-  for (const s of schedules) {
-    if (s.paymentType === 'installment') {
-      const eligibleTypes = ['plot_downpayment', 'plot_installment', 'plot_biannual', 'plot_possession'];
-      const pendingItems = s.schedule
-        .filter((item) => {
-          if (!eligibleTypes.includes(item.feeType)) return false;
-          const paid = Number(item.paidAmount || 0);
-          const amt = Number(item.amount || 0);
-          return paid < amt;
-        })
-        .sort((a, b) => {
-          if (a.feeType === 'plot_downpayment' && b.feeType !== 'plot_downpayment') return -1;
-          if (b.feeType === 'plot_downpayment' && a.feeType !== 'plot_downpayment') return 1;
-          if (a.feeType === 'plot_possession' && b.feeType !== 'plot_possession') return 1;
-          if (b.feeType === 'plot_possession' && a.feeType !== 'plot_possession') return -1;
-          const cmp = String(a.dueDate || '').localeCompare(String(b.dueDate || ''));
-          if (cmp !== 0) return cmp;
-          return (a.installmentNumber || 0) - (b.installmentNumber || 0);
-        });
-
-      if (pendingItems.length > 0) {
-        const nextItem = pendingItems[0];
-        const remainingDue = Math.max(0, Number(nextItem.amount) - Number(nextItem.paidAmount || 0));
-        const isItemOverdue = nextItem.status === 'overdue' || (Boolean(nextItem.dueDate) && String(nextItem.dueDate).split('T')[0] < today);
-
-        if (
-          !upcomingAlert ||
-          (isItemOverdue && !upcomingAlert.isOverdue) ||
-          (!upcomingAlert.isOverdue && nextItem.dueDate < upcomingAlert.dueDate)
-        ) {
-          const isBiannualItem = (item: any) =>
-            item?.feeType === 'plot_biannual' ||
-            String(item?.feeType || '').toLowerCase().includes('biannual') ||
-            String(item?.label || '').toLowerCase().includes('bi-annual') ||
-            String(item?.label || '').toLowerCase().includes('biannual');
-
-          const isItemBiannual = isBiannualItem(nextItem);
-          let displayNumber = nextItem.installmentNumber || 1;
-          if (isItemBiannual) {
-            const biannualRecords = s.schedule
-              .filter(isBiannualItem)
-              .sort((a, b) => String(a.dueDate || '').localeCompare(String(b.dueDate || '')));
-            const bIdx = biannualRecords.findIndex((item) => (item.id && item.id === nextItem.id) || item.dueDate === nextItem.dueDate);
-            displayNumber = bIdx >= 0 ? bIdx + 1 : (nextItem.installmentNumber || 1);
-          }
-
-          const isItemPartial = (Number(nextItem.paidAmount || 0) > 0 && Number(nextItem.paidAmount || 0) < Number(nextItem.amount));
-
-          upcomingAlert = {
-            plotNumber: s.plotNumber,
-            plotId: s.plotId,
-            dueDate: String(nextItem.dueDate).split('T')[0],
-            amount: remainingDue,
-            totalAmount: Number(nextItem.amount),
-            paidAmount: Number(nextItem.paidAmount || 0),
-            installmentNumber: nextItem.installmentNumber || 1,
-            feeType: isItemBiannual ? 'plot_biannual' : nextItem.feeType,
-            displayNumber,
-            isOverdue: isItemOverdue,
-            isPartiallyPaid: isItemPartial,
-          };
         }
       }
     }
@@ -244,6 +161,29 @@ export default function MemberDashboardPage() {
             </button>
           </div>
         </div>
+
+        {/* ── Account Suspension Banner ── */}
+        {profile?.accountStatus === 'suspended' && (
+          <div className="rounded-2xl p-4 sm:p-5 border bg-rose-50 border-rose-200 text-rose-950 flex items-start gap-3.5 shadow-xs">
+            <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+            <div className="space-y-1.5 flex-1 min-w-0">
+              <p className="font-bold text-sm text-rose-950">Portal Account Suspended</p>
+              <p className="text-rose-800 text-xs leading-relaxed">
+                Your portal access is currently suspended by society administration.
+              </p>
+              {profile.suspensionReason && (
+                <div className="mt-2 pt-2 border-t border-rose-200/60">
+                  <span className="text-[10px] font-mono font-bold text-rose-700 uppercase tracking-wider block">
+                    Suspension Reason:
+                  </span>
+                  <p className="text-xs sm:text-sm font-semibold text-rose-950 mt-0.5">
+                    &ldquo;{profile.suspensionReason}&rdquo;
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* ── Active Strike Warning Banner ── */}
         {(profile?.strikeCount || 0) > 0 && (
@@ -342,86 +282,6 @@ export default function MemberDashboardPage() {
             </div>
           );
         })}
-
-        {/* ── Upcoming Installment Payment Alert Banner ── */}
-        {upcomingAlert && (
-          <div
-            className={`rounded-2xl p-3.5 sm:p-5 border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 shadow-sm transition-all ${upcomingAlert.isOverdue
-                ? 'bg-rose-50/90 border-rose-200 text-rose-950'
-                : 'bg-[#FAF9F5] border-[#43612B]/30 text-[#151914]'
-              }`}
-          >
-            <div className="flex items-start gap-3">
-              <div
-                className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${upcomingAlert.isOverdue
-                    ? 'bg-rose-100 text-rose-700'
-                    : 'bg-[#EAF0E7] text-[#43612B]'
-                  }`}
-              >
-                {upcomingAlert.isOverdue ? (
-                  <AlertCircle className="w-5 h-5" />
-                ) : (
-                  <Bell className="w-5 h-5" />
-                )}
-              </div>
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span
-                    className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${upcomingAlert.isOverdue
-                        ? 'bg-rose-200 text-rose-800'
-                        : 'bg-[#43612B] text-white'
-                      }`}
-                  >
-                    {upcomingAlert.feeType === 'plot_downpayment'
-                      ? (upcomingAlert.isOverdue ? 'Overdue Down Payment Alert' : 'Upcoming Down Payment Alert')
-                      : upcomingAlert.feeType === 'plot_possession'
-                        ? (upcomingAlert.isOverdue ? 'Overdue Possession Alert' : 'Upcoming Possession Alert')
-                        : upcomingAlert.feeType === 'plot_biannual' || String(upcomingAlert.feeType || '').toLowerCase().includes('biannual')
-                          ? (upcomingAlert.isOverdue ? 'Overdue Bi-Annual Alert' : 'Upcoming Bi-Annual Alert')
-                          : (upcomingAlert.isOverdue ? 'Overdue Monthly Installment Alert' : 'Upcoming Monthly Installment Alert')}
-                  </span>
-                  {upcomingAlert.isPartiallyPaid && (
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-300">
-                      Partially Paid
-                    </span>
-                  )}
-                  <span className="text-xs font-bold">Plot {upcomingAlert.plotNumber}</span>
-                </div>
-                <p className="text-xs text-[#4A5347] leading-relaxed">
-                  {upcomingAlert.feeType === 'plot_downpayment'
-                    ? 'Down payment'
-                    : upcomingAlert.feeType === 'plot_possession'
-                      ? 'Possession fee'
-                      : upcomingAlert.feeType === 'plot_biannual' || String(upcomingAlert.feeType || '').toLowerCase().includes('biannual')
-                        ? `Bi-Annual #${upcomingAlert.displayNumber}`
-                        : `Monthly #${upcomingAlert.displayNumber}`}{' '}
-                  {upcomingAlert.isPartiallyPaid ? (
-                    <>
-                      has a remaining balance of <strong className="text-[#151914]">{formatPKR(upcomingAlert.amount)}</strong> due ({formatPKR(upcomingAlert.paidAmount || 0)} of {formatPKR(upcomingAlert.totalAmount || 0)} paid)
-                    </>
-                  ) : (
-                    <>
-                      of <strong className="text-[#151914]">{formatPKR(upcomingAlert.amount)}</strong>
-                    </>
-                  )}{' '}
-                  {upcomingAlert.isOverdue ? 'was due on' : 'is due on'}{' '}
-                  <strong className="text-[#151914]">{String(upcomingAlert.dueDate).split('T')[0]}</strong>. Upload your bank deposit receipt directly in the portal once paid to maintain good standing.
-                </p>
-              </div>
-            </div>
-
-            <Link
-              href={`/society-members/payments?plot=${upcomingAlert.plotId}`}
-              className={`w-full sm:w-auto min-h-[44px] justify-center shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs ${upcomingAlert.isOverdue
-                  ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-rose-600/20'
-                  : 'bg-[#43612B] hover:bg-[#365222] text-white shadow-[#43612B]/20'
-                }`}
-            >
-              <span>Upload Receipt / Pay</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-        )}
 
         {/* ── KPI Stat Cards (2 by 2 on mobile, 4 in row on lg) ── */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">

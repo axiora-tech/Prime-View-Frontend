@@ -77,6 +77,9 @@ function isBiannualPaymentItem(bill: any): boolean {
   return (
     bill?.feeType === 'plot_biannual' ||
     String(bill?.feeType || '').toLowerCase().includes('biannual') ||
+    String(bill?.feeType || '').toLowerCase().includes('bi_annual') ||
+    String(bill?.identifier || '').toLowerCase().includes('biannual') ||
+    String(bill?.identifier || '').toLowerCase().includes('bi-annual') ||
     String(bill?.label || '').toLowerCase().includes('bi-annual') ||
     String(bill?.label || '').toLowerCase().includes('biannual')
   );
@@ -181,7 +184,6 @@ function PaymentsContent() {
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
   const [formFileName, setFormFileName] = useState<string>('');
   const [formFileUrl, setFormFileUrl] = useState<string>('');
-  const [formNotes, setFormNotes] = useState<string>('');
   const [isCompressing, setIsCompressing] = useState(false);
   const [isSubmittingReceipt, setIsSubmittingReceipt] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -204,8 +206,13 @@ function PaymentsContent() {
     return payableSchedules
       .filter((s) => {
         if (s.paymentType === 'one_time') {
+          if (activeTab === 'installment') return false;
           const alreadySubmitted = receipts.some((r) => r.plotId === s.plotId);
           return !alreadySubmitted;
+        }
+        if (s.paymentType === 'installment') {
+          if (activeTab === 'one_time') return false;
+          return s.schedule.some((item) => item.status === 'pending' || item.status === 'overdue' || item.status === 'partially_paid');
         }
         return s.schedule.some((item) => item.status === 'pending' || item.status === 'overdue' || item.status === 'partially_paid');
       })
@@ -719,7 +726,7 @@ function PaymentsContent() {
       uploadedAt: new Date().toISOString(),
       receiptFileUrl: '',
       receiptFileName: fileToUpload?.name || formFileName || 'deposit_receipt.jpg',
-      notes: retrySub ? retrySub.notes : formNotes,
+      notes: retrySub ? retrySub.notes : undefined,
       status: 'Sending' as any,
       paymentKind: retrySub ? retrySub.paymentKind : formPaymentKind,
     };
@@ -781,7 +788,6 @@ function PaymentsContent() {
               if (!retrySub) {
                 setFormTxnRef('');
                 setFormAmount('');
-                setFormNotes('');
                 setFormFileName('');
                 setSelectedReceiptFile(null);
                 setPreviewData(null);
@@ -1920,17 +1926,27 @@ function PaymentsContent() {
                         return <p className="text-xs text-[#6B7462]">No installment allocations available for this amount.</p>;
                       }
                       return (
-                        <div className="space-y-1 bg-white/50 rounded-lg p-2 border border-[#43612B]/10">
+                        <div className="space-y-1.5 bg-white/50 rounded-lg p-2 border border-[#43612B]/10">
                           {rows.map((a: any, i: number) => (
                             <div key={i} className="text-[11px] text-[#151914] flex justify-between border-b border-[#43612B]/10 py-1.5 last:border-0 font-medium">
                               <span>
-                                {isBiannualPaymentItem(a)
-                                  ? (a.installmentNumber ? `Bi-Annual #${a.installmentNumber}` : 'Bi-Annual Alloc')
-                                  : (a.installmentNumber ? `Installment #${a.installmentNumber}` : 'Installment Alloc')}
+                                {a.label
+                                  ? a.label
+                                  : isBiannualPaymentItem(a)
+                                  ? (a.installmentNumber ? `Bi-Annual #${a.installmentNumber}` : 'Bi-Annual')
+                                  : (a.installmentNumber ? `Installment #${a.installmentNumber}` : 'Monthly Installment')}
                               </span>
                               <span className="font-mono text-[#43612B]">Rs. {Number(a.amountApplied || 0).toLocaleString()}</span>
                             </div>
                           ))}
+                          {(previewData?.onAccountOf || previewData?.preview?.onAccountOf) && (
+                            <div className="mt-2 pt-1.5 border-t border-[#43612B]/15 text-[11px] text-[#151914] flex flex-col gap-0.5">
+                              <span className="text-[10px] uppercase font-bold text-[#43612B] tracking-wider">On Account Of</span>
+                              <span className="font-mono font-bold text-xs text-[#151914] break-all">
+                                {previewData?.onAccountOf || previewData?.preview?.onAccountOf}
+                              </span>
+                            </div>
+                          )}
                         </div>
                       );
                     })()}
@@ -2003,19 +2019,6 @@ function PaymentsContent() {
                 </div>
               </div>
 
-              {/* Remarks */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-[#151914] uppercase tracking-wider block">
-                  Additional Notes (Optional)
-                </label>
-                <textarea
-                  rows={2}
-                  value={formNotes}
-                  onChange={(e) => setFormNotes(e.target.value)}
-                  placeholder="Branch name, teller stamp reference, or remarks"
-                  className="w-full px-3.5 py-2 text-xs border border-black/10 rounded-xl focus:ring-2 focus:ring-[#43612B] bg-white text-[#151914] resize-none"
-                />
-              </div>
               {/* In-form status & messages directly above the action buttons */}
               {uploadError && (
                 <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">

@@ -558,7 +558,11 @@ export const useMemberStore = create<MemberState>((set, get) => ({
           data.type === 'BOOKING_CREATED' ||
           data.type === 'PROFILE_UPDATED' ||
           data.type === 'PLOT_BOOKED' ||
-          data.type === 'CUSTOMER_CREATED'
+          data.type === 'CUSTOMER_CREATED' ||
+          data.type === 'BOOKING_REQUEST_CANCELLED' ||
+          data.type === 'RESERVATION_CANCELLED' ||
+          data.type === 'PLOT_UNLOCKED' ||
+          data.type === 'PLOT_AVAILABLE'
         ) {
           get().fetchDashboardData(true);
           get().fetchPayments(undefined, true);

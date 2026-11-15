@@ -25,6 +25,8 @@ import {
 import { AdminSession } from '@/lib/mock/types';
 import { adminLogout, getActiveAdminSession } from '@/lib/dal/adminAuth';
 import { getAllBookingRequests, getMyBookingRequests } from '@/lib/dal/booking-requests';
+import { getReservations } from '@/lib/dal/reservations';
+import { getAdminReceipts } from '@/lib/dal/receipts';
 
 interface AdminSidebarProps {
   session: AdminSession | null;
@@ -54,27 +56,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
   const isSessionLoading = !mounted;
 
   const [pendingRequestsCount, setPendingRequestsCount] = React.useState<number>(0);
-
-  React.useEffect(() => {
-    if (!currentSession) return;
-    if (isSuper) {
-      getAllBookingRequests(currentSession, { status: 'pending', pageSize: 1 })
-        .then((res) => {
-          if (res.ok && res.pendingCount !== undefined) {
-            setPendingRequestsCount(res.pendingCount);
-          }
-        })
-        .catch(() => {});
-    } else {
-      getMyBookingRequests(currentSession, { status: 'pending', pageSize: 1 })
-        .then((res) => {
-          if (res.ok && res.pendingCount !== undefined) {
-            setPendingRequestsCount(res.pendingCount);
-          }
-        })
-        .catch(() => {});
-    }
-  }, [currentSession, isSuper, pathname]);
+  const [pendingReservationsCount, setPendingReservationsCount] = React.useState<number>(0);
+  const [pendingReceiptsCount, setPendingReceiptsCount] = React.useState<number>(0);
 
   // Box 1a: View Master Plan (keys: can_view_master_plan)
   // Box 1b: Reserve / Book / Sort Reservations (keys: can_reserve, can_book)
@@ -114,6 +97,81 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
   // Box 7: My Booking Requests
   const canViewMyBookingRequests = mounted && Boolean(currentSession?.permissions?.can_view_my_booking_requests);
 
+  const refreshCounts = React.useCallback(() => {
+    if (!currentSession) return;
+
+    // 1. Booking Requests badge
+    if (isSuper) {
+      getAllBookingRequests(currentSession, { status: 'pending', pageSize: 1 })
+        .then((res) => {
+          if (res.ok && res.pendingCount !== undefined) {
+            setPendingRequestsCount(res.pendingCount);
+          } else if (res.ok && res.total !== undefined) {
+            setPendingRequestsCount(res.total);
+          }
+        })
+        .catch(() => {});
+    } else if (canViewMyBookingRequests) {
+      getMyBookingRequests(currentSession, { status: 'pending', pageSize: 1 })
+        .then((res) => {
+          if (res.ok && res.pendingCount !== undefined) {
+            setPendingRequestsCount(res.pendingCount);
+          } else if (res.ok && res.total !== undefined) {
+            setPendingRequestsCount(res.total);
+          }
+        })
+        .catch(() => {});
+    }
+
+    // 2. Sort Reservations badge (Active pending reservations requiring attention)
+    if (canSortReservations) {
+      getReservations(currentSession, { status: 'active', pageSize: 1 })
+        .then((res) => {
+          if (res.ok && typeof res.total === 'number') {
+            setPendingReservationsCount(res.total);
+          }
+        })
+        .catch(() => {});
+    }
+
+    // 3. Receipt Verification badge (Pending receipts requiring verification)
+    if (canVerifyReceipts) {
+      getAdminReceipts(currentSession, 'pending', 1, 1)
+        .then((res) => {
+          if (res.ok && typeof res.totalCount === 'number') {
+            setPendingReceiptsCount(res.totalCount);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [currentSession, isSuper, canViewMyBookingRequests, canSortReservations, canVerifyReceipts]);
+
+  React.useEffect(() => {
+    refreshCounts();
+  }, [refreshCounts, pathname]);
+
+  // Live synchronization via BroadcastChannel
+  React.useEffect(() => {
+    if (typeof window === 'undefined' || !('BroadcastChannel' in window)) return;
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel('prime-view-sync');
+      channel.onmessage = () => {
+        refreshCounts();
+      };
+    } catch {}
+
+    const handleFocus = () => {
+      refreshCounts();
+    };
+    window.addEventListener('focus', handleFocus);
+
+    return () => {
+      if (channel) channel.close();
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [refreshCounts]);
+
   const coreNavItems = [
     {
       label: 'Admin Dashboard',
@@ -149,6 +207,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
       iconColor: 'text-amber-600',
       activeColor: 'bg-amber-50 text-amber-950 border-amber-600',
       active: pathname === '/admin/reservations',
+      badge: pendingReservationsCount,
       visible: canSortReservations,
     },
     {
@@ -205,6 +264,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
       iconColor: 'text-purple-600',
       activeColor: 'bg-purple-50 text-purple-950 border-purple-600',
       active: pathname === '/admin/receipts',
+      badge: pendingReceiptsCount,
       visible: canVerifyReceipts,
     },
     {

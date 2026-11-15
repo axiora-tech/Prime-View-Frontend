@@ -116,11 +116,21 @@ export function RecordManualPaymentModal({
         const res = await getAdminCustomerById(session, m.id);
         if (res.ok && res.data) {
           setCustomerDetails(res.data);
-          const activeBookings = (res.data.bookings || []).filter(
-            (b: any) => b.status === 'active' || b.status === 'completed'
-          );
-          if (activeBookings.length > 0) {
-            setSelectedPlotId(activeBookings[0].plotId || activeBookings[0].plot?.id || '');
+          const installmentFeeTypes = ['plot_downpayment', 'plot_installment', 'plot_biannual', 'plot_possession'];
+          const dueStatuses = ['pending', 'overdue', 'partially_paid'];
+          const eligibleBookings = (res.data.bookings || []).filter((b: any) => {
+            if (b.status !== 'active' && b.status !== 'completed') return false;
+            if (b.paymentType !== 'installment') return false;
+            return (b.payments || []).some(
+              (p: any) =>
+                installmentFeeTypes.includes(p.feeType) &&
+                (dueStatuses.includes(p.status) || Number(p.paidAmount || 0) < Number(p.amount))
+            );
+          });
+          if (eligibleBookings.length > 0) {
+            setSelectedPlotId(eligibleBookings[0].plotId || eligibleBookings[0].plot?.id || '');
+          } else {
+            setSelectedPlotId('');
           }
         } else {
           setFormError('Failed to load member plot records. Please try again.');
@@ -134,11 +144,27 @@ export function RecordManualPaymentModal({
     [session]
   );
 
-  // Plots belonging to the selected member
+  // Plots belonging to the selected member eligible for installment payments
   const memberPlots = useMemo(() => {
     if (!customerDetails || !customerDetails.bookings) return [];
+    const installmentFeeTypes = ['plot_downpayment', 'plot_installment', 'plot_biannual', 'plot_possession'];
+    const dueStatuses = ['pending', 'overdue', 'partially_paid'];
+
     return customerDetails.bookings
-      .filter((b: any) => b.status === 'active' || b.status === 'completed')
+      .filter((b: any) => {
+        // Must be active or completed booking
+        if (b.status !== 'active' && b.status !== 'completed') return false;
+        // Exclude plots purchased through full payment
+        if (b.paymentType !== 'installment') return false;
+        // Exclude fully settled plots: must have at least one unpaid installment bill
+        const payments = b.payments || [];
+        const hasUnpaid = payments.some(
+          (p: any) =>
+            installmentFeeTypes.includes(p.feeType) &&
+            (dueStatuses.includes(p.status) || Number(p.paidAmount || 0) < Number(p.amount))
+        );
+        return hasUnpaid;
+      })
       .map((b: any) => {
         const plot = b.plot || {};
         return {
@@ -270,6 +296,17 @@ export function RecordManualPaymentModal({
 
     return allocations;
   }, [enteredAmount, pendingBills]);
+
+  const onAccountOfText = useMemo(() => {
+    if (!allocationPreview || allocationPreview.length === 0) return '';
+    return allocationPreview.map((a) => {
+      const ft = (a.feeType || '').toLowerCase();
+      if (ft === 'plot_biannual' || ft.includes('biannual')) return `Bi-annual${a.installmentNumber || 1}`;
+      if (ft === 'plot_downpayment') return 'Downpayment';
+      if (ft === 'plot_possession') return 'Possession';
+      return `Installment${a.installmentNumber || 1}`;
+    }).join(', ');
+  }, [allocationPreview]);
 
   // File upload handler
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -684,6 +721,12 @@ export function RecordManualPaymentModal({
                       )}
                     </span>
                   </div>
+                  {onAccountOfText && (
+                    <div className="px-2.5 py-1.5 rounded-xl bg-white border border-indigo-200 text-[11px] font-semibold text-indigo-950 flex items-center gap-1.5">
+                      <span className="text-indigo-600 font-bold uppercase tracking-wider text-[10px]">On Account Of:</span>
+                      <span className="font-mono text-slate-900 break-all">{onAccountOfText}</span>
+                    </div>
+                  )}
                   <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
                     {allocationPreview.map((item) => (
                       <div

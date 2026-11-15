@@ -6,6 +6,7 @@ import { getActiveAdminSession, getAdminProfile, updateActiveAdminSession, admin
 import { AdminSession } from '@/lib/mock/types';
 import { AdminSidebar } from '@/components/admin/AdminSidebar';
 import { AdminHeader } from '@/components/admin/AdminHeader';
+import { getSupabaseBrowserClient } from '@/lib/supabaseClient';
 
 export default function AdminPortalLayout({
   children,
@@ -130,6 +131,63 @@ export default function AdminPortalLayout({
       window.removeEventListener('focus', handleFocus);
     };
   }, [router]);
+
+  // Supabase Realtime bridge for cross-computer live sync
+  useEffect(() => {
+    if (!session) return;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+
+    let bc: BroadcastChannel | null = null;
+    try {
+      if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+        bc = new BroadcastChannel('prime-view-sync');
+      }
+    } catch {}
+
+    const handleBroadcast = (event: string, payload: any) => {
+      if (bc) {
+        try {
+          bc.postMessage({ type: event, ...payload });
+        } catch {}
+      }
+    };
+
+    // 1. Admin notifications (booking requests, reservation cancellations)
+    const adminNotifChannel = supabase.channel('admin_notifications');
+    adminNotifChannel
+      .on('broadcast', { event: 'BOOKING_REQUEST_CREATED' }, ({ payload }) => handleBroadcast('BOOKING_REQUEST_CREATED', payload))
+      .on('broadcast', { event: 'BOOKING_REQUEST_APPROVED' }, ({ payload }) => handleBroadcast('BOOKING_REQUEST_APPROVED', payload))
+      .on('broadcast', { event: 'BOOKING_REQUEST_REJECTED' }, ({ payload }) => handleBroadcast('BOOKING_REQUEST_REJECTED', payload))
+      .on('broadcast', { event: 'BOOKING_REQUEST_CANCELLED' }, ({ payload }) => handleBroadcast('BOOKING_REQUEST_CANCELLED', payload))
+      .on('broadcast', { event: 'RESERVATION_CANCELLED' }, ({ payload }) => handleBroadcast('RESERVATION_CANCELLED', payload))
+      .subscribe();
+
+    // 2. Plots channel (plot status, locks, availability)
+    const plotsChannel = supabase.channel('plots');
+    plotsChannel
+      .on('broadcast', { event: 'PLOT_BOOKED' }, ({ payload }) => handleBroadcast('PLOT_BOOKED', payload))
+      .on('broadcast', { event: 'PLOT_AVAILABLE' }, ({ payload }) => handleBroadcast('PLOT_AVAILABLE', payload))
+      .on('broadcast', { event: 'PLOT_UNLOCKED' }, ({ payload }) => handleBroadcast('PLOT_UNLOCKED', payload))
+      .on('broadcast', { event: 'PLOT_STATUS_CHANGED' }, ({ payload }) => handleBroadcast('PLOT_STATUS_CHANGED', payload))
+      .subscribe();
+
+    // 3. Receipts channel (submissions, verifications, rejections, cancellations)
+    const receiptsChannel = supabase.channel('receipts');
+    receiptsChannel
+      .on('broadcast', { event: 'RECEIPT_SUBMITTED' }, ({ payload }) => handleBroadcast('RECEIPT_SUBMITTED', payload))
+      .on('broadcast', { event: 'RECEIPT_VERIFIED' }, ({ payload }) => handleBroadcast('RECEIPT_VERIFIED', payload))
+      .on('broadcast', { event: 'RECEIPT_REJECTED' }, ({ payload }) => handleBroadcast('RECEIPT_REJECTED', payload))
+      .on('broadcast', { event: 'RECEIPT_CANCELLED' }, ({ payload }) => handleBroadcast('RECEIPT_CANCELLED', payload))
+      .subscribe();
+
+    return () => {
+      if (bc) bc.close();
+      supabase.removeChannel(adminNotifChannel);
+      supabase.removeChannel(plotsChannel);
+      supabase.removeChannel(receiptsChannel);
+    };
+  }, [session]);
 
   // Send the user to login only when the browser has checked and there is no session
   if (authChecked && !session) {

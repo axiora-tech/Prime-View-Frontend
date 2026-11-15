@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import Image from 'next/image';
 import {
   Inbox,
   CheckCircle2,
@@ -20,6 +21,7 @@ import {
   ShieldCheck,
   RotateCcw,
   Loader2,
+  Printer,
 } from 'lucide-react';
 import { AdminSession } from '@/lib/mock/types';
 import { getActiveAdminSession } from '@/lib/dal/adminAuth';
@@ -32,6 +34,8 @@ import {
 import { formatCnic } from '@/lib/utils/cnic';
 import { formatPhone } from '@/lib/utils/phone';
 import { syncQueryToUrl, readUrlParam } from '@/lib/hooks/useInstantTableFilter';
+import { siteConfig } from '@/data/site';
+import { SOCIETY_CONTACT } from '@/lib/constants/societyContact';
 
 export default function SuperAdminBookingRequestsPage() {
   const [session, setSession] = useState<AdminSession | null>(null);
@@ -108,6 +112,33 @@ export default function SuperAdminBookingRequestsPage() {
       fetchRequests();
     }
   }, [session, fetchRequests]);
+
+  // Live synchronization via BroadcastChannel
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('BroadcastChannel' in window)) return;
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel('prime-view-sync');
+      channel.onmessage = (event) => {
+        const type = event?.data?.type;
+        if (
+          type === 'BOOKING_REQUEST_CREATED' ||
+          type === 'BOOKING_REQUEST_APPROVED' ||
+          type === 'BOOKING_REQUEST_REJECTED' ||
+          type === 'BOOKING_REQUEST_CANCELLED' ||
+          type === 'PLOT_BOOKED' ||
+          type === 'PLOT_UNLOCKED' ||
+          type === 'SYNC'
+        ) {
+          fetchRequests();
+        }
+      };
+    } catch {}
+
+    return () => {
+      if (channel) channel.close();
+    };
+  }, [fetchRequests]);
 
   useEffect(() => {
     syncQueryToUrl({
@@ -189,8 +220,35 @@ export default function SuperAdminBookingRequestsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
+      {/* Real print styles for Booking Requests */}
+      <style jsx global>{`
+        @media print {
+          @page {
+            size: A4 portrait;
+            margin: 10mm;
+          }
+          body {
+            background: white !important;
+            color: black !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          table {
+            page-break-inside: auto !important;
+            width: 100% !important;
+          }
+          thead {
+            display: table-header-group !important;
+          }
+          tr {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+          }
+        }
+      `}</style>
+
+      {/* Page Header (Screen Only) */}
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs print:hidden">
         <div className="flex items-center gap-3.5">
           <div className="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
             <Inbox className="w-6 h-6" />
@@ -210,34 +268,47 @@ export default function SuperAdminBookingRequestsPage() {
           </div>
         </div>
 
-        {/* Status Filter Tabs */}
-        <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200/80 text-xs font-bold gap-1 overflow-x-auto">
-          {(['pending', 'all', 'approved', 'rejected', 'cancelled'] as const).map((st) => (
-            <button
-              key={st}
-              id={`booking-filter-${st}`}
-              type="button"
-              disabled={loading && statusFilter === st}
-              onClick={() => handleStatusChange(st)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg capitalize transition-all cursor-pointer whitespace-nowrap ${
-                statusFilter === st
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              {loading && statusFilter === st && (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600 shrink-0" />
-              )}
-              <span>{st}</span>
-              {st === 'pending' && pendingCount > 0 ? ` (${pendingCount})` : ''}
-            </button>
-          ))}
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Status Filter Tabs */}
+          <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200/80 text-xs font-bold gap-1 overflow-x-auto">
+            {(['pending', 'all', 'approved', 'rejected', 'cancelled'] as const).map((st) => (
+              <button
+                key={st}
+                id={`booking-filter-${st}`}
+                type="button"
+                disabled={loading && statusFilter === st}
+                onClick={() => handleStatusChange(st)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg capitalize transition-all cursor-pointer whitespace-nowrap ${
+                  statusFilter === st
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                {loading && statusFilter === st && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600 shrink-0" />
+                )}
+                <span>{st}</span>
+                {st === 'pending' && pendingCount > 0 ? ` (${pendingCount})` : ''}
+              </button>
+            ))}
+          </div>
+
+          {/* Print Button */}
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-2xs transition cursor-pointer"
+            title="Print booking requests report"
+          >
+            <Printer className="w-3.5 h-3.5 text-slate-300" />
+            <span>Print</span>
+          </button>
         </div>
       </div>
 
       {bannerMessage && (
         <div
-          className={`p-4 rounded-xl text-xs font-medium flex items-center justify-between border ${
+          className={`p-4 rounded-xl text-xs font-medium flex items-center justify-between border print:hidden ${
             bannerMessage.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
               : 'bg-rose-50 border-rose-200 text-rose-900'
@@ -260,22 +331,63 @@ export default function SuperAdminBookingRequestsPage() {
         </div>
       )}
 
+      {/* Print-Only Official Society Letterhead */}
+      <div className="hidden print:block border-b-2 border-slate-900 pb-4 mb-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 relative shrink-0">
+              <Image
+                src={siteConfig.logoPath}
+                alt="Prime View Emblem"
+                width={48}
+                height={48}
+                className="object-contain"
+                priority
+              />
+            </div>
+            <div>
+              <div className="font-serif font-black text-2xl tracking-tight text-[#10251E] leading-tight">
+                {SOCIETY_CONTACT.name.toUpperCase()}
+              </div>
+              <div className="text-[11px] uppercase tracking-widest text-[#8C6D2D] font-bold mt-0.5">
+                Executive Society Administration &amp; Booking Division
+              </div>
+              <div className="text-[10px] text-slate-500">
+                Head Office: {SOCIETY_CONTACT.headOffice} • Site Office: {SOCIETY_CONTACT.siteOffice} • Contact: {SOCIETY_CONTACT.phones}
+              </div>
+            </div>
+          </div>
+
+          <div className="text-right text-[11px] text-slate-600 shrink-0 whitespace-nowrap pl-4">
+            <div className="font-mono font-bold text-slate-950 text-xs uppercase">
+              BOOKING REQUESTS REPORT
+            </div>
+            <div className="text-[10px] text-slate-500 mt-0.5 font-mono">
+              Status: <strong className="font-mono text-slate-800 uppercase">{statusFilter}</strong> ({total} Records)
+            </div>
+            <div className="text-[10px] text-slate-500 font-mono">
+              Printed: <strong>{new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Requests Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden" aria-busy={loading}>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider text-[10px]">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden print:border-none print:shadow-none print:rounded-none print:overflow-visible" aria-busy={loading}>
+        <div className="overflow-x-auto print:overflow-visible">
+          <table className="w-full text-left text-xs print:text-[10px]">
+            <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider text-[10px] print:bg-slate-100 print:text-black print:table-header-group">
               <tr>
-                <th className="py-3.5 px-4 min-w-[140px]">Plot</th>
-                <th className="py-3.5 px-4 min-w-[180px]">Applicant</th>
-                <th className="py-3.5 px-4 min-w-[180px]">Requested Price &amp; Reference</th>
-                <th className="py-3.5 px-4 min-w-[140px]">Sub-Admin</th>
-                <th className="py-3.5 px-4 min-w-[120px]">Submitted</th>
-                <th className="py-3.5 px-4 min-w-[110px]">Status</th>
-                <th className="py-3.5 px-4 text-right min-w-[120px]">Actions</th>
+                <th className="py-3.5 px-4 min-w-[170px] print:py-2.5 print:px-3 print:border print:border-slate-300">Plot</th>
+                <th className="py-3.5 px-4 min-w-[180px] print:py-2.5 print:px-3 print:border print:border-slate-300">Applicant</th>
+                <th className="py-3.5 px-4 min-w-[180px] print:py-2.5 print:px-3 print:border print:border-slate-300">Requested Price &amp; Reference</th>
+                <th className="py-3.5 px-4 min-w-[140px] print:py-2.5 print:px-3 print:border print:border-slate-300">Sub-Admin</th>
+                <th className="py-3.5 px-4 min-w-[120px] print:py-2.5 print:px-3 print:border print:border-slate-300">Submitted</th>
+                <th className="py-3.5 px-4 min-w-[110px] print:py-2.5 print:px-3 print:border print:border-slate-300">Status</th>
+                <th className="py-3.5 px-4 text-right min-w-[120px] print:hidden">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 print:divide-slate-300">
               {loading && !hasLoadedOnce && requests.length === 0 ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={i} className="animate-pulse">
@@ -290,8 +402,8 @@ export default function SuperAdminBookingRequestsPage() {
                 ))
               ) : requests.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-xs text-slate-500">
-                    <Inbox className="w-10 h-10 text-slate-300 mx-auto mb-2.5" />
+                  <td colSpan={7} className="py-12 text-center text-xs text-slate-500 print:border print:border-slate-300">
+                    <Inbox className="w-10 h-10 text-slate-300 mx-auto mb-2.5 print:hidden" />
                     <p className="font-semibold text-slate-700">No booking requests found</p>
                     <p className="text-slate-400 mt-1">There are currently no requests matching this filter.</p>
                   </td>
@@ -303,28 +415,28 @@ export default function SuperAdminBookingRequestsPage() {
                   const waitingOverdue = isPending && isOlderThan48Hours(req.createdAt);
 
                   return (
-                    <tr key={req.id} className="hover:bg-slate-50/60 transition">
+                    <tr key={req.id} className="hover:bg-slate-50/60 transition print:break-inside-avoid">
                       {/* Plot info */}
-                      <td className="py-3 px-4">
-                        <div className="font-mono font-bold text-slate-900 text-sm">
+                      <td className="py-3 px-4 print:py-2.5 print:px-3 print:border print:border-slate-300">
+                        <div className="font-mono font-bold text-slate-900 text-sm whitespace-nowrap">
                           Plot {req.plotNumber}
                         </div>
-                        <div className="text-[11px] text-slate-500 flex items-center gap-1 font-mono">
-                          <span>{req.blockName || 'Sector'}</span>
+                        <div className="text-[11px] text-slate-500 flex items-center gap-1 font-mono whitespace-nowrap">
+                          <span className="whitespace-nowrap">{req.blockName || 'Sector'}</span>
                           <span>•</span>
-                          <span>{req.plotSize || 'N/A'}</span>
+                          <span className="whitespace-nowrap">{req.plotSize || 'N/A'}</span>
                         </div>
                       </td>
 
                       {/* Applicant */}
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-4 print:py-2.5 print:px-3 print:border print:border-slate-300">
                         <div className="font-bold text-slate-900">{req.customerName}</div>
-                        <div className="text-[11px] text-slate-500 font-mono flex items-center gap-1">
-                          <Phone className="w-2.5 h-2.5 text-slate-400" />
-                          <span>{req.customerPhone}</span>
+                        <div className="text-[11px] text-slate-500 font-mono flex items-center gap-1 whitespace-nowrap">
+                          <Phone className="w-2.5 h-2.5 text-slate-400 shrink-0 print:hidden" />
+                          <span>{formatPhone(req.customerPhone)}</span>
                         </div>
                         {req.customerCnic && (
-                          <div className="text-[10px] text-slate-500 font-mono">
+                          <div className="text-[10px] text-slate-500 font-mono whitespace-nowrap">
                             CNIC: {formatCnic(req.customerCnic)}
                           </div>
                         )}
@@ -332,56 +444,56 @@ export default function SuperAdminBookingRequestsPage() {
                       </td>
 
                       {/* Requested Price & Reference (Point 2: Price Changed Indicator) */}
-                      <td className="py-3 px-4">
-                        <div className="font-mono font-bold text-slate-900 text-xs">
+                      <td className="py-3 px-4 print:py-2.5 print:px-3 print:border print:border-slate-300">
+                        <div className="font-mono font-bold text-slate-900 text-xs whitespace-nowrap">
                           PKR {req.price.toLocaleString()}
                         </div>
                         {hasPriceChange && (
-                          <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold font-mono bg-amber-50 text-amber-800 border border-amber-300">
-                            <TrendingUp className="w-2.5 h-2.5" />
+                          <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold font-mono bg-amber-50 text-amber-800 border border-amber-300 print:bg-white">
+                            <TrendingUp className="w-2.5 h-2.5 shrink-0 print:hidden" />
                             <span>
                               Price changed: Rs {req.plotPrice?.toLocaleString()} → Rs {req.price.toLocaleString()}
                             </span>
                           </div>
                         )}
                         <div className="text-[11px] text-slate-500 font-mono mt-0.5 flex items-center gap-1">
-                          <FileText className="w-2.5 h-2.5 text-slate-400" />
-                          <span className="truncate max-w-[160px]" title={req.paymentReference}>
+                          <FileText className="w-2.5 h-2.5 text-slate-400 shrink-0 print:hidden" />
+                          <span className="truncate max-w-[160px] print:max-w-none print:whitespace-normal" title={req.paymentReference}>
                             {req.paymentReference}
                           </span>
                         </div>
                       </td>
 
                       {/* Sub-Admin */}
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-slate-800 flex items-center gap-1">
-                          <User className="w-3 h-3 text-slate-400" />
+                      <td className="py-3 px-4 print:py-2.5 print:px-3 print:border print:border-slate-300">
+                        <div className="font-semibold text-slate-800 flex items-center gap-1 whitespace-nowrap">
+                          <User className="w-3 h-3 text-slate-400 shrink-0 print:hidden" />
                           <span>{req.requestedByAdminName || 'Sub-Admin'}</span>
                         </div>
                       </td>
 
                       {/* Submitted & Waiting tag */}
-                      <td className="py-3 px-4">
-                        <div className="text-slate-700 font-mono text-[11px]">
+                      <td className="py-3 px-4 print:py-2.5 print:px-3 print:border print:border-slate-300">
+                        <div className="text-slate-700 font-mono text-[11px] whitespace-nowrap">
                           {new Date(req.createdAt).toLocaleDateString('en-GB', {
                             day: '2-digit',
                             month: 'short',
                             year: 'numeric',
                           })}
                         </div>
-                        <div className="text-[10px] text-slate-400">
+                        <div className="text-[10px] text-slate-400 whitespace-nowrap">
                           {new Date(req.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </div>
                         {waitingOverdue && (
-                          <span className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-rose-100 text-rose-800 border border-rose-300 animate-pulse">
-                            <Clock className="w-2.5 h-2.5 text-rose-600" />
+                          <span className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-rose-100 text-rose-800 border border-rose-300 animate-pulse print:animate-none">
+                            <Clock className="w-2.5 h-2.5 text-rose-600 shrink-0 print:hidden" />
                             <span>Waiting 2+ days</span>
                           </span>
                         )}
                       </td>
 
                       {/* Status */}
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-4 print:py-2.5 print:px-3 print:border print:border-slate-300">
                         <span
                           className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
                             req.status === 'pending'
@@ -396,19 +508,19 @@ export default function SuperAdminBookingRequestsPage() {
                           {req.status}
                         </span>
                         {req.status === 'rejected' && req.rejectionReason && (
-                          <div className="text-[10px] text-rose-700 mt-1 max-w-[160px] truncate" title={req.rejectionReason}>
+                          <div className="text-[10px] text-rose-700 mt-1 max-w-[160px] truncate print:max-w-none print:whitespace-normal" title={req.rejectionReason}>
                             Reason: {req.rejectionReason}
                           </div>
                         )}
                         {req.decidedByAdminName && (
-                          <div className="text-[10px] text-slate-400 mt-0.5">
+                          <div className="text-[10px] text-slate-400 mt-0.5 whitespace-nowrap">
                             By: {req.decidedByAdminName}
                           </div>
                         )}
                       </td>
 
                       {/* Actions */}
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-3 px-4 text-right print:hidden">
                         {isPending ? (
                           <div className="flex items-center justify-end gap-1.5">
                             <button
@@ -444,13 +556,13 @@ export default function SuperAdminBookingRequestsPage() {
                   );
                 })
               )}
-              </tbody>
-            </table>
-          </div>
+            </tbody>
+          </table>
+        </div>
 
         {/* Pagination Footer */}
         {total > pageSize && (
-          <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+          <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600 print:hidden">
             <div>
               Showing {(page - 1) * pageSize + 1} to {Math.min(page * pageSize, total)} of {total} requests
             </div>
@@ -479,7 +591,7 @@ export default function SuperAdminBookingRequestsPage() {
 
       {/* Reject Modal */}
       {rejectingRequest && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 print:hidden">
           <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
               <h3 className="font-serif font-bold text-base text-slate-900 flex items-center gap-2">

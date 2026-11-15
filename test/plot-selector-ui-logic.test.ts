@@ -5,7 +5,7 @@ import {
   getPlotSelectorPlaceholder,
   createPlotSearchTracker,
   isValidPlotSearchQuery,
-} from '../src/lib/utils/plotSelectorHelpers.ts';
+} from '../src/lib/utils/plotSelectorHelpers';
 
 test('PlotSelector helpers: filterEligibleAvailablePlots filters unavailable, amenity, adjustment, and out-of-scope plots', () => {
   const samplePlots = [

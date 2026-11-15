@@ -1389,9 +1389,7 @@ function CustomersPageContent() {
     }
 
     if (!setPlanCustomer) {
-      if (!pathAForm.email || !pathAForm.email.trim()) {
-        errors.email = 'Please enter applicant email address.';
-      } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pathAForm.email.trim())) {
+      if (pathAForm.email && pathAForm.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pathAForm.email.trim())) {
         errors.email = 'Please enter a valid email address (e.g. name@domain.com).';
       }
 
@@ -1598,7 +1596,7 @@ function CustomersPageContent() {
           membershipNo: pathAForm.membershipNo,
           fatherOrHusbandName: pathAForm.fatherOrHusbandName,
           phone: pathAForm.phone,
-          email: pathAForm.email,
+          email: pathAForm.email || undefined,
           mailingAddress: pathAForm.mailingAddress,
           nokName: pathAForm.nokName,
           nokCnic: pathAForm.nokCnic ? formatCnic(pathAForm.nokCnic) : pathAForm.nokCnic,
@@ -1858,7 +1856,7 @@ function CustomersPageContent() {
         membershipNo: existingMember.membershipNo || pathAForm.membershipNo,
         fatherOrHusbandName: pathAForm.fatherOrHusbandName,
         phone: pathAForm.phone,
-        email: pathAForm.email,
+        email: pathAForm.email || undefined,
         mailingAddress: pathAForm.mailingAddress,
         nokName: pathAForm.nokName,
         nokCnic: pathAForm.nokCnic ? formatCnic(pathAForm.nokCnic) : pathAForm.nokCnic,
@@ -2934,13 +2932,12 @@ function CustomersPageContent() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Email Address *
+                <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center justify-between">
+                  <span>Email Address <span className="text-slate-400 font-normal">(Optional)</span></span>
                 </label>
                 <input
                   id="pathA_email"
                   type="email"
-                  required
                   placeholder="aslam@example.com"
                   value={pathAForm.email}
                   onChange={(e) => {

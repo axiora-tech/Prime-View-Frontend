@@ -19,6 +19,7 @@ export default function MemberLoginPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isAccountSuspended, setIsAccountSuspended] = useState(false);
+  const [suspensionReason, setSuspensionReason] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
   const isTurnstileEnforced = process.env.NEXT_PUBLIC_TURNSTILE_ENFORCE === 'true';
@@ -69,6 +70,7 @@ export default function MemberLoginPage() {
         router.push('/society-members/dashboard');
       } else if (res.isSuspended) {
         setIsAccountSuspended(true);
+        setSuspensionReason(res.suspensionReason || null);
         resetTurnstile();
       } else {
         const msg = toSafeErrorMessage(res.error || 'Invalid credentials. Please try again.');
@@ -116,6 +118,16 @@ export default function MemberLoginPage() {
               </p>
             </div>
 
+            {/* Administrative Suspension Reason */}
+            <div className="bg-rose-50/80 border border-rose-200 rounded-2xl p-4 text-xs space-y-1.5">
+              <span className="text-[10px] font-mono font-bold text-rose-700 uppercase tracking-wider block">
+                Administrative Suspension Reason:
+              </span>
+              <p className="text-xs sm:text-sm font-semibold text-rose-950 leading-relaxed">
+                &ldquo;{suspensionReason || 'No reason provided by administration.'}&rdquo;
+              </p>
+            </div>
+
             {/* Official Society Secretariat Contact */}
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-xs text-slate-600 space-y-2">
               <div className="font-bold text-slate-800 text-[11px] uppercase tracking-wider">
@@ -152,6 +164,7 @@ export default function MemberLoginPage() {
               id="return-to-signin-btn"
               onClick={() => {
                 setIsAccountSuspended(false);
+                setSuspensionReason(null);
                 setErrorMessage(null);
               }}
               className="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm tracking-wide shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"

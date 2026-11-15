@@ -17,9 +17,12 @@ import {
   X,
   Receipt,
   ShieldAlert,
+  Bell,
 } from 'lucide-react';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { getUnreadReceiptsCount } from '@/lib/dal/receipts';
+import { useMemberStore } from '@/lib/store/useMemberStore';
+import { deriveMemberNotifications } from '@/lib/dal/notifications';
 
 interface MemberSidebarProps {
   isOpen?: boolean;
@@ -28,6 +31,7 @@ interface MemberSidebarProps {
 
 const navItems = [
   { href: '/society-members/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/society-members/notifications', label: 'Notifications', icon: Bell },
   { href: '/society-members/properties', label: 'My Properties', icon: Home },
   { href: '/society-members/payments', label: 'Payments', icon: CreditCard },
   { href: '/society-members/payments/receipts', label: 'Submitted Receipts', icon: Receipt },
@@ -39,7 +43,13 @@ const navItems = [
 export const MemberSidebar: React.FC<MemberSidebarProps> = ({ isOpen, onClose }) => {
   const pathname = usePathname();
   const { logout } = useAuth();
+  const { schedules, profile } = useMemberStore();
   const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [notifReadVersion, setNotifReadVersion] = useState<number>(0);
+
+  const unreadNotifsCount = React.useMemo(() => {
+    return deriveMemberNotifications(schedules, profile?.id).unreadCount;
+  }, [schedules, profile?.id, notifReadVersion]);
 
   const refreshUnreadCount = useCallback(async () => {
     if (typeof window === 'undefined') return;
@@ -88,6 +98,8 @@ export const MemberSidebar: React.FC<MemberSidebarProps> = ({ isOpen, onClose })
         refreshUnreadCount();
       } else if (data.type === 'RECEIPTS_OPENED') {
         setUnreadCount(0);
+      } else if (data.type === 'NOTIFICATION_READ' || data.type === 'NOTIFICATIONS_ALL_READ') {
+        setNotifReadVersion((v) => v + 1);
       }
     };
 
@@ -173,6 +185,14 @@ export const MemberSidebar: React.FC<MemberSidebarProps> = ({ isOpen, onClose })
                   <span>{item.label}</span>
                 </div>
                 <div className="flex items-center gap-1.5">
+                  {item.href === '/society-members/notifications' && unreadNotifsCount > 0 && !isActive && (
+                    <span
+                      id="member-notifications-unread-badge"
+                      className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-amber-600 text-white min-w-[18px] text-center shadow-xs"
+                    >
+                      {unreadNotifsCount > 99 ? '99+' : unreadNotifsCount}
+                    </span>
+                  )}
                   {item.href === '/society-members/payments/receipts' && unreadCount > 0 && !isActive && (
                     <span
                       id="submitted-receipts-unread-badge"

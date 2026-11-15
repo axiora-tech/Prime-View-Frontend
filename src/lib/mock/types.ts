@@ -62,7 +62,7 @@ export interface Customer {
   fullName: string;
   fatherOrHusbandName?: string;
   cnic: string;
-  email: string;
+  email?: string;
   phone: string;
   mailingAddress: string;
   nokName: string;
@@ -79,6 +79,15 @@ export interface Customer {
   termsAccepted?: boolean;
   termsAcceptedAt?: string;
   strikeCount?: number;
+  suspensionReason?: string | null;
+  suspensionHistory?: Array<{
+    id: string;
+    action: 'CUSTOMER_SUSPENDED' | 'CUSTOMER_REINSTATED';
+    status: 'suspended' | 'active';
+    reason: string;
+    assignedBy: string;
+    assignedAt: string;
+  }>;
   strikeHistory?: Array<{
     id: string;
     reason: string;
@@ -89,8 +98,11 @@ export interface Customer {
   strikes?: Array<{
     id: string;
     reason: string;
-    issuedAt: string;
+    assignedAt?: string;
+    issuedAt?: string;
+    assignedBy?: string;
     issuedByName?: string;
+    receiptId?: string;
   }>;
   credentialsPending?: boolean;
 }
@@ -104,6 +116,7 @@ export interface Plot {
   plotType: PlotType;
   price: number;
   status: PlotStatus;
+  allotmentDate?: string | Date | null;
   currentOwnerId?: string;
   currentOwner?: Customer;
   reservations?: Reservation[];
@@ -360,6 +373,7 @@ export interface ReceiptSubmission {
   hasPhoto?: boolean;
   paymentKind?: string;
   notes?: string;
+  onAccountOf?: string;
   status: ReceiptStatus;
   verifiedByAdminId?: string;
   verifiedByAdminName?: string;

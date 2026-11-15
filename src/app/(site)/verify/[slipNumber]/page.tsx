@@ -83,7 +83,7 @@ export default function VerifySlipPage() {
                 HOUSING SOCIETY
               </div>
               <p className="text-[11px] text-slate-400 font-mono tracking-wide mt-0.5">
-                Govt Reg # 411/Abbottabad &bull; Public Verification Registry
+                KP Govt Reg # 411/Abbottabad &bull; Public Verification Registry
               </p>
             </div>
           </Link>

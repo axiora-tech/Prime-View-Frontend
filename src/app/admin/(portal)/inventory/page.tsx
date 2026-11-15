@@ -454,13 +454,13 @@ export default function InventoryOverviewPage() {
       <div className={`hidden ${printMode === 'status' ? 'print:block' : ''} print:w-full print:text-black print:px-0.5 print:mb-6`}>
         {/* Printed header, top of page 1 */}
         <div className="flex items-center justify-between border-b-2 border-black pb-4 mb-6">
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-4 flex-1 min-w-0 pr-4">
             <img
               src={siteConfig.logoPath}
               alt="Prime View Logo"
               className="h-[56px] w-auto object-contain shrink-0"
             />
-            <div>
+            <div className="min-w-0">
               <h1 className="text-xl font-bold font-serif text-black tracking-tight leading-tight">
                 {SOCIETY_CONTACT.name.toUpperCase()}
               </h1>
@@ -472,11 +472,11 @@ export default function InventoryOverviewPage() {
               </p>
             </div>
           </div>
-          <div className="text-right">
-            <div className="text-xs font-mono font-bold text-black">
+          <div className="text-right shrink-0 whitespace-nowrap pl-4">
+            <div className="text-xs font-mono font-bold text-black whitespace-nowrap">
               Status: <span className="font-bold">Live Inventory</span>
             </div>
-            <div className="text-[11px] text-black font-mono mt-0.5">
+            <div className="text-[11px] text-black font-mono whitespace-nowrap mt-0.5">
               Printed: {new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
             </div>
           </div>
@@ -831,19 +831,19 @@ export default function InventoryOverviewPage() {
         {historyHasQueried && (
           <div className="hidden print:block border-b-2 border-slate-900 pb-4 mb-4">
             <div className="flex items-center justify-between">
-              <div>
+              <div className="flex-1 min-w-0 pr-4">
                 <h1 className="text-xl font-bold font-serif text-slate-900 tracking-tight">{SOCIETY_CONTACT.name.toUpperCase()}</h1>
                 <div className="text-[10px] text-slate-600">
                   Head Office: {SOCIETY_CONTACT.headOffice} • Site Office: {SOCIETY_CONTACT.siteOffice} • Contact: {SOCIETY_CONTACT.phones}
                 </div>
                 <p className="text-xs text-slate-600 font-semibold uppercase tracking-wider mt-0.5">Inventory Status Transition Report</p>
               </div>
-              <div className="flex items-center gap-4">
-                <div className="text-right">
-                  <div className="text-xs font-mono font-bold text-slate-900">
-                    Date Range: <span className="text-indigo-900 font-bold">{appliedFrom}</span> to <span className="text-indigo-900 font-bold">{appliedTo}</span>
+              <div className="flex items-center gap-4 shrink-0 pl-4">
+                <div className="text-right shrink-0 whitespace-nowrap">
+                  <div className="text-xs font-mono font-bold text-slate-900 whitespace-nowrap">
+                    Date Range: <span className="text-indigo-900 font-bold whitespace-nowrap">{appliedFrom}</span> to <span className="text-indigo-900 font-bold whitespace-nowrap">{appliedTo}</span>
                   </div>
-                  <div className="text-[10px] text-slate-500 font-mono">
+                  <div className="text-[10px] text-slate-500 font-mono whitespace-nowrap mt-0.5">
                     Printed: {new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                   </div>
                 </div>
@@ -852,7 +852,7 @@ export default function InventoryOverviewPage() {
                   alt="Prime View"
                   width={48}
                   height={48}
-                  className="object-contain"
+                  className="object-contain shrink-0"
                   unoptimized
                 />
               </div>
