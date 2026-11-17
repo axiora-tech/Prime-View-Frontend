@@ -45,6 +45,12 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { BankCombobox } from '@/components/receipts/BankCombobox';
+import {
+  getNextOutstandingObligation,
+  resolveObligationDisplay,
+  isBiannualObligation,
+  ObligationRow,
+} from '@/lib/utils/obligationSelector';
 const formatPKR = (amount: number) =>
   new Intl.NumberFormat('en-PK', {
     style: 'currency',
@@ -257,18 +263,7 @@ function SubmittedReceiptsContent() {
   // Helper calculation functions for payment locks
   const getNextUnpaidBill = useCallback((sched: any) => {
     if (!sched || !Array.isArray(sched.schedule)) return null;
-    const sorted = [...sched.schedule].sort((a, b) => {
-      if (a.feeType === 'plot_downpayment' && b.feeType !== 'plot_downpayment') return -1;
-      if (b.feeType === 'plot_downpayment' && a.feeType !== 'plot_downpayment') return 1;
-      const timeA = a.dueDate ? new Date(a.dueDate).getTime() : 0;
-      const timeB = b.dueDate ? new Date(b.dueDate).getTime() : 0;
-      if (timeA !== timeB) return timeA - timeB;
-      return (a.installmentNumber || 0) - (b.installmentNumber || 0);
-    });
-    return sorted.find((item: any) => {
-      const outstanding = Math.max(0, (Number(item.amount) || 0) - (Number(item.paidAmount) || 0));
-      return outstanding > 0 && item.status !== 'verified' && item.status !== 'approved';
-    }) || null;
+    return getNextOutstandingObligation(sched.schedule as ObligationRow[]);
   }, []);
 
   const getTotalStillOwed = useCallback((sched: any) => {
@@ -285,30 +280,14 @@ function SubmittedReceiptsContent() {
   }, []);
 
   const isBiannualReceiptItem = useCallback((item: any): boolean => {
-    return (
-      item?.feeType === 'plot_biannual' ||
-      String(item?.feeType || '').toLowerCase().includes('biannual') ||
-      String(item?.label || '').toLowerCase().includes('bi-annual') ||
-      String(item?.label || '').toLowerCase().includes('biannual') ||
-      String(item?.feeTitle || '').toLowerCase().includes('bi-annual') ||
-      String(item?.feeTitle || '').toLowerCase().includes('biannual')
-    );
+    return isBiannualObligation(item);
   }, []);
 
   const getResolvedReceiptInstallmentNo = useCallback((item: any, sched?: any): number => {
     if (!item) return 1;
-    if (isBiannualReceiptItem(item)) {
-      if (sched && Array.isArray(sched.schedule)) {
-        const biannuals = sched.schedule
-          .filter(isBiannualReceiptItem)
-          .sort((a: any, b: any) => String(a.dueDate || '').localeCompare(String(b.dueDate || '')));
-        const idx = biannuals.findIndex((x: any) => (x.id && x.id === item.id) || x.dueDate === item.dueDate);
-        if (idx >= 0) return idx + 1;
-      }
-      return item.installmentNumber || 1;
-    }
-    return item.installmentNumber || 1;
-  }, [isBiannualReceiptItem]);
+    const res = resolveObligationDisplay(item as ObligationRow, sched?.schedule as ObligationRow[]);
+    return res.displayNumber || (item.installmentNumber as number) || 1;
+  }, []);
 
   // Helper to find unreplaced declined receipt for a specific plot (Rule 7)
   const getUnreplacedDeclinedReceiptForPlot = useCallback(

@@ -1,5 +1,13 @@
 import { PlotPaymentSchedule } from './payments';
 import { formatDateDDMMYYYY } from '../utils/dateFormatter';
+import {
+  getNextOutstandingObligation,
+  resolveObligationDisplay,
+  getCleanDateString,
+  isPastDueDate,
+  getDaysOverdue,
+  ObligationRow,
+} from '../utils/obligationSelector';
 
 export interface MemberNotification {
   id: string;
@@ -92,86 +100,31 @@ export function deriveMemberNotifications(
   }
 
   const readSet = getReadSet(customerId);
-  const today = new Date().toISOString().split('T')[0];
-  const eligibleTypes = ['plot_downpayment', 'plot_installment', 'plot_biannual', 'plot_possession'];
   const notifications: MemberNotification[] = [];
 
   for (const s of schedules) {
     if (s.paymentType !== 'installment') continue;
 
-    // Filter unpaid / partially paid plot price obligations
-    const pendingItems = (s.schedule || [])
-      .filter((item) => {
-        if (!eligibleTypes.includes(item.feeType)) return false;
-        const paid = Number(item.paidAmount || 0);
-        const amt = Number(item.amount || 0);
-        return paid < amt;
-      })
-      .sort((a, b) => {
-        if (a.feeType === 'plot_downpayment' && b.feeType !== 'plot_downpayment') return -1;
-        if (b.feeType === 'plot_downpayment' && a.feeType !== 'plot_downpayment') return 1;
-        if (a.feeType === 'plot_possession' && b.feeType !== 'plot_possession') return 1;
-        if (b.feeType === 'plot_possession' && a.feeType !== 'plot_possession') return -1;
-        const cmp = String(a.dueDate || '').localeCompare(String(b.dueDate || ''));
-        if (cmp !== 0) return cmp;
-        return (a.installmentNumber || 0) - (b.installmentNumber || 0);
-      });
+    // Use canonical next-outstanding-obligation selector
+    const nextItem = getNextOutstandingObligation(s.schedule as ObligationRow[]);
+    if (!nextItem) continue;
 
-    if (pendingItems.length === 0) continue;
+    const resolved = resolveObligationDisplay(nextItem as ObligationRow, s.schedule as ObligationRow[]);
+    const notifId = `notif-${s.plotId}-${nextItem.id || resolved.displayNumber || resolved.feeType}`;
+    const feeLabel = resolved.label;
 
-    // The next actionable bill for this specific plot
-    const nextItem = pendingItems[0];
-    const notifId = `notif-${s.plotId}-${nextItem.id || nextItem.installmentNumber || nextItem.feeType}`;
-    const remainingDue = Math.max(0, Number(nextItem.amount) - Number(nextItem.paidAmount || 0));
-    const isItemOverdue =
-      nextItem.status === 'overdue' ||
-      (Boolean(nextItem.dueDate) && String(nextItem.dueDate).split('T')[0] < today);
-
-    const isBiannualItem = (item: any) =>
-      item?.feeType === 'plot_biannual' ||
-      String(item?.feeType || '').toLowerCase().includes('biannual') ||
-      String(item?.label || '').toLowerCase().includes('bi-annual') ||
-      String(item?.label || '').toLowerCase().includes('biannual');
-
-    const isItemBiannual = isBiannualItem(nextItem);
-    let displayNumber = nextItem.installmentNumber || 1;
-    if (isItemBiannual) {
-      const biannualRecords = s.schedule
-        .filter(isBiannualItem)
-        .sort((a, b) => String(a.dueDate || '').localeCompare(String(b.dueDate || '')));
-      const bIdx = biannualRecords.findIndex(
-        (item) => (item.id && item.id === nextItem.id) || item.dueDate === nextItem.dueDate
-      );
-      displayNumber = bIdx >= 0 ? bIdx + 1 : (nextItem.installmentNumber || 1);
-    }
-
-    const isItemPartial =
-      Number(nextItem.paidAmount || 0) > 0 &&
-      Number(nextItem.paidAmount || 0) < Number(nextItem.amount);
-
-    const feeLabel =
-      nextItem.feeType === 'plot_downpayment'
-        ? 'Down payment'
-        : nextItem.feeType === 'plot_possession'
-        ? 'Possession fee'
-        : isItemBiannual
-        ? `Bi-Annual #${displayNumber}`
-        : `Monthly Installment #${displayNumber}`;
-
-    const title = isItemOverdue
+    const title = resolved.isOverdue
       ? `Overdue: ${feeLabel} • Plot ${s.plotNumber}`
       : `Upcoming: ${feeLabel} • Plot ${s.plotNumber}`;
 
-    const formattedAmount = `PKR ${remainingDue.toLocaleString()}`;
-    const formattedDueDate = nextItem.dueDate ? formatDateDDMMYYYY(nextItem.dueDate) : 'Pending Date';
+    const formattedAmount = `PKR ${resolved.remainingBalance.toLocaleString()}`;
+    const formattedDueDate = resolved.formattedDueDate;
 
-    const message = isItemPartial
-      ? `${feeLabel} for Plot ${s.plotNumber} (${s.blockName}) has a remaining balance of ${formattedAmount} due on ${formattedDueDate} (PKR ${Number(
-          nextItem.paidAmount || 0
-        ).toLocaleString()} of PKR ${Number(nextItem.amount).toLocaleString()} paid).`
-      : `${feeLabel} for Plot ${s.plotNumber} (${s.blockName}) of ${formattedAmount} is ${
-          isItemOverdue ? 'overdue since' : 'due on'
-        } ${formattedDueDate}.`;
+    const message = resolved.isPartiallyPaid
+      ? `${feeLabel} for Plot ${s.plotNumber} (${s.blockName}) has a remaining balance of ${formattedAmount} due on ${formattedDueDate} (PKR ${resolved.paidAmount.toLocaleString()} of PKR ${resolved.totalAmount.toLocaleString()} paid).`
+      : resolved.isOverdue
+      ? `${feeLabel} for Plot ${s.plotNumber} (${s.blockName}) of ${formattedAmount} is overdue since ${formattedDueDate}${resolved.daysOverdue > 0 ? ` (${resolved.daysOverdue} ${resolved.daysOverdue === 1 ? 'day' : 'days'} overdue)` : ''}.`
+      : `${feeLabel} for Plot ${s.plotNumber} (${s.blockName}) of ${formattedAmount} is due on ${formattedDueDate}.`;
 
     const isRead = readSet.has(notifId);
 
@@ -182,28 +135,30 @@ export function deriveMemberNotifications(
       blockId: s.blockId,
       blockName: s.blockName,
       size: s.size,
-      feeType: isItemBiannual ? 'plot_biannual' : nextItem.feeType,
-      installmentNumber: nextItem.installmentNumber || 1,
-      displayNumber,
-      amount: remainingDue,
-      totalAmount: Number(nextItem.amount),
-      paidAmount: Number(nextItem.paidAmount || 0),
+      feeType: resolved.feeType,
+      installmentNumber: resolved.displayNumber || (nextItem.installmentNumber as number) || 1,
+      displayNumber: resolved.displayNumber,
+      amount: resolved.remainingBalance,
+      totalAmount: resolved.totalAmount,
+      paidAmount: resolved.paidAmount,
       dueDate: formattedDueDate,
-      rawDueDate: nextItem.dueDate ? String(nextItem.dueDate) : undefined,
-      notificationDate: nextItem.dueDate ? formatDateDDMMYYYY(nextItem.dueDate) : formatDateDDMMYYYY(new Date()),
-      isOverdue: isItemOverdue,
-      isPartiallyPaid: isItemPartial,
+      rawDueDate: resolved.cleanDueDate || (nextItem.dueDate ? String(nextItem.dueDate) : undefined),
+      notificationDate: formattedDueDate !== '—' && formattedDueDate !== 'Pending Date' ? formattedDueDate : formatDateDDMMYYYY(new Date()),
+      isOverdue: resolved.isOverdue,
+      isPartiallyPaid: resolved.isPartiallyPaid,
       isRead,
       title,
       message,
     });
   }
 
-  // Sort: Overdue first, then by due date ascending
+  // Sort: Overdue first, then by due date timestamp ascending
   notifications.sort((a, b) => {
     if (a.isOverdue && !b.isOverdue) return -1;
     if (!a.isOverdue && b.isOverdue) return 1;
-    return String(a.rawDueDate || '').localeCompare(String(b.rawDueDate || ''));
+    const timeA = a.rawDueDate ? new Date(a.rawDueDate).getTime() : 0;
+    const timeB = b.rawDueDate ? new Date(b.rawDueDate).getTime() : 0;
+    return timeA - timeB;
   });
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;

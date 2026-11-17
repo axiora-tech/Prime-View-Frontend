@@ -544,6 +544,23 @@ export const useMemberStore = create<MemberState>((set, get) => ({
     }
 
     let channel: BroadcastChannel | null = null;
+    let syncTimer: any = null;
+
+    const scheduleCoalescedRefresh = () => {
+      if (syncTimer) {
+        clearTimeout(syncTimer);
+      }
+      syncTimer = setTimeout(() => {
+        syncTimer = null;
+        clearCachePrefix('/me/');
+        clearCachePrefix('/customers/');
+        clearCachePrefix('/receipts/');
+        get().fetchDashboardData(true);
+        get().fetchPayments(undefined, true);
+        get().fetchDocuments(true);
+      }, 300);
+    };
+
     try {
       channel = new BroadcastChannel('prime-view-sync');
       channel.onmessage = (event) => {
@@ -551,9 +568,16 @@ export const useMemberStore = create<MemberState>((set, get) => ({
         if (!session) return;
 
         const data = event.data;
-        // If event affects payments or bookings or plots, re-fetch via Lane 2
+        if (!data?.customerId || !session?.customerId || data.customerId !== session.customerId) {
+          return;
+        }
+        // If event affects payments, receipts, or bookings or plots, coalesce and re-fetch via Lane 2
         if (
           data.type === 'PAYMENT_RECORD_UPDATED' ||
+          data.type === 'RECEIPT_VERIFIED' ||
+          data.type === 'RECEIPT_REJECTED' ||
+          data.type === 'RECEIPT_CANCELLED' ||
+          data.type === 'RECEIPT_SUBMITTED' ||
           data.type === 'PLOT_STATUS_CHANGED' ||
           data.type === 'BOOKING_CREATED' ||
           data.type === 'PROFILE_UPDATED' ||
@@ -564,9 +588,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
           data.type === 'PLOT_UNLOCKED' ||
           data.type === 'PLOT_AVAILABLE'
         ) {
-          get().fetchDashboardData(true);
-          get().fetchPayments(undefined, true);
-          get().fetchDocuments(true);
+          scheduleCoalescedRefresh();
         }
       };
     } catch {
@@ -574,6 +596,10 @@ export const useMemberStore = create<MemberState>((set, get) => ({
     }
 
     return () => {
+      if (syncTimer) {
+        clearTimeout(syncTimer);
+        syncTimer = null;
+      }
       if (channel) {
         channel.close();
       }

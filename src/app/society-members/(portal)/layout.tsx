@@ -8,6 +8,8 @@ import { PortalProvider, usePortal } from '@/components/member-portal/PortalCont
 import { useMemberStore } from '@/lib/store/useMemberStore';
 import { TermsAgreementModal } from '@/components/member-portal/TermsAgreementModal';
 import { SOCIETY_CONTACT } from '@/lib/constants/societyContact';
+import { getActiveSession } from '@/lib/dal/auth';
+import { getSupabaseBrowserClient } from '@/lib/supabaseClient';
 
 function MemberPortalContent({ children }: { children: React.ReactNode }) {
   const { mobileMenuOpen, closeMobileMenu } = usePortal();
@@ -27,6 +29,51 @@ function MemberPortalContent({ children }: { children: React.ReactNode }) {
       if (cleanup) cleanup();
     };
   }, [initSync]);
+
+  // Supabase Realtime bridge for cross-device live sync
+  useEffect(() => {
+    const session = getActiveSession();
+    if (!session) return;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+
+    let bc: BroadcastChannel | null = null;
+    try {
+      if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+        bc = new BroadcastChannel('prime-view-sync');
+      }
+    } catch {}
+
+    const handleBroadcast = (event: string, payload: any) => {
+      if (!payload?.customerId || !session?.customerId || payload.customerId !== session.customerId) {
+        return;
+      }
+      if (bc) {
+        try {
+          bc.postMessage({ type: event, ...payload });
+        } catch {}
+      }
+    };
+
+    const receiptsChannel = supabase.channel('member_portal_receipts');
+    receiptsChannel
+      .on('broadcast', { event: 'RECEIPT_VERIFIED' }, ({ payload }) => handleBroadcast('RECEIPT_VERIFIED', payload))
+      .on('broadcast', { event: 'RECEIPT_REJECTED' }, ({ payload }) => handleBroadcast('RECEIPT_REJECTED', payload))
+      .on('broadcast', { event: 'RECEIPT_CANCELLED' }, ({ payload }) => handleBroadcast('RECEIPT_CANCELLED', payload))
+      .subscribe();
+
+    const plotsChannel = supabase.channel('member_portal_plots');
+    plotsChannel
+      .on('broadcast', { event: 'PAYMENT_RECORD_UPDATED' }, ({ payload }) => handleBroadcast('PAYMENT_RECORD_UPDATED', payload))
+      .on('broadcast', { event: 'PLOT_STATUS_CHANGED' }, ({ payload }) => handleBroadcast('PLOT_STATUS_CHANGED', payload))
+      .subscribe();
+
+    return () => {
+      if (bc) bc.close();
+      supabase.removeChannel(receiptsChannel);
+      supabase.removeChannel(plotsChannel);
+    };
+  }, []);
 
   // Suspended Account Blocking Gate: Exact single consistent notice
   if (profile?.accountStatus === 'suspended') {

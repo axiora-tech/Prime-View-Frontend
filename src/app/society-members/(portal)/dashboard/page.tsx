@@ -28,6 +28,12 @@ import { ReceiptSubmission } from '@/lib/mock/types';
 import { getCustomerReceipts } from '@/lib/dal/receipts';
 import { runLane1, runLane2 } from '@/lib/requestLanes';
 import { warmMemberCache } from '@/lib/dal/cacheWarmer';
+import {
+  getNextOutstandingObligation,
+  resolveObligationDisplay,
+  isObligationActionable,
+  isPastDueDate,
+} from '@/lib/utils/obligationSelector';
 
 export default function MemberDashboardPage() {
   const { profile, plots, schedules, fetchDashboardData, isLoading, openTermsModal, fetchError } = useMemberStore();
@@ -96,17 +102,34 @@ export default function MemberDashboardPage() {
   );
   const totalRemaining = Math.max(0, totalInvestment - totalPaid);
 
-  // Compute upcoming/overdue payments count and nearest due date
+  // Compute upcoming/overdue payments count and nearest due date using canonical obligation selector
   let upcomingCount = 0;
   let hasOverdue = false;
   let nearestDueDate: string | undefined = undefined;
 
   for (const plot of payablePlots) {
-    if (plot.paymentSummary.installmentProgress) {
+    const sched = schedules.find((s) => s.plotId === plot.id);
+    if (sched && sched.schedule && sched.schedule.length > 0) {
+      const nextBill = getNextOutstandingObligation(sched);
+      if (nextBill) {
+        const nextRes = resolveObligationDisplay(nextBill, sched.schedule);
+        if (nextRes.isOverdue) hasOverdue = true;
+        if (nextRes.cleanDueDate) {
+          if (!nearestDueDate || nextRes.cleanDueDate < nearestDueDate) {
+            nearestDueDate = nextRes.cleanDueDate;
+          }
+        }
+      }
+      const pendingCount = sched.schedule.filter(isObligationActionable).length;
+      upcomingCount += pendingCount;
+      if (sched.schedule.some((item) => item.status === 'overdue' || (isObligationActionable(item) && isPastDueDate(item.dueDate)))) {
+        hasOverdue = true;
+      }
+    } else if (plot.paymentSummary.installmentProgress) {
       const prog = plot.paymentSummary.installmentProgress;
       if (prog.hasOverdue) hasOverdue = true;
       if (prog.nextDueDate) {
-        upcomingCount += prog.totalCount - prog.paidCount;
+        upcomingCount += Math.max(0, prog.totalCount - prog.paidCount);
         const cleanDue = String(prog.nextDueDate).split('T')[0];
         if (!nearestDueDate || cleanDue < nearestDueDate) {
           nearestDueDate = cleanDue;

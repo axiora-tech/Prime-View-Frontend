@@ -47,42 +47,22 @@ import {
 } from 'lucide-react';
 import { BankCombobox } from '@/components/receipts/BankCombobox';
 import Link from 'next/link';
+import {
+  getNextOutstandingObligation,
+  resolveObligationDisplay,
+  isBiannualObligation,
+  ObligationRow,
+} from '@/lib/utils/obligationSelector';
 
 
 // ── Member Payment Form Canonical Helpers ──
 function getNextUnpaidBill(sched?: PlotPaymentSchedule | null): import('@/lib/mock/types').PaymentRecord | null {
   if (!sched || !sched.schedule || sched.schedule.length === 0) return null;
-  const eligibleTypes = ['plot_downpayment', 'plot_installment', 'plot_biannual', 'plot_possession'];
-
-  const unpaid = sched.schedule
-    .filter((item) => {
-      if (!eligibleTypes.includes(item.feeType)) return false;
-      const paid = Number(item.paidAmount || 0);
-      const amt = Number(item.amount || 0);
-      return paid < amt;
-    })
-    .sort((a, b) => {
-      if (a.feeType === 'plot_downpayment' && b.feeType !== 'plot_downpayment') return -1;
-      if (b.feeType === 'plot_downpayment' && a.feeType !== 'plot_downpayment') return 1;
-      const timeA = a.dueDate ? new Date(a.dueDate).getTime() : 0;
-      const timeB = b.dueDate ? new Date(b.dueDate).getTime() : 0;
-      if (timeA !== timeB) return timeA - timeB;
-      return (a.installmentNumber || 0) - (b.installmentNumber || 0);
-    });
-
-  return unpaid[0] || null;
+  return getNextOutstandingObligation(sched.schedule as ObligationRow[]) as any;
 }
 
 function isBiannualPaymentItem(bill: any): boolean {
-  return (
-    bill?.feeType === 'plot_biannual' ||
-    String(bill?.feeType || '').toLowerCase().includes('biannual') ||
-    String(bill?.feeType || '').toLowerCase().includes('bi_annual') ||
-    String(bill?.identifier || '').toLowerCase().includes('biannual') ||
-    String(bill?.identifier || '').toLowerCase().includes('bi-annual') ||
-    String(bill?.label || '').toLowerCase().includes('bi-annual') ||
-    String(bill?.label || '').toLowerCase().includes('biannual')
-  );
+  return isBiannualObligation(bill);
 }
 
 function getResolvedBillInstallmentNumber(
@@ -90,17 +70,8 @@ function getResolvedBillInstallmentNumber(
   sched?: PlotPaymentSchedule | null
 ): number {
   if (!bill) return 1;
-  if (isBiannualPaymentItem(bill)) {
-    if (sched && sched.schedule) {
-      const biannuals = sched.schedule
-        .filter(isBiannualPaymentItem)
-        .sort((a, b) => String(a.dueDate || '').localeCompare(String(b.dueDate || '')));
-      const idx = biannuals.findIndex((x) => (x.id && x.id === bill.id) || x.dueDate === bill.dueDate);
-      if (idx >= 0) return idx + 1;
-    }
-    return bill.installmentNumber || 1;
-  }
-  return bill.installmentNumber || 1;
+  const res = resolveObligationDisplay(bill as ObligationRow, sched?.schedule as ObligationRow[]);
+  return res.displayNumber || (bill.installmentNumber as number) || 1;
 }
 
 function getBillLabel(
@@ -108,15 +79,8 @@ function getBillLabel(
   sched?: PlotPaymentSchedule | null
 ): string {
   if (!bill) return 'No unpaid installments';
-  if (bill.feeType === 'plot_downpayment') return 'Down Payment';
-  if (bill.feeType === 'plot_possession') {
-    return 'Possession';
-  }
-  if (isBiannualPaymentItem(bill)) {
-    const bNum = getResolvedBillInstallmentNumber(bill, sched);
-    return `Bi-Annual #${bNum}`;
-  }
-  return `Monthly #${bill.installmentNumber || 1}`;
+  const res = resolveObligationDisplay(bill as ObligationRow, sched?.schedule as ObligationRow[]);
+  return res.label;
 }
 
 function getTotalStillOwed(sched?: PlotPaymentSchedule | null): number {

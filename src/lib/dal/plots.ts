@@ -4,6 +4,13 @@ import { handleMemberSessionExpired } from './auth';
 import { apiGet } from '../api';
 import { computePlotLedger } from '../ledger/plotLedger';
 import { fetchWith60sCache } from './apiCache';
+import {
+  isMonthlyObligation,
+  isBiannualObligation,
+  getNextOutstandingObligation,
+  getCleanDateString,
+  isPastDueDate,
+} from '../utils/obligationSelector';
 
 export interface EnrichedPlot extends Plot {
   booking: Booking;
@@ -84,16 +91,26 @@ export async function getMyPlots(signal?: AbortSignal): Promise<{ ok: boolean; d
 
       let installmentProgress = undefined;
       if (booking.paymentType === 'installment' && hasPaymentPlan && billsCount > 0) {
-        const installments = bookingPayments.filter((p: any) => p.feeType === 'plot_installment');
-        const paidCount = installments.filter((p: any) => p.status === 'paid').length;
+        const installments = bookingPayments.filter((p: any) => isMonthlyObligation(p) || isBiannualObligation(p));
+        const paidCount = installments.filter((p: any) => {
+          const amt = Number(p.amount || 0);
+          const paid = Number(p.paidAmount || 0);
+          return (paid >= amt && amt > 0) || p.status === 'paid';
+        }).length;
         const totalCount = installments.length;
-        const hasOverdue = installments.some((p: any) => p.status === 'overdue');
-        const nextPending = installments.find((p: any) => p.status === 'pending' || p.status === 'overdue' || p.status === 'partially_paid');
+        const hasOverdue = installments.some((p: any) => {
+          if (p.status === 'cancelled') return false;
+          const amt = Number(p.amount || 0);
+          const paid = Number(p.paidAmount || 0);
+          if (paid >= amt && amt > 0) return false;
+          return p.status === 'overdue' || isPastDueDate(p.dueDate);
+        });
+        const nextObligation = getNextOutstandingObligation(bookingPayments);
 
         installmentProgress = {
           paidCount,
           totalCount,
-          nextDueDate: nextPending?.dueDate ? new Date(nextPending.dueDate).toISOString().split('T')[0] : undefined,
+          nextDueDate: nextObligation?.dueDate ? getCleanDateString(nextObligation.dueDate) || undefined : undefined,
           hasOverdue,
         };
       }
