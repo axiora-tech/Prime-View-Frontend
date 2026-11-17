@@ -60,6 +60,37 @@ export async function login(identifier: string, password: string, turnstileToken
           suspensionReason: err?.suspensionReason || err?.reason || undefined,
         };
       }
+
+      const errCode = typeof err.error === 'string' ? err.error : '';
+
+      if (
+        errCode === 'INVALID_CREDENTIALS' ||
+        (msg && (
+          msg === 'Invalid credentials.' ||
+          msg.toLowerCase().includes('incorrect username or password') ||
+          msg.toLowerCase().includes('invalid credential')
+        ))
+      ) {
+        return {
+          ok: false,
+          error: 'Incorrect username or password. Please check your credentials and try again.',
+        };
+      }
+
+      if (errCode === 'ACCOUNT_LOCKED' || (msg && msg.toLowerCase().includes('account locked'))) {
+        return {
+          ok: false,
+          error: 'Account locked due to too many failed attempts.',
+        };
+      }
+
+      if (res.status === 429) {
+        return {
+          ok: false,
+          error: msg || 'Too many login requests for this account. Please wait before trying again.',
+        };
+      }
+
       if (msg) {
         return { ok: false, error: msg };
       }

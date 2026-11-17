@@ -17,6 +17,16 @@ export default function AdminLoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  React.useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const expiredReason = sessionStorage.getItem('pv_admin_expired_reason');
+      if (expiredReason) {
+        setError(expiredReason);
+        sessionStorage.removeItem('pv_admin_expired_reason');
+      }
+    }
+  }, []);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loading) return;
@@ -34,7 +44,7 @@ export default function AdminLoginPage() {
         warmAdminCache(res.session);
         router.push('/admin/dashboard');
       } else {
-        const msg = toSafeErrorMessage(res.error || 'Invalid admin credentials.');
+        const msg = toSafeErrorMessage(res.error || 'Incorrect username or password. Please check your credentials and try again.');
         setError(msg);
       }
     } catch {

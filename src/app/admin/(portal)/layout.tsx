@@ -63,7 +63,7 @@ export default function AdminPortalLayout({
       );
       if (isExpired) {
         if (isMounted) {
-          await adminLogout();
+          await adminLogout('Your session has expired. Please sign in again.');
           router.push('/admin/login');
         }
         return;

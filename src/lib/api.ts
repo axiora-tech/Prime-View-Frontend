@@ -79,8 +79,38 @@ function resolveHttpErrorMessage(res: Response, body: any): { message: string; f
   const fieldErrors: Record<string, string> | undefined = body?.fieldErrors || undefined;
   const referenceId: string | undefined = body?.referenceId || res.headers?.get('x-correlation-id') || extractReferenceId(body?.message) || undefined;
 
-  // 1. Session Expiry
+  // 1. 401 Unauthorized / Authentication & Session handling
   if (status === 401) {
+    const rawMsg = typeof body?.message === 'string'
+      ? body.message
+      : Array.isArray(body?.message)
+        ? body.message.join(', ')
+        : '';
+    const rawErr = typeof body?.error === 'string' ? body.error : '';
+    const lowerMsg = rawMsg.toLowerCase().trim();
+
+    if (
+      rawErr === 'INVALID_CREDENTIALS' ||
+      lowerMsg === 'invalid credentials.' ||
+      lowerMsg === 'invalid credentials' ||
+      lowerMsg.includes('incorrect username or password') ||
+      lowerMsg.includes('invalid credential')
+    ) {
+      return {
+        message: 'Incorrect username or password. Please check your credentials and try again.',
+        fieldErrors,
+        referenceId,
+      };
+    }
+
+    if (rawErr === 'ACCOUNT_LOCKED' || lowerMsg.includes('account locked')) {
+      return {
+        message: 'Account locked due to too many failed attempts.',
+        fieldErrors,
+        referenceId,
+      };
+    }
+
     return {
       message: 'Your session has expired. Please sign in again.',
       fieldErrors,

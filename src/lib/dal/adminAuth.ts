@@ -21,6 +21,7 @@ export interface AdminLoginResult {
 }
 
 import { API_BASE_URL } from '../api';
+import { toSafeErrorMessage } from '../safeError';
 
 /**
  * Administrative login by username + password via real NestJS backend.
@@ -37,13 +38,47 @@ export async function adminLogin(username: string, password: string): Promise<Ad
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      const msg = err.message;
-      if (msg === 'Invalid credentials.' || msg === 'Account locked due to too many failed attempts.') {
-        return { ok: false, error: msg };
+      const msg = typeof err.message === 'string'
+        ? err.message
+        : Array.isArray(err.message)
+          ? err.message.join(', ')
+          : typeof err.error === 'string'
+            ? err.error
+            : undefined;
+
+      const errCode = typeof err.error === 'string' ? err.error : '';
+
+      if (
+        errCode === 'INVALID_CREDENTIALS' ||
+        (msg && (
+          msg === 'Invalid credentials.' ||
+          msg.toLowerCase().includes('incorrect username or password') ||
+          msg.toLowerCase().includes('invalid credential')
+        ))
+      ) {
+        return {
+          ok: false,
+          error: 'Incorrect username or password. Please check your credentials and try again.',
+        };
       }
+
+      if (errCode === 'ACCOUNT_LOCKED' || (msg && msg.toLowerCase().includes('account locked'))) {
+        return {
+          ok: false,
+          error: 'Account locked due to too many failed attempts.',
+        };
+      }
+
+      if (res.status === 429) {
+        return {
+          ok: false,
+          error: msg || 'Too many login requests for this account. Please wait before trying again.',
+        };
+      }
+
       return {
         ok: false,
-        error: 'Something went wrong. Please try again.',
+        error: msg ? toSafeErrorMessage(msg) : 'Something went wrong. Please try again.',
       };
     }
 
@@ -121,11 +156,14 @@ export function updateActiveAdminSession(updates: Partial<AdminSession>): void {
 /**
  * Logout administrator and invalidate session
  */
-export async function adminLogout(): Promise<{ ok: boolean }> {
+export async function adminLogout(reason?: string): Promise<{ ok: boolean }> {
   if (typeof window !== 'undefined') {
     try {
       sessionStorage.removeItem(SESSION_STORAGE_KEY);
       localStorage.removeItem(SESSION_STORAGE_KEY);
+      if (reason) {
+        sessionStorage.setItem('pv_admin_expired_reason', reason);
+      }
       document.cookie = 'pv_admin_session=; path=/; max-age=0; SameSite=Lax';
     } catch {
       // Storage fallback

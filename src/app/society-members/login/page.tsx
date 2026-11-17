@@ -26,6 +26,16 @@ export default function MemberLoginPage() {
   const { login } = useAuth();
   const router = useRouter();
 
+  React.useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const expiredReason = sessionStorage.getItem('pv_member_expired_reason');
+      if (expiredReason) {
+        setErrorMessage(expiredReason);
+        sessionStorage.removeItem('pv_member_expired_reason');
+      }
+    }
+  }, []);
+
   const resetTurnstile = useCallback(() => {
     setTurnstileToken(null);
     setTurnstileResetSignal((prev) => prev + 1);
@@ -73,7 +83,7 @@ export default function MemberLoginPage() {
         setSuspensionReason(res.suspensionReason || null);
         resetTurnstile();
       } else {
-        const msg = toSafeErrorMessage(res.error || 'Invalid credentials. Please try again.');
+        const msg = toSafeErrorMessage(res.error || 'Incorrect username or password. Please check your credentials and try again.');
         setErrorMessage(msg);
         resetTurnstile();
       }

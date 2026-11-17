@@ -40,6 +40,8 @@ const KNOWN_BUSINESS_CODES: Record<string, string> = {
   PERMISSION_DENIED: 'You do not have permission to perform this action.',
   FORBIDDEN: 'You do not have permission to perform this action.',
   UNAUTHORIZED: 'Your session has expired. Please sign in again.',
+  INVALID_CREDENTIALS: 'Incorrect username or password. Please check your credentials and try again.',
+  ACCOUNT_LOCKED: 'Account locked due to too many failed attempts.',
 };
 
 export function extractReferenceId(text: string): string | null {
@@ -97,6 +99,20 @@ export function toSafeErrorMessage(input: unknown): string {
   const trimmedUpper = text.toUpperCase().trim();
   if (KNOWN_BUSINESS_CODES[trimmedUpper]) {
     return KNOWN_BUSINESS_CODES[trimmedUpper];
+  }
+
+  // 2b. Authentication and Credential Failures
+  if (
+    lower.includes('invalid credentials') ||
+    lower.includes('invalid admin credentials') ||
+    lower.includes('incorrect username or password') ||
+    lower.includes('invalid credential')
+  ) {
+    return 'Incorrect username or password. Please check your credentials and try again.';
+  }
+
+  if (lower.includes('account locked')) {
+    return 'Account locked due to too many failed attempts.';
   }
 
   // 3. Network / fetch / browser errors
