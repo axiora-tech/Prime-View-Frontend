@@ -41,6 +41,8 @@ import {
   reservePlot, 
   togglePlotAdjustment,
   updatePlotPrice,
+  applyPlotDispute,
+  resolvePlotDispute,
   getBlockLocks,
   BlockPlotLockSync
 } from '@/lib/dal/adminPlots';
@@ -148,6 +150,11 @@ function BlockPlotsContent() {
   const [isMinimalBookModalOpen, setIsMinimalBookModalOpen] = useState<boolean>(false);
   const [isAdjustmentModalOpen, setIsAdjustmentModalOpen] = useState<boolean>(false);
   const [adjustmentReasonInput, setAdjustmentReasonInput] = useState<string>('');
+  const [isApplyDisputeModalOpen, setIsApplyDisputeModalOpen] = useState<boolean>(false);
+  const [isResolveDisputeModalOpen, setIsResolveDisputeModalOpen] = useState<boolean>(false);
+  const [disputeReasonInput, setDisputeReasonInput] = useState<string>('');
+  const [resolveDisputeNoteInput, setResolveDisputeNoteInput] = useState<string>('');
+  const [disputeSubmitting, setDisputeSubmitting] = useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<boolean>(false);
 
@@ -255,13 +262,16 @@ function BlockPlotsContent() {
       if (statusFilter !== 'all') {
         const isPending = Boolean(plot.lockReason === 'booking_request_pending' || plot.status === 'pending' || plot.displayStatus === 'pending');
         const visualStatus = isPending ? 'pending' : (plot.displayStatus || plot.status);
+        const isDisputed = Boolean(
+          visualStatus === 'disputed' || plot.isDisputed
+        );
         if (statusFilter === 'adjustment') {
           if (!plot.isAdjustment) return false;
         } else if (statusFilter === 'disputed') {
-          const isDisputed = Boolean(
-            visualStatus === 'disputed' || plot.isDisputed || (plot.activeReservationCount && plot.activeReservationCount > 1)
-          );
           if (!isDisputed) return false;
+        } else if (isDisputed) {
+          // Any genuine disputed plot belongs ONLY to the 'disputed' filter; excluded from booked, allotted, etc.
+          return false;
         } else if (statusFilter === 'pending') {
           if (!isPending) return false;
         } else if (statusFilter === 'available') {
@@ -309,8 +319,14 @@ function BlockPlotsContent() {
 
             const isLongLock = syncItem.lockReason === 'booking_request_pending' || syncItem.status === 'pending';
             const nextStatus = isLongLock ? 'pending' : syncItem.status;
+            const nextDisplayStatus = isLongLock ? 'pending' : (syncItem.displayStatus || p.displayStatus);
+            const nextDisplayStatusReason = syncItem.displayStatusReason !== undefined ? syncItem.displayStatusReason : p.displayStatusReason;
+            const nextIsDisputed = syncItem.isDisputed !== undefined ? syncItem.isDisputed : Boolean(nextDisplayStatus === 'disputed' || p.isDisputed);
 
-            const statusChanged = p.status !== nextStatus;
+            const nextIsCustomerSuspended = syncItem.isCustomerSuspended !== undefined ? syncItem.isCustomerSuspended : p.isCustomerSuspended;
+            const nextCustomerSuspensionReason = syncItem.customerSuspensionReason !== undefined ? syncItem.customerSuspensionReason : p.customerSuspensionReason;
+
+            const statusChanged = p.status !== nextStatus || p.displayStatus !== nextDisplayStatus || p.isDisputed !== nextIsDisputed || p.isCustomerSuspended !== nextIsCustomerSuspended;
             const lockChanged =
               p.lockedBy !== (syncItem.lockedBy || undefined) ||
               p.lockedByName !== (syncItem.lockedByName || undefined) ||
@@ -321,7 +337,11 @@ function BlockPlotsContent() {
               return {
                 ...p,
                 status: nextStatus as any,
-                displayStatus: (isLongLock ? 'pending' : (syncItem.displayStatus || p.displayStatus)) as any,
+                displayStatus: nextDisplayStatus as any,
+                displayStatusReason: nextDisplayStatusReason,
+                isDisputed: nextIsDisputed,
+                isCustomerSuspended: nextIsCustomerSuspended,
+                customerSuspensionReason: nextCustomerSuspensionReason,
                 lockedBy: syncItem.lockedBy || undefined,
                 lockedByName: syncItem.lockedByName || undefined,
                 lockedAt: syncItem.lockedAt ? new Date(syncItem.lockedAt).getTime() : undefined,
@@ -339,8 +359,16 @@ function BlockPlotsContent() {
           if (!syncItem) return prev;
           const isLongLock = syncItem.lockReason === 'booking_request_pending' || syncItem.status === 'pending';
           const nextStatus = isLongLock ? 'pending' : syncItem.status;
+          const nextDisplayStatus = isLongLock ? 'pending' : (syncItem.displayStatus || prev.displayStatus);
+          const nextDisplayStatusReason = syncItem.displayStatusReason !== undefined ? syncItem.displayStatusReason : prev.displayStatusReason;
+          const nextIsDisputed = syncItem.isDisputed !== undefined ? syncItem.isDisputed : Boolean(nextDisplayStatus === 'disputed' || prev.isDisputed);
+          const nextIsCustomerSuspended = syncItem.isCustomerSuspended !== undefined ? syncItem.isCustomerSuspended : prev.isCustomerSuspended;
+          const nextCustomerSuspensionReason = syncItem.customerSuspensionReason !== undefined ? syncItem.customerSuspensionReason : prev.customerSuspensionReason;
           if (
             prev.status !== nextStatus ||
+            prev.displayStatus !== nextDisplayStatus ||
+            prev.isDisputed !== nextIsDisputed ||
+            prev.isCustomerSuspended !== nextIsCustomerSuspended ||
             prev.lockedBy !== (syncItem.lockedBy || undefined) ||
             prev.lockedByName !== (syncItem.lockedByName || undefined) ||
             prev.lockReason !== (syncItem.lockReason || null)
@@ -348,7 +376,11 @@ function BlockPlotsContent() {
             return {
               ...prev,
               status: nextStatus as any,
-              displayStatus: (isLongLock ? 'pending' : (syncItem.displayStatus || prev.displayStatus)) as any,
+              displayStatus: nextDisplayStatus as any,
+              displayStatusReason: nextDisplayStatusReason,
+              isDisputed: nextIsDisputed,
+              isCustomerSuspended: nextIsCustomerSuspended,
+              customerSuspensionReason: nextCustomerSuspensionReason,
               lockedBy: syncItem.lockedBy || undefined,
               lockedByName: syncItem.lockedByName || undefined,
               lockedAt: syncItem.lockedAt ? new Date(syncItem.lockedAt).getTime() : undefined,
@@ -540,6 +572,81 @@ function BlockPlotsContent() {
               isAdjustment: isAdj,
               status: (status || (isAdj ? prev.status : 'available')) as any,
               displayStatus: (isAdj ? prev.displayStatus : 'available') as any,
+            };
+          }
+          return prev;
+        });
+      })
+      .on('broadcast', { event: 'PLOT_DISPUTED' }, ({ payload }) => {
+        if (!payload || !payload.plotId) return;
+        const { plotId, disputeReason } = payload;
+        setPlots((prev) =>
+          prev.map((p) => {
+            if (p.id === plotId) {
+              return {
+                ...p,
+                status: 'disputed',
+                displayStatus: 'disputed',
+                displayStatusReason: disputeReason || 'Plot is marked as disputed',
+                isDisputed: true,
+                lockedBy: undefined,
+                lockedByName: undefined,
+                lockedAt: undefined,
+                lockReason: null,
+              };
+            }
+            return p;
+          })
+        );
+        setSelectedPlot((prev) => {
+          if (prev && prev.id === plotId) {
+            return {
+              ...prev,
+              status: 'disputed',
+              displayStatus: 'disputed',
+              displayStatusReason: disputeReason || 'Plot is marked as disputed',
+              isDisputed: true,
+              lockedBy: undefined,
+              lockedByName: undefined,
+              lockedAt: undefined,
+              lockReason: null,
+            };
+          }
+          return prev;
+        });
+      })
+      .on('broadcast', { event: 'PLOT_DISPUTE_RESOLVED' }, ({ payload }) => {
+        if (!payload || !payload.plotId) return;
+        const { plotId, status, lockReason, lockedBy, lockedByName } = payload;
+        const restored = (status || 'available') as any;
+        setPlots((prev) =>
+          prev.map((p) => {
+            if (p.id === plotId) {
+              return {
+                ...p,
+                status: restored,
+                displayStatus: restored,
+                displayStatusReason: null,
+                isDisputed: false,
+                lockReason: lockReason || null,
+                lockedBy: lockedBy || undefined,
+                lockedByName: lockedByName || undefined,
+              };
+            }
+            return p;
+          })
+        );
+        setSelectedPlot((prev) => {
+          if (prev && prev.id === plotId) {
+            return {
+              ...prev,
+              status: restored,
+              displayStatus: restored,
+              displayStatusReason: null,
+              isDisputed: false,
+              lockReason: lockReason || null,
+              lockedBy: lockedBy || undefined,
+              lockedByName: lockedByName || undefined,
             };
           }
           return prev;
@@ -1561,6 +1668,124 @@ function BlockPlotsContent() {
     }
   };
 
+  const handleOpenApplyDispute = (plot?: Plot) => {
+    if (plot) setSelectedPlot(plot);
+    setDisputeReasonInput('');
+    setActionError(null);
+    setIsApplyDisputeModalOpen(true);
+  };
+
+  const handleConfirmApplyDispute = async () => {
+    if (!selectedPlot || !session) return;
+    const reason = disputeReasonInput.trim();
+    if (!reason) {
+      setActionError('Dispute reason is required');
+      return;
+    }
+    setDisputeSubmitting(true);
+    setActionError(null);
+    try {
+      const res = await applyPlotDispute(session, selectedPlot.id, reason);
+      if (!res.ok) {
+        setActionError(toSafeErrorMessage(res.error || 'Failed to apply dispute'));
+        return;
+      }
+      setIsApplyDisputeModalOpen(false);
+      setPlots((prev) =>
+        prev.map((p) =>
+          p.id === selectedPlot.id
+            ? {
+                ...p,
+                status: 'disputed',
+                displayStatus: 'disputed',
+                displayStatusReason: reason,
+                isDisputed: true,
+                lockedBy: undefined,
+                lockedByName: undefined,
+                lockedAt: undefined,
+                lockReason: null,
+              }
+            : p
+        )
+      );
+      setSelectedPlot((prev) =>
+        prev && prev.id === selectedPlot.id
+          ? {
+              ...prev,
+              status: 'disputed',
+              displayStatus: 'disputed',
+              displayStatusReason: reason,
+              isDisputed: true,
+              lockedBy: undefined,
+              lockedByName: undefined,
+              lockedAt: undefined,
+              lockReason: null,
+            }
+          : prev
+      );
+      clearCachePrefix(`/master-plan/${blockId}`);
+    } catch {
+      setActionError('An error occurred while marking plot as disputed.');
+    } finally {
+      setDisputeSubmitting(false);
+    }
+  };
+
+  const handleOpenResolveDispute = () => {
+    setResolveDisputeNoteInput('');
+    setActionError(null);
+    setIsResolveDisputeModalOpen(true);
+  };
+
+  const handleConfirmResolveDispute = async () => {
+    if (!selectedPlot || !session) return;
+    const note = resolveDisputeNoteInput.trim();
+    if (!note) {
+      setActionError('Resolution note is required');
+      return;
+    }
+    setDisputeSubmitting(true);
+    setActionError(null);
+    try {
+      const res = await resolvePlotDispute(session, selectedPlot.id, note);
+      if (!res.ok) {
+        setActionError(toSafeErrorMessage(res.error || 'Failed to resolve dispute'));
+        return;
+      }
+      const restoredStatus = (res.plot?.status || 'available') as any;
+      setIsResolveDisputeModalOpen(false);
+      setPlots((prev) =>
+        prev.map((p) =>
+          p.id === selectedPlot.id
+            ? {
+                ...p,
+                status: restoredStatus,
+                displayStatus: restoredStatus,
+                displayStatusReason: null,
+                isDisputed: false,
+              }
+            : p
+        )
+      );
+      setSelectedPlot((prev) =>
+        prev && prev.id === selectedPlot.id
+          ? {
+              ...prev,
+              status: restoredStatus,
+              displayStatus: restoredStatus,
+              displayStatusReason: null,
+              isDisputed: false,
+            }
+          : prev
+      );
+      clearCachePrefix(`/master-plan/${blockId}`);
+    } catch {
+      setActionError('An error occurred while resolving plot dispute.');
+    } finally {
+      setDisputeSubmitting(false);
+    }
+  };
+
   // Open Booking Flow (Requirement 1: Colour red immediately on click)
   const openBook = async (prefillReservation?: Reservation, forceQuick: boolean = false) => {
     if (!session || !selectedPlot) return;
@@ -2030,7 +2255,10 @@ function BlockPlotsContent() {
           let cardStyle = 'bg-white border-2 border-slate-200 text-slate-800';
           let statusBadge = 'bg-slate-100 text-slate-700 border-slate-200';
 
-          if (visualStatus === 'allotted') {
+          if (isDisputed) {
+            cardStyle = 'bg-rose-50/90 border-2 border-red-600 text-red-950 shadow-xs animate-pulse hover:border-red-700';
+            statusBadge = 'bg-red-600 text-white border-red-700 font-bold';
+          } else if (visualStatus === 'allotted') {
             cardStyle = 'bg-black border-2 border-slate-900 text-white shadow-xs hover:border-black';
             statusBadge = 'bg-zinc-900 text-white border-zinc-700 font-bold';
           } else if (isPending) {
@@ -2048,9 +2276,6 @@ function BlockPlotsContent() {
           } else if (lockReason === 'adjust' || isAdjustment) {
             cardStyle = 'bg-blue-50/90 border-2 border-blue-500 text-blue-950 shadow-xs hover:bg-blue-100/90 hover:border-blue-600';
             statusBadge = 'bg-blue-600 text-white border-blue-700 font-bold';
-          } else if (isDisputed) {
-            cardStyle = 'bg-red-50/90 border-2 border-red-500 text-red-950 shadow-xs animate-pulse hover:border-red-600';
-            statusBadge = 'bg-red-600 text-white border-red-700 font-bold';
           } else if (isLocked) {
             cardStyle = 'bg-rose-50/95 border-2 border-rose-500 text-rose-950 shadow-xs';
             statusBadge = 'bg-rose-600 text-white border-rose-700 font-bold';
@@ -2084,7 +2309,9 @@ function BlockPlotsContent() {
                     {plot.plotNumber}
                   </span>
                   <span className={`text-[9px] uppercase font-mono px-1.5 py-0.5 rounded-md border ${statusBadge}`}>
-                    {lockReason === 'adjust' || isAdjustment
+                    {isDisputed
+                      ? (plot.activeReservationCount && plot.activeReservationCount > 1 ? `Disputed (${plot.activeReservationCount})` : 'Disputed')
+                      : lockReason === 'adjust' || isAdjustment
                       ? 'adjustment'
                       : isPending
                       ? 'Pending'
@@ -2094,8 +2321,6 @@ function BlockPlotsContent() {
                       ? (visualStatus === 'reserved' ? 'Reserved' : 'Reserve')
                       : isLocked
                       ? `Held by: ${plot.lockedByName || 'Admin'}`
-                      : isDisputed
-                      ? (plot.activeReservationCount && plot.activeReservationCount > 1 ? `Disputed (${plot.activeReservationCount})` : 'Disputed')
                       : isAmenity
                       ? 'Amenity'
                       : visualStatus === 'allotted'
@@ -2339,24 +2564,64 @@ function BlockPlotsContent() {
                 </div>
               ) : null}
 
-              {/* Dispute Warning Banner in Drawer */}
-              {Boolean((selectedPlot.displayStatus || selectedPlot.status) === 'disputed' || selectedPlot.isDisputed || ((selectedPlot.activeReservationCount ?? 0) > 1)) && (
+              {/* Customer Account Suspended Alert Banner (Part A) */}
+              {selectedPlot.isCustomerSuspended && (
+                <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-amber-950 space-y-1 shadow-2xs">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5 font-bold text-xs text-amber-900">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span>Customer Account Suspended</span>
+                    </div>
+                    <span className="text-[9px] bg-amber-200 text-amber-900 font-mono font-bold px-1.5 py-0.5 rounded uppercase border border-amber-300">
+                      suspended
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-amber-800 leading-snug font-medium">
+                    {selectedPlot.customerSuspensionReason || 'Associated member account is currently suspended. Plot lifecycle status is preserved.'}
+                  </p>
+                </div>
+              )}
+
+              {/* Genuine Legal Dispute Warning Banner in Drawer (Part B) */}
+              {Boolean((selectedPlot.displayStatus || selectedPlot.status) === 'disputed' || selectedPlot.isDisputed) && (
                 <div className="p-3 bg-rose-50 border border-rose-300 rounded-xl text-rose-950 space-y-1 shadow-2xs">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 font-bold text-xs text-rose-900">
                       <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                      <span>Disputed Plot</span>
+                      <span>Genuinely Disputed Plot</span>
                     </div>
                     <span className="text-[9px] bg-rose-600 text-white font-mono font-bold px-1.5 py-0.5 rounded uppercase">
                       disputed
                     </span>
                   </div>
                   <p className="text-[11px] text-rose-800 leading-snug font-medium">
-                    {selectedPlot.displayStatusReason || (
-                      selectedPlot.activeReservationCount && selectedPlot.activeReservationCount > 1
-                        ? `${selectedPlot.activeReservationCount} competing reservations — needs resolution.`
-                        : 'Plot is currently marked as disputed.'
-                    )}
+                    {selectedPlot.displayStatusReason || selectedPlot.disputeDetails?.reason || 'Plot is currently under genuine legal dispute.'}
+                  </p>
+                  {selectedPlot.disputeDetails?.changedBy && (
+                    <div className="text-[10px] text-rose-700/80 font-mono pt-1 border-t border-rose-200 flex items-center justify-between">
+                      <span>Applied by: {selectedPlot.disputeDetails.changedBy}</span>
+                      {selectedPlot.disputeDetails.changedAt && (
+                        <span>{new Date(selectedPlot.disputeDetails.changedAt).toLocaleDateString()}</span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Competing Reservation Conflict Banner (Section 3.3 / 4.2) */}
+              {!selectedPlot.isDisputed && (selectedPlot.displayStatus || selectedPlot.status) !== 'disputed' && ((selectedPlot.activeReservationCount ?? 0) > 1) && (
+                <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-amber-950 space-y-1 shadow-2xs">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5 font-bold text-xs text-amber-900">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span>Reservation Conflict</span>
+                    </div>
+                    <span className="text-[9px] bg-amber-600 text-white font-mono font-bold px-1.5 py-0.5 rounded uppercase">
+                      conflict
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-amber-800 leading-snug font-medium">
+                    {selectedPlot.activeReservationCount} competing reservations exist for this plot — administrative conflict resolution required.
                   </p>
                 </div>
               )}
@@ -2750,6 +3015,30 @@ function BlockPlotsContent() {
                 );
               }
 
+              if (selectedPlot.status === 'disputed' || selectedPlot.displayStatus === 'disputed' || selectedPlot.isDisputed) {
+                return (
+                  <div className="p-3 sm:px-5 sm:py-3.5 border-t border-slate-200 bg-slate-50 shrink-0 flex flex-col gap-2 shadow-xs">
+                    <div className="flex flex-col sm:flex-row items-center gap-2">
+                      <div className="flex-1 py-2 px-3 bg-rose-50 border border-rose-200 rounded-xl text-center text-xs font-bold text-rose-900 flex items-center justify-center gap-1.5 w-full">
+                        <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                        <span>Operations Frozen Under Legal Dispute</span>
+                      </div>
+                      {session?.role === 'super_admin' && (
+                        <button
+                          type="button"
+                          onClick={handleOpenResolveDispute}
+                          disabled={actionLoading || disputeSubmitting}
+                          className="w-full sm:w-auto min-w-[140px] justify-center py-2 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-all cursor-pointer text-center shadow-xs flex items-center gap-1.5 shrink-0 disabled:opacity-50"
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          <span>Resolve Dispute</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+
               const isPlotReserved = selectedPlot.status === 'reserved' ||
                 selectedPlot.displayStatus === 'reserved' ||
                 selectedPlot.lockReason === 'reserve' ||
@@ -2759,9 +3048,25 @@ function BlockPlotsContent() {
                 plotReservations.some((r) => r.status === 'active' && (!r.validUntil || new Date(r.validUntil).getTime() > Date.now())) ||
                 (Number(selectedPlot.activeReservationCount || 0) > 0);
 
-              // If a plot is being reserved, reserved, booked, allotted, or amenity, or user does not have write access: do not show the bottom action buttons.
-              // When released back to available and user has write permissions: show Reserve Plot (Token), Quick Booking, Full Registration, Adjust Plot.
+              // If a plot is being reserved, reserved, booked, allotted, or amenity, or user does not have write access: do not show the bottom booking buttons.
+              // For Super Admin on booked/allotted/reserved non-amenity plots, show Dispute Plot action.
               if (isPlotReserved || selectedPlot.status !== 'available' || selectedPlot.category === 'amenity' || !canWrite) {
+                if (session?.role === 'super_admin' && selectedPlot.category !== 'amenity' && selectedPlot.lockReason !== 'booking_request_pending') {
+                  return (
+                    <div className="p-3 sm:px-5 sm:py-3.5 border-t border-slate-200 bg-slate-50 shrink-0 flex items-center justify-between gap-2 shadow-xs">
+                      <span className="text-xs text-slate-500 font-medium">Administrative Actions:</span>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenApplyDispute(selectedPlot)}
+                        disabled={actionLoading || disputeSubmitting}
+                        className="py-1.5 px-3 bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-700 font-bold text-xs rounded-xl transition cursor-pointer flex items-center gap-1.5 shadow-2xs"
+                      >
+                        <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
+                        <span>Dispute Plot</span>
+                      </button>
+                    </div>
+                  );
+                }
                 return null;
               }
 
@@ -2815,6 +3120,19 @@ function BlockPlotsContent() {
                       >
                         <AlertTriangle className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                         <span>Adjust Plot</span>
+                      </button>
+                    )}
+
+                    {/* Super Admin Dispute Plot Button: Available plots only */}
+                    {session?.role === 'super_admin' && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenApplyDispute(selectedPlot)}
+                        disabled={actionLoading || disputeSubmitting}
+                        className="inline-flex items-center justify-center gap-2 py-2.5 px-3 bg-white hover:bg-rose-50/80 active:bg-rose-100 border border-slate-300 hover:border-rose-300 text-slate-700 hover:text-rose-900 font-semibold text-xs sm:text-sm rounded-xl transition-all cursor-pointer text-center shadow-2xs col-span-2"
+                      >
+                        <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                        <span>Dispute Plot</span>
                       </button>
                     )}
                   </div>
@@ -3054,6 +3372,174 @@ function BlockPlotsContent() {
                 </button>
               </div>
             </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Super Admin Genuine Legal Dispute Modal (Part B) */}
+      {isApplyDisputeModalOpen && selectedPlot && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 cursor-pointer" onClick={(e) => { if (e.target === e.currentTarget && !disputeSubmitting) setIsApplyDisputeModalOpen(false); }}>
+          <div className="bg-white border border-slate-200 rounded-3xl w-full max-w-md shadow-2xl overflow-hidden max-h-[100dvh] flex flex-col cursor-default" onClick={(e) => e.stopPropagation()}>
+            <div className="px-6 py-4 bg-rose-50 border-b border-rose-200/80 flex items-center justify-between shrink-0">
+              <h3 className="font-serif font-bold text-base text-rose-950 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-600" />
+                <span>Mark Plot {selectedPlot.plotNumber} as Disputed</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsApplyDisputeModalOpen(false)}
+                disabled={disputeSubmitting}
+                className="text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-slate-200/60 transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-4">
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Applying a genuine legal dispute to Plot <strong className="text-slate-900 font-mono">{selectedPlot.plotNumber}</strong> will immediately freeze all operations (tokens, bookings, transfers) and render it with a red-and-white striped dispute pattern on the map. Its current lifecycle status (<strong className="font-mono text-slate-900">{selectedPlot.status}</strong>) will be preserved in audit history so it can be safely restored when the dispute is resolved.
+              </p>
+
+              {actionError && (
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{actionError}</span>
+                </div>
+              )}
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleConfirmApplyDispute();
+                }}
+                className="space-y-3.5 text-xs"
+              >
+                <div>
+                  <label className="block text-slate-700 mb-1 font-semibold">
+                    Legal Dispute Reason <span className="text-rose-500">*</span>
+                  </label>
+                  <textarea
+                    required
+                    rows={3}
+                    value={disputeReasonInput}
+                    onChange={(e) => setDisputeReasonInput(e.target.value)}
+                    placeholder="e.g. Court stay order pending, official title dispute, boundary contest..."
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:border-rose-600 focus:ring-2 focus:ring-rose-600/10"
+                  />
+                </div>
+
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-900">
+                  ℹ️ <strong>Authority:</strong> Only Super Admins can apply or resolve legal disputes. Customer accounts, installment schedules, and payment ledgers remain completely intact.
+                </div>
+
+                <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setIsApplyDisputeModalOpen(false)}
+                    disabled={disputeSubmitting}
+                    className="px-4 py-2 text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={disputeSubmitting || !disputeReasonInput.trim()}
+                    className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-md transition-all cursor-pointer disabled:opacity-50 min-w-[140px] flex items-center justify-center gap-1.5"
+                  >
+                    {disputeSubmitting ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Applying…</span>
+                      </>
+                    ) : (
+                      <span>Confirm Dispute</span>
+                    )}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Super Admin Resolve Legal Dispute Modal (Part B) */}
+      {isResolveDisputeModalOpen && selectedPlot && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 cursor-pointer" onClick={(e) => { if (e.target === e.currentTarget && !disputeSubmitting) setIsResolveDisputeModalOpen(false); }}>
+          <div className="bg-white border border-slate-200 rounded-3xl w-full max-w-md shadow-2xl overflow-hidden max-h-[100dvh] flex flex-col cursor-default" onClick={(e) => e.stopPropagation()}>
+            <div className="px-6 py-4 bg-emerald-50 border-b border-emerald-200/80 flex items-center justify-between shrink-0">
+              <h3 className="font-serif font-bold text-base text-emerald-950 flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                <span>Resolve Dispute on Plot {selectedPlot.plotNumber}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsResolveDisputeModalOpen(false)}
+                disabled={disputeSubmitting}
+                className="text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-slate-200/60 transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-4">
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Resolving the legal dispute on Plot <strong className="text-slate-900 font-mono">{selectedPlot.plotNumber}</strong> will restore the plot to its previous lifecycle status recorded prior to the dispute.
+              </p>
+
+              {actionError && (
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{actionError}</span>
+                </div>
+              )}
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleConfirmResolveDispute();
+                }}
+                className="space-y-3.5 text-xs"
+              >
+                <div>
+                  <label className="block text-slate-700 mb-1 font-semibold">
+                    Resolution Note <span className="text-rose-500">*</span>
+                  </label>
+                  <textarea
+                    required
+                    rows={3}
+                    value={resolveDisputeNoteInput}
+                    onChange={(e) => setResolveDisputeNoteInput(e.target.value)}
+                    placeholder="e.g. Legal counsel confirmed court stay vacated, title cleared, boundary verified..."
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10"
+                  />
+                </div>
+
+                <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setIsResolveDisputeModalOpen(false)}
+                    disabled={disputeSubmitting}
+                    className="px-4 py-2 text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={disputeSubmitting || !resolveDisputeNoteInput.trim()}
+                    className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-md transition-all cursor-pointer disabled:opacity-50 min-w-[140px] flex items-center justify-center gap-1.5"
+                  >
+                    {disputeSubmitting ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Resolving…</span>
+                      </>
+                    ) : (
+                      <span>Confirm Resolution</span>
+                    )}
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         </div>

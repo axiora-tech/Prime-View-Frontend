@@ -98,8 +98,8 @@ const COMBINED_PERMISSION_GROUPS = [
   },
   {
     id: 'plots_write',
-    label: 'Reserve / Book / Sort Reservations',
-    description: 'Grants ability to reserve plots, book plots, and sort priority reservations.',
+    label: 'Booking (Reserve / Book / Sort Reservation)',
+    description: 'Grants ability to reserve and book plots, manage booking requests, and sort priority reservations.',
     keys: ['can_reserve', 'can_book'],
   },
   {
@@ -117,11 +117,6 @@ const COMBINED_PERMISSION_GROUPS = [
 ] as const;
 
 const STANDALONE_PERMISSIONS = [
-  {
-    key: 'can_view_my_booking_requests',
-    label: 'My Booking Requests',
-    description: 'View the status and history of submitted booking requests.',
-  },
   {
     key: 'can_edit_content',
     label: 'Edit Website Plans',
@@ -152,13 +147,8 @@ const STAFF_MODULES = [
   },
   {
     id: 'plots_write',
-    label: 'Reserve / Book / Sort Reservations',
+    label: 'Booking (Reserve / Book / Sort Reservation)',
     keys: ['can_reserve', 'can_book'],
-  },
-  {
-    id: 'my_booking_requests',
-    label: 'My Booking Requests',
-    keys: ['can_view_my_booking_requests'],
   },
   {
     id: 'members',
@@ -711,11 +701,12 @@ export default function TeamsPage() {
         if (isEdit) setEditForm((prev) => ({ ...prev, permissions: next }));
         else setCreateForm((prev) => ({ ...prev, permissions: next }));
       } else {
-        // Unticking reserve / book
+        // Unticking Booking
         const next = {
           ...currentPerms,
           can_reserve: false,
           can_book: false,
+          can_view_my_booking_requests: false,
         };
         if (isEdit) setEditForm((prev) => ({ ...prev, permissions: next }));
         else setCreateForm((prev) => ({ ...prev, permissions: next }));
@@ -1116,13 +1107,13 @@ export default function TeamsPage() {
                             Access Rights:
                           </span>
                           <span className="font-mono text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.2 rounded-md border border-emerald-200/80">
-                            {grantedCount} / 6 Modules
+                            {grantedCount} / {STAFF_MODULES.length} Modules
                           </span>
                         </div>
                         <div className="w-full bg-slate-100 rounded-full h-1 overflow-hidden">
                           <div
                             className="bg-emerald-600 h-1 rounded-full transition-all"
-                            style={{ width: `${Math.round((grantedCount / 6) * 100)}%` }}
+                            style={{ width: `${Math.round((grantedCount / STAFF_MODULES.length) * 100)}%` }}
                           />
                         </div>
                       </div>
@@ -1445,7 +1436,7 @@ export default function TeamsPage() {
                     );
                   })}
 
-                  {/* 3 Standalone Checkboxes */}
+                  {/* Standalone Checkboxes */}
                   {STANDALONE_PERMISSIONS.map((mod) => {
                     const isGranted = Boolean(
                       (createForm.permissions as Record<string, boolean | undefined>)[mod.key]
@@ -1740,7 +1731,7 @@ export default function TeamsPage() {
                     );
                   })}
 
-                  {/* 3 Standalone Checkboxes */}
+                  {/* Standalone Checkboxes */}
                   {STANDALONE_PERMISSIONS.map((mod) => {
                     const isGranted = Boolean(
                       (editForm.permissions as Record<string, boolean | undefined>)?.[mod.key]
@@ -2040,7 +2031,7 @@ export default function TeamsPage() {
                     Granted Module Permissions
                   </label>
                   <span className="text-[11px] font-mono text-emerald-800 font-bold bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-                    {countStaffModules(selectedAdminDetail.permissions)} / 6 Active
+                    {countStaffModules(selectedAdminDetail.permissions)} / {STAFF_MODULES.length} Active
                   </span>
                 </div>
 

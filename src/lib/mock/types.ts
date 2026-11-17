@@ -136,6 +136,9 @@ export interface Plot {
   // Disputed counter claims tracking
   activeReservationCount?: number;
   isDisputed?: boolean;
+  isCustomerSuspended?: boolean;
+  customerSuspensionReason?: string | null;
+  disputeDetails?: { reason?: string; changedBy?: string; changedAt?: string | Date } | null;
   // Master Plan Town Planning Adjustment / Re-Survey Freeze (Super Admin Only)
   isAdjustment?: boolean;
   adjustmentReason?: string;

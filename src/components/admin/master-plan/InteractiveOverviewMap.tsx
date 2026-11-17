@@ -193,10 +193,11 @@ export default function InteractiveOverviewMap({ session, blocks, onImageLoad }:
               const officialTotal = summary?.totalCount ?? hoveredRegion.units;
               const reserved = summary?.reservedCount || 0;
               const booked = summary?.bookedCount || 0;
-              const available = summary?.availableCount ?? Math.max(0, officialTotal - reserved - booked);
+              const allotted = summary?.allottedCount || 0;
+              const available = summary?.availableCount ?? Math.max(0, officialTotal - reserved - booked - allotted);
 
               return (
-                <div data-testid="map-hover-preview" className="w-72 rounded-2xl border border-slate-200 bg-white/95 p-4 text-slate-900 shadow-2xl backdrop-blur-md">
+                <div data-testid="map-hover-preview" className="w-80 rounded-2xl border border-slate-200 bg-white/95 p-4 text-slate-900 shadow-2xl backdrop-blur-md">
                   <div className="flex items-center justify-between gap-2 mb-1.5">
                     <div className="flex items-center gap-1.5">
                       <span
@@ -223,7 +224,7 @@ export default function InteractiveOverviewMap({ session, blocks, onImageLoad }:
                   </h4>
 
                   {officialTotal > 0 || isSummaryLoading ? (
-                    <div className="mt-3 grid grid-cols-3 gap-1.5 bg-slate-50 p-2 rounded-xl border border-slate-100 text-center">
+                    <div className="mt-3 grid grid-cols-4 gap-1.5 bg-slate-50 p-2 rounded-xl border border-slate-100 text-center">
                       <div className="bg-emerald-50/80 p-1.5 rounded-lg border border-emerald-100">
                         <div className="text-[9px] font-mono font-bold text-emerald-700 uppercase">Avail</div>
                         <div className="text-sm font-bold text-emerald-900 font-mono">
@@ -242,6 +243,12 @@ export default function InteractiveOverviewMap({ session, blocks, onImageLoad }:
                           {isSummaryLoading ? <span className="inline-block h-3.5 w-6 bg-rose-200/80 rounded-xs animate-pulse" /> : booked}
                         </div>
                       </div>
+                      <div className="bg-slate-100 p-1.5 rounded-lg border border-slate-200">
+                        <div className="text-[9px] font-mono font-bold text-slate-800 uppercase">Allot</div>
+                        <div className="text-sm font-bold text-slate-900 font-mono">
+                          {isSummaryLoading ? <span className="inline-block h-3.5 w-6 bg-slate-300 rounded-xs animate-pulse" /> : allotted}
+                        </div>
+                      </div>
                     </div>
                   ) : (
                     <div className="mt-3 bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-center">
@@ -250,6 +257,17 @@ export default function InteractiveOverviewMap({ session, blocks, onImageLoad }:
                       </p>
                     </div>
                   )}
+
+                  {summary?.adjustmentCount && summary.adjustmentCount > 0 ? (
+                    <div className="mt-2 p-1 rounded-lg bg-blue-50 border border-blue-200 text-center text-[10px] text-blue-800 font-bold font-mono">
+                      {summary.adjustmentCount} plot{summary.adjustmentCount > 1 ? 's' : ''} under town planning adjustment
+                    </div>
+                  ) : null}
+                  {summary?.disputedCount && summary.disputedCount > 0 ? (
+                    <div className="mt-2 p-1 rounded-lg bg-rose-50 border border-rose-200 text-center text-[10px] text-rose-800 font-bold font-mono">
+                      {summary.disputedCount} plot{summary.disputedCount > 1 ? 's' : ''} under legal dispute
+                    </div>
+                  ) : null}
 
                   <div className="mt-3 flex items-center justify-center text-xs font-bold text-emerald-700 pt-2 border-t border-slate-100">
                     <span>Click to open block view</span>

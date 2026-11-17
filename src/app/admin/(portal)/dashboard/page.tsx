@@ -16,6 +16,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Inbox,
+  Map as MapIcon,
 } from 'lucide-react';
 import { getAllBookingRequests, getMyBookingRequests } from '@/lib/dal/booking-requests';
 import { getActiveAdminSession } from '@/lib/dal/adminAuth';
@@ -223,6 +224,7 @@ export default function AdminDashboardPage() {
   const availablePlots = blocks.reduce((acc, b) => acc + b.availableCount, 0);
   const reservedPlots = blocks.reduce((acc, b) => acc + b.reservedCount, 0);
   const bookedPlots = blocks.reduce((acc, b) => acc + b.bookedCount, 0);
+  const allottedPlots = blocks.reduce((acc, b) => acc + (b.allottedCount || 0), 0);
   const conflictsCount = reservations.filter((r) => r.hasDuplicateConflict).length;
 
   return (
@@ -248,8 +250,8 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {/* Aggregate Overview Cards (Purple, Mint, Amber, Blue, Indigo) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      {/* Aggregate Overview Cards (Purple, Mint, Amber, Blue, Slate, Indigo) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         {/* 1. Total Inventory - Purple */}
         <div className="bg-gradient-to-br from-purple-500/10 to-purple-900/10 border border-purple-500/20 rounded-2xl p-5 shadow-xs">
           <div className="flex items-center gap-3 mb-3">
@@ -335,7 +337,25 @@ export default function AdminDashboardPage() {
           </p>
         </div>
 
-        {/* 5. Booking Requests - Indigo */}
+        {/* 5. Allotted - Slate / Dark */}
+        <div className="bg-gradient-to-br from-slate-900/5 to-slate-900/15 border border-slate-900/20 rounded-2xl p-5 shadow-xs">
+          <div className="flex items-center gap-3 mb-3">
+            <div className="w-10 h-10 rounded-xl bg-slate-900/10 flex items-center justify-center">
+              <MapIcon className="w-5 h-5 text-slate-900" />
+            </div>
+            <h3 className="text-slate-900 font-bold text-sm">Allotted Plots</h3>
+          </div>
+          {isInitialLoading ? (
+            <div className="h-9 w-20 bg-slate-900/10 rounded-xl animate-pulse my-0.5" />
+          ) : (
+            <div className="text-3xl font-bold text-slate-900">{allottedPlots}</div>
+          )}
+          <p className="text-xs text-slate-700 mt-2 font-medium">
+            Paid in full & confirmed
+          </p>
+        </div>
+
+        {/* 6. Booking Requests - Indigo */}
         <Link
           href={session?.role === 'super_admin' ? '/admin/booking-requests' : '/admin/my-booking-requests'}
           className="bg-gradient-to-br from-indigo-500/10 to-indigo-900/10 border border-indigo-500/20 rounded-2xl p-5 shadow-xs hover:border-indigo-500/40 transition block cursor-pointer"
@@ -370,6 +390,7 @@ export default function AdminDashboardPage() {
           currentAvailable={availablePlots}
           currentReserved={reservedPlots}
           currentBooked={bookedPlots}
+          currentAllotted={allottedPlots}
           monthlyData={monthlyPoints}
           timeRange={chartRange}
           onRangeChange={(range) => {

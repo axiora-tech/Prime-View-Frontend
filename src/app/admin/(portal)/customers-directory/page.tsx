@@ -39,6 +39,7 @@ import { AdminTableSkeleton } from '@/components/ui/skeleton';
 import {
   getCustomersDirectory,
   getAdminCustomerById,
+  getBookingInstallmentPlan,
   assignCustomerStrike,
   revokeCustomerStrike,
   toggleCustomerSuspension,
@@ -60,6 +61,7 @@ import { runLane1, runLane2, enqueueLane2 } from '@/lib/requestLanes';
 
 import CustomerDocumentsManager from '@/components/admin/documents/CustomerDocumentsManager';
 import { BookingAgreementModal, BookingAgreementData } from '@/components/admin/BookingAgreementModal';
+import { InstallmentPlanPrintModal, InstallmentPlanPrintModalData } from '@/components/admin/InstallmentPlanPrintModal';
 import { sortLedgerBills } from '@/lib/utils/ledgerSort';
 
 function formatFeeType(payment: any): string {
@@ -160,6 +162,109 @@ function CustomersDirectoryContent() {
     };
 
     setAgreementModalData(agreementData);
+  };
+
+  // Official Installment Plan Print Modal State
+  const [planPrintModalData, setPlanPrintModalData] = useState<InstallmentPlanPrintModalData | null>(null);
+  const [printingPlanBookingId, setPrintingPlanBookingId] = useState<string | null>(null);
+
+  const handlePrintPlan = async (
+    plotItem: CustomerDirectoryPlot | any,
+    bookingItem: any,
+    paymentsList: any[]
+  ) => {
+    if (!dossierCustomer) return;
+    const bookingId = plotItem.bookingId;
+    if (!bookingId) return;
+
+    // Fast path: If payments list is already populated in dossier memory, open directly
+    if (paymentsList && paymentsList.length > 0) {
+      setPlanPrintModalData({
+        customer: {
+          id: dossierCustomer.id,
+          fullName: dossierCustomer.fullName,
+          fatherOrHusbandName: dossierCustomer.fatherOrHusbandName || (dossierCustomerDetail as any)?.fatherOrHusbandName,
+          cnic: dossierCustomer.cnic || (dossierCustomerDetail as any)?.cnic,
+          membershipNo: dossierCustomer.membershipNo,
+          mailingAddress: dossierCustomer.mailingAddress || (dossierCustomerDetail as any)?.mailingAddress,
+          city: dossierCustomer.city || (dossierCustomerDetail as any)?.city,
+          phone: dossierCustomer.phone || (dossierCustomerDetail as any)?.phone,
+        },
+        booking: bookingItem || {
+          id: bookingId,
+          bookingDate: plotItem.bookingDate,
+          paymentType: plotItem.paymentType,
+          paperInstallmentRef: plotItem.paperInstallmentRef,
+          installmentPlan: plotItem.installmentPlan,
+        },
+        plot: {
+          id: plotItem.plotId || (plotItem as any).id,
+          plotNumber: plotItem.plotNumber,
+          blockName: plotItem.blockName,
+          blockId: plotItem.blockId,
+          size: plotItem.size,
+          category: plotItem.category,
+          price: plotItem.price,
+          bookingDate: plotItem.bookingDate,
+        },
+        payments: sortLedgerBills<any>(paymentsList),
+      });
+      return;
+    }
+
+    // Fallback: fetch complete plan if payments not yet loaded in local state
+    setPrintingPlanBookingId(bookingId);
+    try {
+      const curSession = session || getActiveAdminSession();
+      const res = await getBookingInstallmentPlan(curSession, dossierCustomer.id, bookingId);
+      if (res.ok && res.data) {
+        const d = res.data;
+        const fetchedBooking = d.booking || {};
+        const fetchedPlot = fetchedBooking.plot || {};
+        setPlanPrintModalData({
+          customer: d.customer || {
+            id: dossierCustomer.id,
+            fullName: dossierCustomer.fullName,
+            fatherOrHusbandName: dossierCustomer.fatherOrHusbandName,
+            cnic: dossierCustomer.cnic,
+            membershipNo: dossierCustomer.membershipNo,
+            mailingAddress: dossierCustomer.mailingAddress,
+            city: dossierCustomer.city,
+            phone: dossierCustomer.phone,
+          },
+          booking: {
+            id: fetchedBooking.id || bookingId,
+            bookingDate: fetchedBooking.bookingDate || plotItem.bookingDate,
+            paymentType: fetchedBooking.paymentType || plotItem.paymentType,
+            paperInstallmentRef: fetchedBooking.paperInstallmentRef || plotItem.paperInstallmentRef,
+            installmentPlan: fetchedBooking.installmentPlan || plotItem.installmentPlan,
+          },
+          plot: {
+            id: fetchedPlot.id || plotItem.plotId,
+            plotNumber: fetchedPlot.plotNumber || plotItem.plotNumber,
+            blockName: fetchedPlot.block?.name || plotItem.blockName,
+            blockId: fetchedPlot.blockId || plotItem.blockId,
+            size: fetchedPlot.size || plotItem.size,
+            category: fetchedPlot.category || plotItem.category,
+            price: Number(fetchedPlot.price ?? plotItem.price),
+            bookingDate: fetchedBooking.bookingDate || plotItem.bookingDate,
+          },
+          payments: sortLedgerBills<any>(fetchedBooking.payments || []),
+        });
+      } else {
+        setFeedback({
+          type: 'error',
+          message: res.error || 'Failed to load installment plan schedule for printing.',
+        });
+      }
+    } catch (err: any) {
+      setFeedback({
+        type: 'error',
+        message: err?.message || 'Failed to load installment plan schedule for printing.',
+      });
+    } finally {
+      setPrintingPlanBookingId(null);
+    }
   };
 
   // Pagination state
@@ -1526,7 +1631,7 @@ function CustomersDirectoryContent() {
       {/* ── MODAL: CUSTOMER DOSSIER ── */}
       {dossierCustomer && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-hidden"
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-hidden print:hidden"
           onClick={(e) => {
             if (e.target === e.currentTarget) setDossierCustomer(null);
           }}
@@ -1737,17 +1842,22 @@ function CustomersDirectoryContent() {
                               {p.paymentType === 'installment' && p.bookingId && (
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    window.open(
-                                      `/admin/plan-print/${p.bookingId}?customerId=${dossierCustomer.id}`,
-                                      '_blank'
-                                    );
-                                  }}
+                                  disabled={printingPlanBookingId === p.bookingId}
+                                  onClick={() => handlePrintPlan(p, booking, payments)}
                                   title="Print Official Installment Plan"
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer disabled:opacity-75"
                                 >
-                                  <Printer className="w-3.5 h-3.5 text-white" />
-                                  <span>Print Plan</span>
+                                  {printingPlanBookingId === p.bookingId ? (
+                                    <>
+                                      <Loader2 className="w-3.5 h-3.5 text-white animate-spin" />
+                                      <span>Preparing…</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Printer className="w-3.5 h-3.5 text-white" />
+                                      <span>Print Plan</span>
+                                    </>
+                                  )}
                                 </button>
                               )}
                               <button
@@ -2630,6 +2740,14 @@ function CustomersDirectoryContent() {
         open={Boolean(agreementModalData)}
         onClose={() => setAgreementModalData(null)}
         data={agreementModalData}
+      />
+
+      {/* Official Installment Plan Print Modal (A4 Printable Ledger) */}
+      <InstallmentPlanPrintModal
+        open={Boolean(planPrintModalData)}
+        onClose={() => setPlanPrintModalData(null)}
+        data={planPrintModalData}
+        autoPrint={false}
       />
 
       {/* Action Toast Feedback */}

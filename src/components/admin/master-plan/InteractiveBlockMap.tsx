@@ -497,15 +497,16 @@ export default function InteractiveBlockMap({
               if (statusFilter !== 'all') {
                 const isPending = Boolean(plot?.lockReason === 'booking_request_pending' || plot?.displayStatus === 'pending' || plot?.status === 'pending');
                 const visualStatus = isPending ? 'pending' : (plot?.displayStatus || plot?.status);
+                const isDisputed = Boolean(visualStatus === 'disputed' || plot?.isDisputed);
                 if (!plot) {
                   matchesFilter = false;
                 } else if (statusFilter === 'adjustment') {
                   if (!plot.isAdjustment) matchesFilter = false;
                 } else if (statusFilter === 'disputed') {
-                  const isDisputed = Boolean(
-                    visualStatus === 'disputed' || plot.isDisputed || (plot.activeReservationCount && plot.activeReservationCount > 1)
-                  );
                   if (!isDisputed) matchesFilter = false;
+                } else if (isDisputed) {
+                  // Any genuine disputed plot belongs ONLY to the 'disputed' filter, not 'booked' or other statuses
+                  matchesFilter = false;
                 } else if (statusFilter === 'pending') {
                   if (!isPending) matchesFilter = false;
                 } else if (statusFilter === 'available') {
@@ -544,17 +545,17 @@ export default function InteractiveBlockMap({
                 strokeWidth = 2.5;
               } else if (plot) {
                 const visualStatus = plot.displayStatus || plot.status;
-                const isDisputed = Boolean(
-                  visualStatus === 'disputed' || plot.isDisputed || (plot.activeReservationCount && plot.activeReservationCount > 1)
-                );
+                const isDisputed = Boolean(visualStatus === 'disputed' || plot.isDisputed);
 
-                // - status allotted: black
-                // - lockReason book, or status booked: red
-                // - lockReason reserve, while the plot is not yet reserved: yellow, blinking
-                // - status reserved: yellow, steady
-                // - lockReason adjust, or the plot is adjusted: blue
-                // - available and not held: the normal available colour
-                if (visualStatus === 'allotted') {
+                // - Priority 1: Disputed plot gets custom striped fill (url(#disputedHatch)), red stroke & pulsing outline
+                if (isDisputed) {
+                  const style = PLOT_STATUS_STYLES.disputed;
+                  fillColor = style.fill; // 'url(#disputedHatch)'
+                  fillOpacity = isHovered ? 1.0 : 0.9;
+                  strokeColor = style.stroke; // '#dc2626'
+                  strokeWidth = 3.5;
+                  isPulsing = true;
+                } else if (visualStatus === 'allotted') {
                   fillColor = '#000000'; // black
                   strokeColor = '#000000';
                   fillOpacity = isHovered ? 1.0 : 0.95;
@@ -602,13 +603,6 @@ export default function InteractiveBlockMap({
                   fillOpacity = isHovered ? 0.88 : 0.65;
                   strokeWidth = 2.5;
                   isPulsing = false; // steady blue
-                } else if (isDisputed) {
-                  const style = PLOT_STATUS_STYLES.disputed;
-                  fillColor = style.fill;
-                  fillOpacity = isHovered ? 1.0 : 0.9;
-                  strokeColor = style.stroke;
-                  strokeWidth = 3.5;
-                  isPulsing = true;
                 } else if (plot.category === 'amenity') {
                   const style = SPECIAL_PLOT_STYLES.amenity;
                   fillColor = style.fill;
@@ -798,9 +792,8 @@ export default function InteractiveBlockMap({
               }
 
               const visualStatus = plot.displayStatus || plot.status;
-              const isDisputed = Boolean(
-                visualStatus === 'disputed' || plot.isDisputed || (plot.activeReservationCount && plot.activeReservationCount > 1)
-              );
+              const isDisputed = Boolean(visualStatus === 'disputed' || plot.isDisputed);
+              const isConflict = Boolean(plot.activeReservationCount && plot.activeReservationCount > 1);
               const isLocked = Boolean(plot.lockedBy);
               const lockReason = plot.lockReason;
               const isReserving = Boolean((plot.reservingUsers && plot.reservingUsers.length > 0) || plot.reservingByName);
@@ -814,7 +807,11 @@ export default function InteractiveBlockMap({
                     </span>
                     <span
                       className={`text-[9px] font-mono font-bold uppercase px-2 py-0.5 rounded-full border ${
-                        (isLocked && lockReason === 'booking_request_pending')
+                        isDisputed
+                          ? 'bg-rose-950 text-rose-200 border-rose-600 animate-pulse font-bold'
+                          : isConflict
+                          ? 'bg-amber-950 text-amber-200 border-amber-600 font-bold'
+                          : (isLocked && lockReason === 'booking_request_pending')
                           ? 'bg-slate-800 text-slate-100 border-slate-600 font-bold'
                           : (isLocked && lockReason === 'adjust') || (!isLocked && plot.isAdjustment)
                           ? 'bg-blue-950 text-blue-300 border-blue-500 font-bold lowercase'
@@ -826,14 +823,16 @@ export default function InteractiveBlockMap({
                           ? 'bg-amber-950 text-amber-300 border-amber-700'
                           : isLocked
                           ? 'bg-rose-950 text-rose-300 border-rose-700'
-                          : isDisputed
-                          ? 'bg-rose-950 text-rose-200 border-rose-600 animate-pulse font-bold'
                           : isAmenity
                           ? 'bg-purple-950 text-purple-300 border-purple-700'
                           : 'bg-emerald-950 text-emerald-300 border-emerald-700'
                       }`}
                     >
-                      {(isLocked && lockReason === 'booking_request_pending')
+                      {isDisputed
+                        ? 'Disputed'
+                        : isConflict
+                        ? `Conflict (${plot.activeReservationCount})`
+                        : (isLocked && lockReason === 'booking_request_pending')
                         ? 'Pending Approval'
                         : (isLocked && lockReason === 'adjust') || (!isLocked && plot.isAdjustment)
                         ? 'adjustment'
@@ -843,14 +842,12 @@ export default function InteractiveBlockMap({
                         ? (visualStatus === 'reserved' ? 'Reserved' : 'Reserve')
                         : isLocked
                         ? 'Locked'
-                        : isDisputed
-                        ? (plot.activeReservationCount && plot.activeReservationCount > 1 ? `Disputed (${plot.activeReservationCount})` : 'Disputed')
                         : isAmenity
                         ? 'Amenity'
                         : visualStatus === 'allotted'
-                        ? 'Allotted'
+                        ? (plot.isCustomerSuspended ? 'Allotted (Suspended)' : 'Allotted')
                         : visualStatus === 'booked'
-                        ? 'Booked'
+                        ? (plot.isCustomerSuspended ? 'Booked (Suspended)' : 'Booked')
                         : visualStatus === 'reserved'
                         ? 'Reserved'
                         : 'Available'}
@@ -867,15 +864,32 @@ export default function InteractiveBlockMap({
                     </div>
                   )}
 
-                  {/* Disputed Conflict Warning */}
+                  {/* Customer Suspension Warning */}
+                  {plot.isCustomerSuspended && (
+                    <div className="mb-2 p-1.5 rounded-lg bg-amber-950/80 border border-amber-500 text-[10px] text-amber-200 flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span className="font-bold">
+                        {plot.customerSuspensionReason || 'Customer Account Suspended: Associated member account is suspended.'}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Reservation Conflict Warning */}
+                  {isConflict && !isDisputed && (
+                    <div className="mb-2 p-1.5 rounded-lg bg-amber-950/80 border border-amber-500 text-[10px] text-amber-200 flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span className="font-bold">
+                        {plot.activeReservationCount} competing reservations — needs resolution.
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Genuine Legal Disputed Warning */}
                   {isDisputed && (
                     <div className="mb-2 p-1.5 rounded-lg bg-rose-950/80 border border-rose-500 text-[10px] text-rose-200 flex items-center gap-1.5">
                       <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                       <span className="font-bold">
-                        {plot.displayStatusReason ||
-                          (plot.activeReservationCount && plot.activeReservationCount > 1
-                            ? `${plot.activeReservationCount} competing reservations — needs resolution.`
-                            : 'Plot is currently marked as disputed.')}
+                        {plot.displayStatusReason || 'Plot is currently marked as disputed.'}
                       </span>
                     </div>
                   )}

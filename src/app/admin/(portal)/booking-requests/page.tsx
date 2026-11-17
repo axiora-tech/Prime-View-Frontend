@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import Image from 'next/image';
 import {
   Inbox,
   CheckCircle2,
@@ -21,7 +20,6 @@ import {
   ShieldCheck,
   RotateCcw,
   Loader2,
-  Printer,
 } from 'lucide-react';
 import { AdminSession } from '@/lib/mock/types';
 import { getActiveAdminSession } from '@/lib/dal/adminAuth';
@@ -34,8 +32,6 @@ import {
 import { formatCnic } from '@/lib/utils/cnic';
 import { formatPhone } from '@/lib/utils/phone';
 import { syncQueryToUrl, readUrlParam } from '@/lib/hooks/useInstantTableFilter';
-import { siteConfig } from '@/data/site';
-import { SOCIETY_CONTACT } from '@/lib/constants/societyContact';
 
 export default function SuperAdminBookingRequestsPage() {
   const [session, setSession] = useState<AdminSession | null>(null);
@@ -220,33 +216,6 @@ export default function SuperAdminBookingRequestsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Real print styles for Booking Requests */}
-      <style jsx global>{`
-        @media print {
-          @page {
-            size: A4 portrait;
-            margin: 10mm;
-          }
-          body {
-            background: white !important;
-            color: black !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-          table {
-            page-break-inside: auto !important;
-            width: 100% !important;
-          }
-          thead {
-            display: table-header-group !important;
-          }
-          tr {
-            break-inside: avoid !important;
-            page-break-inside: avoid !important;
-          }
-        }
-      `}</style>
-
       {/* Page Header (Screen Only) */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs print:hidden">
         <div className="flex items-center gap-3.5">
@@ -292,17 +261,6 @@ export default function SuperAdminBookingRequestsPage() {
               </button>
             ))}
           </div>
-
-          {/* Print Button */}
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-2xs transition cursor-pointer"
-            title="Print booking requests report"
-          >
-            <Printer className="w-3.5 h-3.5 text-slate-300" />
-            <span>Print</span>
-          </button>
         </div>
       </div>
 
@@ -331,60 +289,19 @@ export default function SuperAdminBookingRequestsPage() {
         </div>
       )}
 
-      {/* Print-Only Official Society Letterhead */}
-      <div className="hidden print:block border-b-2 border-slate-900 pb-4 mb-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 relative shrink-0">
-              <Image
-                src={siteConfig.logoPath}
-                alt="Prime View Emblem"
-                width={48}
-                height={48}
-                className="object-contain"
-                priority
-              />
-            </div>
-            <div>
-              <div className="font-serif font-black text-2xl tracking-tight text-[#10251E] leading-tight">
-                {SOCIETY_CONTACT.name.toUpperCase()}
-              </div>
-              <div className="text-[11px] uppercase tracking-widest text-[#8C6D2D] font-bold mt-0.5">
-                Executive Society Administration &amp; Booking Division
-              </div>
-              <div className="text-[10px] text-slate-500">
-                Head Office: {SOCIETY_CONTACT.headOffice} • Site Office: {SOCIETY_CONTACT.siteOffice} • Contact: {SOCIETY_CONTACT.phones}
-              </div>
-            </div>
-          </div>
-
-          <div className="text-right text-[11px] text-slate-600 shrink-0 whitespace-nowrap pl-4">
-            <div className="font-mono font-bold text-slate-950 text-xs uppercase">
-              BOOKING REQUESTS REPORT
-            </div>
-            <div className="text-[10px] text-slate-500 mt-0.5 font-mono">
-              Status: <strong className="font-mono text-slate-800 uppercase">{statusFilter}</strong> ({total} Records)
-            </div>
-            <div className="text-[10px] text-slate-500 font-mono">
-              Printed: <strong>{new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</strong>
-            </div>
-          </div>
-        </div>
-      </div>
-
       {/* Requests Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden print:border-none print:shadow-none print:rounded-none print:overflow-visible" aria-busy={loading}>
-        <div className="overflow-x-auto print:overflow-visible">
-          <table className="w-full text-left text-xs print:text-[10px]">
-            <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider text-[10px] print:bg-slate-100 print:text-black print:table-header-group">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden" aria-busy={loading}>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider text-[10px]">
               <tr>
-                <th className="py-3.5 px-4 min-w-[170px] print:py-2.5 print:px-3 print:border print:border-slate-300">Plot</th>
-                <th className="py-3.5 px-4 min-w-[180px] print:py-2.5 print:px-3 print:border print:border-slate-300">Applicant</th>
-                <th className="py-3.5 px-4 min-w-[180px] print:py-2.5 print:px-3 print:border print:border-slate-300">Requested Price &amp; Reference</th>
-                <th className="py-3.5 px-4 min-w-[140px] print:py-2.5 print:px-3 print:border print:border-slate-300">Sub-Admin</th>
-                <th className="py-3.5 px-4 min-w-[120px] print:py-2.5 print:px-3 print:border print:border-slate-300">Submitted</th>
-                <th className="py-3.5 px-4 min-w-[110px] print:py-2.5 print:px-3 print:border print:border-slate-300">Status</th>
-                <th className="py-3.5 px-4 text-right min-w-[120px] print:hidden">Actions</th>
+                <th className="py-3.5 px-4 min-w-[170px]">Plot</th>
+                <th className="py-3.5 px-4 min-w-[180px]">Applicant</th>
+                <th className="py-3.5 px-4 min-w-[180px]">Requested Price &amp; Reference</th>
+                <th className="py-3.5 px-4 min-w-[140px]">Sub-Admin</th>
+                <th className="py-3.5 px-4 min-w-[120px]">Submitted</th>
+                <th className="py-3.5 px-4 min-w-[110px]">Status</th>
+                <th className="py-3.5 px-4 text-right min-w-[120px]">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 print:divide-slate-300">

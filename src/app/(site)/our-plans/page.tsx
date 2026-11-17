@@ -43,85 +43,6 @@ function ScallopedBadge({ children }: { children: React.ReactNode }) {
   );
 }
 
-const DEFAULT_CARD_IMAGES: Record<number, string> = {
-  0: normalizePlanCardImage('/new assests/our plan assests/card 1.webp'),
-  1: normalizePlanCardImage('/new assests/our plan assests/card 2.webp'),
-  2: normalizePlanCardImage('/new assests/our plan assests/card 3.webp'),
-  3: normalizePlanCardImage('/new assests/our plan assests/card 4.webp'),
-  4: normalizePlanCardImage('/new assests/our plan assests/card 5.webp'),
-  5: normalizePlanCardImage('/new assests/our plan assests/card 6.webp'),
-};
-
-/**
- * Normalizes tags from metadata and legacy category into a clean, deduplicated string array.
- */
-function normalizeTags(tagsInput?: any, legacyCategory?: string | null): string[] {
-  const list: string[] = [];
-  if (Array.isArray(tagsInput)) {
-    for (const item of tagsInput) {
-      if (typeof item === 'string' && item.trim()) list.push(item.trim());
-    }
-  } else if (typeof tagsInput === 'string' && tagsInput.trim()) {
-    for (const item of tagsInput.split(',')) {
-      if (item.trim()) list.push(item.trim());
-    }
-  }
-
-  if (legacyCategory && typeof legacyCategory === 'string' && legacyCategory.trim()) {
-    list.push(legacyCategory.trim());
-  }
-
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const tag of list) {
-    const key = tag.toLowerCase();
-    if (!seen.has(key)) {
-      seen.add(key);
-      result.push(tag);
-    }
-  }
-  return result;
-}
-
-function getPlanSortRank(block: { id: string; title?: string; metadata?: any }): number {
-  const id = (block.id || '').toLowerCase();
-  const size = String(block.metadata?.size || '').toLowerCase();
-  const title = (block.title || '').toLowerCase();
-
-  // 1. 05 Marla
-  if (
-    id === 'plan-05-marla' ||
-    size.includes('05 marla') ||
-    (size.includes('5 marla') && !size.includes('7.5') && !size.includes('15') && !size.includes('25') && !size.includes('35') && !size.includes('45')) ||
-    (title.includes('5 marla') && !title.includes('7.5'))
-  ) {
-    return 0;
-  }
-  // 2. 7.5 Marla
-  if (id === 'plan-7-5-marla' || size.includes('7.5 marla') || title.includes('7.5 marla')) {
-    return 1;
-  }
-  // 3. 10 Marla
-  if (id === 'plan-10-marla' || size.includes('10 marla') || title.includes('10 marla')) {
-    return 2;
-  }
-  // 4. 13 Marla
-  if (id === 'plan-13-marla' || size.includes('13 marla') || title.includes('13 marla')) {
-    return 3;
-  }
-  // 5. 01 Kanal
-  if (id === 'plan-01-kanal' || size.includes('01 kanal') || size.includes('1 kanal') || (title.includes('1 kanal') && !title.includes('executive villa'))) {
-    return 4;
-  }
-  // 6. 02 Kanal
-  if (id === 'plan-02-kanal' || size.includes('02 kanal') || size.includes('2 kanal') || title.includes('2 kanal') || title.includes('02 kanal')) {
-    return 5;
-  }
-
-  // Any newly added card comes after 02 Kanal
-  return 100;
-}
-
 function PlansSkeleton() {
   return (
     <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -153,78 +74,70 @@ function PlansSkeleton() {
 
 export default function OurPlansPage() {
   const getInit = () => {
-    if (typeof window === 'undefined') return plots;
+    if (typeof window === 'undefined') return [];
     const cached = getCache<PlotItem[]>('public:plans', true);
-    return cached && cached.length > 0 ? cached : plots;
+    return cached && cached.length > 0 ? cached : [];
   };
   const [cmsPlans, setCmsPlans] = useState<PlotItem[]>(getInit);
 
   const loadPlans = React.useCallback(() => {
     fetchPublicContent('plans')
       .then((blocks) => {
-        const sortedBlocks = (blocks || []).sort((a, b) => getPlanSortRank(a) - getPlanSortRank(b));
+        if (!blocks || blocks.length === 0) {
+          setCmsPlans([]);
+          setCache('public:plans', []);
+          return;
+        }
+
+        // Consistent CMS-backed order, preserving default sequence where IDs are established
+        const standardOrder: Record<string, number> = {
+          'plan-05-marla': 0,
+          'plan-7-5-marla': 1,
+          'plan-10-marla': 2,
+          'plan-13-marla': 3,
+          'plan-01-kanal': 4,
+          'plan-02-kanal': 5,
+        };
+
+        const sortedBlocks = [...blocks].sort((a, b) => {
+          const orderA = typeof a.metadata?.order === 'number' ? a.metadata.order : undefined;
+          const orderB = typeof b.metadata?.order === 'number' ? b.metadata.order : undefined;
+          if (orderA !== undefined && orderB !== undefined) return orderA - orderB;
+
+          const stdA = standardOrder[a.id];
+          const stdB = standardOrder[b.id];
+          if (stdA !== undefined && stdB !== undefined) return stdA - stdB;
+          if (stdA !== undefined) return -1;
+          if (stdB !== undefined) return 1;
+
+          return 0;
+        });
+
         const mapped: PlotItem[] = [];
         for (const block of sortedBlocks) {
           const m = (block.metadata || {}) as Record<string, any>;
           if (!block.title) {
-            console.warn(`[CMS Warning] Block ${block.id} in section plans is missing required field: title`);
             continue;
           }
 
-          const rank = getPlanSortRank(block);
-          const fallbackImage = DEFAULT_CARD_IMAGES[rank] || '/new assests/our plan assests/card 6.webp';
-          const image = normalizePlanCardImage((m?.imageUrl && String(m.imageUrl).trim()) || fallbackImage);
-
-          // Map subtitle to dimension line when size has no parentheses; keep size as size label
-          const sizeMatch = String(m?.size || '').match(/^(.+?)\s*\((.+?)\)$/);
-          const dimensions = sizeMatch ? sizeMatch[1].trim() : (block.subtitle || '');
-          const size = sizeMatch ? sizeMatch[2].trim() : String(m?.size || block.title || '');
-
-          // Parse payment details without substituting 25, 39, or 8
-          const [downPayment, downPaymentPercent] = [
-            String(m?.downPayment ?? '').match(/(?:PKR\s*)?([\d,]+)/i)?.[1] || String(m?.downPayment ?? '').trim(),
-            String(m?.downPayment ?? '').match(/\(([^)]+)\)/)?.[1] || ''
-          ];
-          const [monthly, monthlyCount] = [
-            String(m?.monthly ?? '').match(/(?:PKR\s*)?([\d,]+)/i)?.[1] || String(m?.monthly ?? '').trim(),
-            String(m?.monthly ?? '').match(/x\s*(\d+)/i)?.[1] ? parseInt(String(m?.monthly ?? '').match(/x\s*(\d+)/i)![1], 10) : undefined
-          ];
-          const [halfYearly, halfYearlyCount] = [
-            String(m?.halfYearly ?? '').match(/(?:PKR\s*)?([\d,]+)/i)?.[1] || String(m?.halfYearly ?? '').trim(),
-            String(m?.halfYearly ?? '').match(/x\s*(\d+)/i)?.[1] ? parseInt(String(m?.halfYearly ?? '').match(/x\s*(\d+)/i)![1], 10) : undefined
-          ];
-          const possession = m?.possession ? String(m.possession).replace(/PKR\s*/i, '').trim() : undefined;
-
-          // Format price cleanly whether stored as number or formatted string
-          const rawPrice = m?.price;
-          const numPrice = typeof rawPrice === 'number'
-            ? rawPrice
-            : (rawPrice ? Number(String(rawPrice).replace(/[^\d.]/g, '')) : NaN);
-          const totalPrice = !isNaN(numPrice) && numPrice > 0
-            ? numPrice.toLocaleString('en-PK')
-            : (String(rawPrice || '').trim() || 'Contact for Price');
-
-          // Extract and normalize all tags; fallback to category or 'Residential'
-          const planTags = Array.isArray(m?.tags) && m.tags.length > 0
-            ? normalizeTags(m.tags)
-            : normalizeTags(m?.tags, block.category || m?.category);
-          const primaryTag = planTags[0] || 'Residential';
+          const rawTags: string[] = Array.isArray(m?.tags)
+            ? m.tags.map((t: any) => String(t).trim()).filter(Boolean)
+            : typeof m?.tags === 'string'
+            ? String(m.tags).split(',').map((t) => t.trim()).filter(Boolean)
+            : [];
 
           mapped.push({
             id: block.id,
-            size,
-            tag: primaryTag,
-            tags: planTags,
-            dimensions,
-            totalPrice,
-            downPayment,
-            downPaymentPercent,
-            monthly,
-            monthlyCount,
-            halfYearly,
-            halfYearlyCount,
-            possession,
-            image,
+            title: block.title,
+            subtitle: block.subtitle || '',
+            content: block.content || '',
+            price: m?.price !== undefined && m?.price !== null && m?.price !== '' ? m.price : null,
+            size: m?.size ? String(m.size).trim() : null,
+            downPayment: m?.downPayment ? String(m.downPayment).trim() : null,
+            monthly: m?.monthly ? String(m.monthly).trim() : null,
+            halfYearly: m?.halfYearly ? String(m.halfYearly).trim() : null,
+            possession: m?.possession ? String(m.possession).trim() : null,
+            image: m?.imageUrl ? normalizePlanCardImage(String(m.imageUrl).trim()) : '',
             imageAdjustment: m?.imageAdjustment && typeof m.imageAdjustment === 'object'
               ? {
                   zoom: typeof m.imageAdjustment.zoom === 'number' ? m.imageAdjustment.zoom : 1,
@@ -232,15 +145,13 @@ export default function OurPlansPage() {
                   y: typeof m.imageAdjustment.y === 'number' ? m.imageAdjustment.y : 0,
                 }
               : undefined,
+            tags: rawTags,
+            featured: Boolean(m?.featured),
           });
         }
-        if (mapped.length > 0) {
-          setCmsPlans((prev) => {
-            const next = reconcileItems(prev, mapped, (p) => p.id || p.size);
-            setCache('public:plans', next);
-            return next;
-          });
-        }
+
+        setCmsPlans(mapped);
+        setCache('public:plans', mapped);
       })
       .catch(() => {
         // Leave existing visible cards on screen if request fails
@@ -355,7 +266,7 @@ export default function OurPlansPage() {
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-10 -mt-32 sm:-mt-44 lg:-mt-52 z-10">
 
           <div className="relative z-10 min-h-[580px]">
-            <PlotCarousel items={cmsPlans.length > 0 ? cmsPlans : plots} />
+            <PlotCarousel items={cmsPlans} />
           </div>
 
           {/* Terms & Conditions Block — Responsive with 5 policy cards */}

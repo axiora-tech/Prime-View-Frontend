@@ -860,6 +860,13 @@ export default function ContentCMSPage() {
       }
     }
 
+    const payloadContent = activeSection === 'plans'
+      ? (editForm.content.trim() || editForm.title.trim() || 'Plan Details')
+      : editForm.content.trim();
+    const payloadSubtitle = activeSection === 'plans'
+      ? undefined
+      : (editForm.subtitle.trim() || undefined);
+
     if (isCreating) {
       const res = await runLane1({
         screen: 'content-cms',
@@ -867,9 +874,9 @@ export default function ContentCMSPage() {
         fn: async () => createContentBlock(session, {
           section: activeSection,
           title: editForm.title.trim(),
-          subtitle: editForm.subtitle.trim() || undefined,
+          subtitle: payloadSubtitle,
           category: primaryCategory,
-          content: editForm.content.trim(),
+          content: payloadContent,
           metadata,
         }),
       });
@@ -913,9 +920,9 @@ export default function ContentCMSPage() {
         fn: async () => saveContentBlock(session, blockId, {
           version: editingBlock.version,
           title: editForm.title.trim(),
-          subtitle: editForm.subtitle.trim() || undefined,
+          subtitle: payloadSubtitle,
           category: primaryCategory,
-          content: editForm.content.trim(),
+          content: payloadContent,
           metadata,
         }),
       });
@@ -1363,61 +1370,63 @@ export default function ContentCMSPage() {
                     <input
                       type="text"
                       required
-                      placeholder={activeSection === 'plans' ? 'e.g. 10 Marla Residential Plot' : 'e.g. Pre-Launch Ceremony'}
+                      placeholder={activeSection === 'plans' ? 'e.g. 10 Marla' : 'e.g. Pre-Launch Ceremony'}
                       value={editForm.title}
                       onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
                       className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-emerald-600"
                     />
                   </div>
 
-                  <div className={activeSection === 'plans' ? 'md:col-span-2' : ''}>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Subtitle / Summary
-                    </label>
-                    <input
-                      type="text"
-                      placeholder={activeSection === 'plans' ? 'e.g. Dimensions: 35 x 70 • Total Price: PKR 4,900,000' : 'e.g. Prime View Cooperative Housing Society Abbottabad'}
-                      value={editForm.subtitle}
-                      onChange={(e) => setEditForm({ ...editForm, subtitle: e.target.value })}
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-emerald-600"
-                    />
-                  </div>
-
                   {activeSection !== 'plans' && (
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">
-                        Category Tag
-                      </label>
-                      <input
-                        type="text"
-                        value={editForm.category}
-                        onChange={(e) => setEditForm({ ...editForm, category: e.target.value })}
-                        placeholder="e.g. ceremony, milestone"
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-emerald-600"
-                      />
-                    </div>
-                  )}
+                    <>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Subtitle / Summary
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. Prime View Cooperative Housing Society Abbottabad"
+                          value={editForm.subtitle}
+                          onChange={(e) => setEditForm({ ...editForm, subtitle: e.target.value })}
+                          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-emerald-600"
+                        />
+                      </div>
 
-                  <div className="md:col-span-2">
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Full Description / Details *
-                    </label>
-                    <textarea
-                      required
-                      rows={4}
-                      placeholder="Enter complete overview, payment milestones, invitation details, or project description..."
-                      value={editForm.content}
-                      onChange={(e) => setEditForm({ ...editForm, content: e.target.value })}
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-emerald-600 leading-relaxed font-sans"
-                    />
-                  </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Category Tag
+                        </label>
+                        <input
+                          type="text"
+                          value={editForm.category}
+                          onChange={(e) => setEditForm({ ...editForm, category: e.target.value })}
+                          placeholder="e.g. ceremony, milestone"
+                          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-emerald-600"
+                        />
+                      </div>
+
+                      <div className="md:col-span-2">
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Full Description / Details *
+                        </label>
+                        <textarea
+                          required
+                          rows={4}
+                          placeholder="Enter complete overview, payment milestones, invitation details, or project description..."
+                          value={editForm.content}
+                          onChange={(e) => setEditForm({ ...editForm, content: e.target.value })}
+                          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-hidden focus:border-emerald-600 leading-relaxed font-sans"
+                        />
+                      </div>
+                    </>
+                  )}
 
                   {/* Section Specific Fields */}
                   {activeSection === 'plans' ? (
                     <>
                       <div>
                         <label className="block text-xs font-bold text-slate-700 mb-1">
-                          Starting / Total Price (PKR)
+                          Total Price (PKR)
                         </label>
                         <input
                           type="number"

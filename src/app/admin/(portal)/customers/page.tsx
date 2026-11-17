@@ -2727,24 +2727,6 @@ function CustomersPageContent() {
                     <Users className="w-3.5 h-3.5 text-blue-600" />
                     <span>Path B: Existing Customer</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const p = lockedPlot || selectedPlotA || selectedPlotB || initialPlot;
-                      if (!p) {
-                        setFeedback({
-                          type: 'error',
-                          message: 'Please choose or look up an available plot first to perform Quick Booking.',
-                        });
-                      } else {
-                        setIsQuickModalOpen(true);
-                      }
-                    }}
-                    className="flex items-center gap-2 px-4 py-2 rounded-lg transition-all cursor-pointer text-slate-600 hover:text-emerald-700 hover:bg-emerald-50/60"
-                  >
-                    <Lock className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Quick Booking</span>
-                  </button>
                 </div>
               </div>
             </div>

@@ -13,6 +13,9 @@ export interface BlockSummary extends Block {
   allottedCount?: number;
   amenityCount: number;
   disputedCount?: number;
+  adjustmentCount?: number;
+  suspendedCustomerCount?: number;
+  reservationConflictCount?: number;
 }
 
 export interface PlotFilterOptions {
@@ -56,7 +59,8 @@ export async function getAdminMasterPlanBlocks(session: AdminSession, signal?: A
         const total = typeof block.totalCount === 'number' ? block.totalCount : block.totalPlots || 0;
         const reserved = typeof block.reservedCount === 'number' ? block.reservedCount : 0;
         const booked = typeof block.bookedCount === 'number' ? block.bookedCount : 0;
-        const available = typeof block.availableCount === 'number' ? block.availableCount : Math.max(0, total - reserved - booked);
+        const allotted = typeof block.allottedCount === 'number' ? block.allottedCount : 0;
+        const available = typeof block.availableCount === 'number' ? block.availableCount : Math.max(0, total - reserved - booked - allotted);
 
         return {
           id: block.id,
@@ -71,9 +75,12 @@ export async function getAdminMasterPlanBlocks(session: AdminSession, signal?: A
           availableCount: available,
           reservedCount: reserved,
           bookedCount: booked,
-          allottedCount: typeof block.allottedCount === 'number' ? block.allottedCount : 0,
+          allottedCount: allotted,
           amenityCount: typeof block.amenityCount === 'number' ? block.amenityCount : 0,
           disputedCount: typeof block.disputedCount === 'number' ? block.disputedCount : 0,
+          adjustmentCount: typeof block.adjustmentCount === 'number' ? block.adjustmentCount : 0,
+          suspendedCustomerCount: typeof block.suspendedCustomerCount === 'number' ? block.suspendedCustomerCount : 0,
+          reservationConflictCount: typeof block.reservationConflictCount === 'number' ? block.reservationConflictCount : 0,
         };
       });
 
@@ -197,6 +204,10 @@ export async function getAdminBlockPlots(
   let plots: Plot[] = apiRes.data.map((p: any) => ({
     ...p,
     price: Number(p.price) || 0,
+    isDisputed: Boolean(p.isDisputed || p.displayStatus === 'disputed' || p.status === 'disputed'),
+    isCustomerSuspended: Boolean(p.isCustomerSuspended),
+    customerSuspensionReason: p.customerSuspensionReason || null,
+    disputeDetails: p.disputeDetails || null,
   }));
 
   // Merge mapped amenities (such as Prime View Club Plot 170) if not present in DB
@@ -434,11 +445,55 @@ export interface BlockPlotLockSync {
   id: string;
   status: string;
   displayStatus?: string;
+  displayStatusReason?: string | null;
+  isDisputed?: boolean;
+  isCustomerSuspended?: boolean;
+  customerSuspensionReason?: string | null;
   isAdjustment: boolean;
   lockedBy: string | null;
   lockedByName: string | null;
   lockedAt: string | null;
   lockReason: string | null;
+}
+
+/**
+ * Super Admin marks a plot as genuinely disputed.
+ */
+export async function applyPlotDispute(
+  session: AdminSession,
+  plotId: string,
+  reason: string,
+): Promise<{ ok: boolean; plot?: any; error?: string }> {
+  try {
+    const res = await apiPost<any>(`/plots/${plotId}/dispute`, { reason }, session.token);
+    if (!res.ok) {
+      return { ok: false, error: res.error || 'Failed to apply dispute' };
+    }
+    clearCachePrefix('/blocks');
+    return { ok: true, plot: res.data };
+  } catch (err: any) {
+    return { ok: false, error: err.message || 'Network error applying dispute' };
+  }
+}
+
+/**
+ * Super Admin resolves a genuine plot dispute and restores previous status.
+ */
+export async function resolvePlotDispute(
+  session: AdminSession,
+  plotId: string,
+  note: string,
+): Promise<{ ok: boolean; plot?: any; error?: string }> {
+  try {
+    const res = await apiPost<any>(`/plots/${plotId}/resolve-dispute`, { note }, session.token);
+    if (!res.ok) {
+      return { ok: false, error: res.error || 'Failed to resolve dispute' };
+    }
+    clearCachePrefix('/blocks');
+    return { ok: true, plot: res.data };
+  } catch (err: any) {
+    return { ok: false, error: err.message || 'Network error resolving dispute' };
+  }
 }
 
 /**

@@ -8,6 +8,7 @@ export interface InventoryStats {
   reserved: number;
   available: number;
   disputedTotal: number;
+  adjustmentTotal?: number;
 }
 
 export interface InventoryTotals {
@@ -16,6 +17,7 @@ export interface InventoryTotals {
   booked: number;
   allotted: number;
   disputedTotal: number;
+  adjustmentTotal?: number;
   total: number;
 }
 
@@ -26,6 +28,7 @@ export interface MonthlyHistoryPoint {
   available: number;
   reserved: number;
   booked: number;
+  allotted?: number;
 }
 
 export interface InventoryResponse {

@@ -422,6 +422,28 @@ body.modal-open #global-roman-builders-fab {
     overflow: visible !important;
   }
 
+  body:has(#pv-installment-plan-sheet) * {
+    visibility: hidden;
+  }
+  #pv-installment-plan-sheet,
+  #pv-installment-plan-sheet * {
+    visibility: visible !important;
+  }
+  #pv-installment-plan-sheet {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+
   /* ==================================================================== */
   /* SALES LEDGER PRINT RULES (#pv-sales-ledger-printable)                */
   /* ==================================================================== */
@@ -567,4 +589,4 @@ body.modal-open #global-roman-builders-fab {
   }
 }
 
-
+

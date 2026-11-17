@@ -426,6 +426,17 @@ export default function MasterPlanPage() {
                     <div className="text-indigo-700 font-medium mt-0.5">Amenity</div>
                   </div>
                 </div>
+
+                {block.adjustmentCount && block.adjustmentCount > 0 ? (
+                  <div className="mb-3 p-1.5 rounded-xl bg-blue-50 border border-blue-200 text-center text-[10px] text-blue-900 font-bold font-mono">
+                    {block.adjustmentCount} plot{block.adjustmentCount > 1 ? 's' : ''} under town planning adjustment
+                  </div>
+                ) : null}
+                {block.disputedCount && block.disputedCount > 0 ? (
+                  <div className="mb-3 p-1.5 rounded-xl bg-rose-50 border border-rose-200 text-center text-[10px] text-rose-900 font-bold font-mono">
+                    {block.disputedCount} plot{block.disputedCount > 1 ? 's' : ''} under legal dispute
+                  </div>
+                ) : null}
               </div>
 
               {/* Action Button */}

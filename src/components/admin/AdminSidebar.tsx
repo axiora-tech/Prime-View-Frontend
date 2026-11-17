@@ -94,8 +94,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
   // Box 6: View Inventory Overview
   const canViewInventory = isSessionLoading || isSuper || Boolean(currentSession?.permissions?.can_view_inventory);
 
-  // Box 7: My Booking Requests
-  const canViewMyBookingRequests = mounted && Boolean(currentSession?.permissions?.can_view_my_booking_requests);
+  // Booking access includes My Booking Requests
+  const canViewMyBookingRequests = mounted && (isSuper || canReserveBookSort);
 
   const refreshCounts = React.useCallback(() => {
     if (!currentSession) return;
@@ -111,7 +111,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
           }
         })
         .catch(() => {});
-    } else if (canViewMyBookingRequests) {
+    } else if (canReserveBookSort) {
       getMyBookingRequests(currentSession, { status: 'pending', pageSize: 1 })
         .then((res) => {
           if (res.ok && res.pendingCount !== undefined) {
@@ -246,7 +246,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
       activeColor: 'bg-indigo-50 text-indigo-950 border-indigo-600',
       active: pathname === '/admin/my-booking-requests',
       badge: pendingRequestsCount,
-      visible: !isSuper && canViewMyBookingRequests,
+      visible: !isSuper && canReserveBookSort,
     },
     {
       label: 'Sales History',

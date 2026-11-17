@@ -487,7 +487,7 @@ function SalesHistoryContent() {
   const totalPages = Math.max(1, Math.ceil(totalRecords / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const pageRows = (items || []).filter(
-    (sale) => sale && sale.plotId && typeof sale.price === 'number' && !isNaN(sale.price) && isFinite(sale.price) && sale.price > 0
+    (sale) => sale && sale.plotId && typeof sale.price === 'number' && !isNaN(sale.price) && isFinite(sale.price) && sale.price >= 0
   );
   const from = totalRecords === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
   const to = Math.min(safePage * PAGE_SIZE, totalRecords);

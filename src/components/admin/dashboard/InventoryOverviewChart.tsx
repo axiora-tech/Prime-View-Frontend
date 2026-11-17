@@ -12,6 +12,7 @@ export interface ChartPoint {
   available: number;
   reserved: number;
   booked: number;
+  allotted?: number;
   month?: string;
   year?: number;
 }
@@ -20,6 +21,7 @@ interface InventoryOverviewChartProps {
   currentAvailable?: number;
   currentReserved?: number;
   currentBooked?: number;
+  currentAllotted?: number;
   monthlyData?: ChartPoint[];
   timeRange?: TimeRange;
   onRangeChange?: (range: TimeRange) => void;
@@ -67,6 +69,7 @@ export default function InventoryOverviewChart({
   currentAvailable = 0,
   currentReserved = 0,
   currentBooked = 0,
+  currentAllotted = 0,
   monthlyData,
   timeRange: propTimeRange,
   onRangeChange,
@@ -102,7 +105,7 @@ export default function InventoryOverviewChart({
 
   const rawData: ChartPoint[] = useMemo(() => {
     let list = (monthlyData && monthlyData.length > 0) ? [...monthlyData] : [...internalData];
-    if (list.length > 0 && (currentAvailable > 0 || currentReserved > 0 || currentBooked > 0)) {
+    if (list.length > 0 && (currentAvailable > 0 || currentReserved > 0 || currentBooked > 0 || currentAllotted > 0)) {
       // Keep true historical trajectory for past months, and update the latest (current) month with live status
       const updated = [...list];
       const lastIdx = updated.length - 1;
@@ -111,11 +114,12 @@ export default function InventoryOverviewChart({
         available: currentAvailable,
         reserved: currentReserved,
         booked: currentBooked,
+        allotted: currentAllotted,
       };
       return updated;
     }
     return list;
-  }, [monthlyData, internalData, currentAvailable, currentReserved, currentBooked]);
+  }, [monthlyData, internalData, currentAvailable, currentReserved, currentBooked, currentAllotted]);
 
   const loading = propIsLoading || internalLoading;
 
@@ -128,13 +132,11 @@ export default function InventoryOverviewChart({
   };
 
   const latestPoint = rawData.length > 0 ? rawData[rawData.length - 1] : null;
-  const liveTotal = currentAvailable + currentReserved + currentBooked;
+  const liveTotal = currentAvailable + currentReserved + currentBooked + currentAllotted;
   const available = (liveTotal > 0 || !latestPoint) ? currentAvailable : latestPoint.available;
   const reserved = (liveTotal > 0 || !latestPoint) ? currentReserved : latestPoint.reserved;
   const booked = (liveTotal > 0 || !latestPoint) ? currentBooked : latestPoint.booked;
-  const total = liveTotal > 0
-    ? liveTotal
-    : ((latestPoint?.available ?? 0) + (latestPoint?.reserved ?? 0) + (latestPoint?.booked ?? 0));
+  const allotted = (liveTotal > 0 || !latestPoint) ? currentAllotted : (latestPoint.allotted ?? 0);
 
   // Chart dimensions in SVG coordinates
   const svgWidth = 720;
@@ -152,7 +154,7 @@ export default function InventoryOverviewChart({
   const maxDataVal = useMemo(() => {
     if (rawData.length === 0) return 50;
     const peak = Math.max(
-      ...rawData.flatMap((d) => [d.available, d.reserved, d.booked]),
+      ...rawData.flatMap((d) => [d.available, d.reserved, d.booked, d.allotted || 0]),
       10
     );
     // Round up to nice 50 or 20 step
@@ -272,15 +274,6 @@ export default function InventoryOverviewChart({
               All Time
             </button>
           </div>
-
-          <div className="text-right shrink-0">
-            <div className="text-xs font-semibold text-slate-500">Total Active Plots</div>
-            {total > 0 || !loading ? (
-              <div className="text-2xl font-bold font-mono text-slate-900">{total}</div>
-            ) : (
-              <div className="h-7 w-16 bg-slate-200/80 rounded-lg animate-pulse ml-auto" />
-            )}
-          </div>
         </div>
       </div>
 
@@ -304,6 +297,10 @@ export default function InventoryOverviewChart({
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-slate-700 inline-block" />
               Booked
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-slate-900 inline-block" />
+              Allotted
             </span>
           </div>
         </div>
@@ -522,7 +519,7 @@ export default function InventoryOverviewChart({
               <div className="font-bold text-[11px] text-slate-300 border-b border-slate-800 pb-1 mb-1.5 flex items-center justify-between gap-4">
                 <span>{activeItem.label} Overview</span>
                 <span className="font-mono text-slate-400">
-                  Total: {activeItem.available + activeItem.reserved + activeItem.booked}
+                  Total: {activeItem.available + activeItem.reserved + activeItem.booked + (activeItem.allotted || 0)}
                 </span>
               </div>
               <div className="space-y-1 text-[11px]">
@@ -547,6 +544,15 @@ export default function InventoryOverviewChart({
                   </span>
                   <span className="font-mono font-bold text-white">{activeItem.booked}</span>
                 </div>
+                {(activeItem.allotted || 0) > 0 && (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="flex items-center gap-1.5 text-slate-300">
+                      <span className="w-2 h-2 rounded-full bg-slate-600 border border-slate-400" />
+                      Allotted:
+                    </span>
+                    <span className="font-mono font-bold text-white">{activeItem.allotted || 0}</span>
+                  </div>
+                )}
               </div>
             </div>
           )}

@@ -1,15 +1,24 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, FileText, CalendarDays, Clock, ArrowUpRight, KeyRound } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Calendar,
+  Clock,
+  KeyRound,
+  ArrowUpRight,
+} from "lucide-react";
 import { normalizePlanCardImage, ImageCropData } from "@/lib/images";
 import { useFadeInImage } from "@/lib/hooks/useFadeInImage";
 
-// Warm ivory palette
-const GREEN = "#43612B";
-const TEXT  = "#151914";
-const MUTED = "#3D4935";
+// Warm palette colors matching society brand
+const GREEN = "#43622A";
+const GREEN_HOVER = "#364F22";
+const TEXT = "#151914";
+const MUTED = "#556052";
 
 export interface ImageAdjustment {
   zoom: number;
@@ -20,124 +29,27 @@ export interface ImageAdjustment {
 
 export interface PlotItem {
   id?: string;
-  size: string;
-  tag: string;
-  tags?: string[];
-  dimensions: string;
-  totalPrice: string;
-  downPayment: string;
-  downPaymentPercent?: string;
-  monthly: string;
-  monthlyCount?: number;
-  halfYearly: string;
-  halfYearlyCount?: number;
-  possession?: string;
-  image: string;
+  title: string;
+  subtitle?: string;
+  content?: string;
+  price?: number | string | null;
+  size?: string | null;
+  downPayment?: string | null;
+  monthly?: string | null;
+  halfYearly?: string | null;
+  possession?: string | null;
+  image?: string;
   imageAdjustment?: ImageAdjustment;
+  tags?: string[];
+  featured?: boolean;
 }
 
-export const plots: PlotItem[] = [
-  {
-    id: "plan-05-marla",
-    size: "05 Marla",
-    tag: "Residential",
-    tags: ["Residential"],
-    dimensions: "25 x 50",
-    totalPrice: "2,500,000",
-    downPayment: "625,000",
-    downPaymentPercent: "25%",
-    monthly: "24,500",
-    monthlyCount: 39,
-    halfYearly: "90,000",
-    halfYearlyCount: 8,
-    possession: "200,000",
-    image: "/new assests/our plan assests/card 1.webp",
-  },
-  {
-    id: "plan-7-5-marla",
-    size: "7.5 Marla",
-    tag: "Residential",
-    tags: ["Residential"],
-    dimensions: "30 x 40",
-    totalPrice: "3,600,000",
-    downPayment: "900,000",
-    downPaymentPercent: "25%",
-    monthly: "35,000",
-    monthlyCount: 39,
-    halfYearly: "130,000",
-    halfYearlyCount: 8,
-    possession: "295,000",
-    image: "/new assests/our plan assests/card 2.webp",
-  },
-  {
-    id: "plan-10-marla",
-    size: "10 Marla",
-    tag: "Residential",
-    tags: ["Residential"],
-    dimensions: "35 x 70",
-    totalPrice: "4,900,000",
-    downPayment: "1,225,000",
-    downPaymentPercent: "25%",
-    monthly: "48,000",
-    monthlyCount: 39,
-    halfYearly: "175,000",
-    halfYearlyCount: 8,
-    possession: "400,000",
-    image: "/new assests/our plan assests/card 3.webp",
-  },
-  {
-    id: "plan-13-marla",
-    size: "13 Marla",
-    tag: "Residential",
-    tags: ["Residential"],
-    dimensions: "40 x 80",
-    totalPrice: "6,400,000",
-    downPayment: "1,600,000",
-    downPaymentPercent: "25%",
-    monthly: "60,000",
-    monthlyCount: 39,
-    halfYearly: "230,000",
-    halfYearlyCount: 8,
-    possession: "620,000",
-    image: "/new assests/our plan assests/card 4.webp",
-  },
-  {
-    id: "plan-01-kanal",
-    size: "01 Kanal",
-    tag: "Residential",
-    tags: ["Residential"],
-    dimensions: "50 x 100",
-    totalPrice: "10,000,000",
-    downPayment: "2,500,000",
-    downPaymentPercent: "25%",
-    monthly: "98,000",
-    monthlyCount: 39,
-    halfYearly: "360,000",
-    halfYearlyCount: 8,
-    possession: "800,000",
-    image: "/new assests/our plan assests/card 5.webp",
-  },
-  {
-    id: "plan-02-kanal",
-    size: "02 Kanal",
-    tag: "Residential",
-    tags: ["Residential"],
-    dimensions: "75 x 120",
-    totalPrice: "30,000,000",
-    downPayment: "9,000,000",
-    downPaymentPercent: "30%",
-    monthly: "294,000",
-    monthlyCount: 39,
-    halfYearly: "1,080,000",
-    halfYearlyCount: 8,
-    image: "/new assests/our plan assests/card 6.webp",
-  },
-];
+// Retained for external type compatibility, but contains zero invented dummy cards
+export const plots: PlotItem[] = [];
 
 function PlanCardImage({
   src,
   alt,
-  fallbackSrc,
   imageAdjustment,
   loading,
   decoding,
@@ -145,7 +57,6 @@ function PlanCardImage({
 }: {
   src: string;
   alt: string;
-  fallbackSrc?: string;
   imageAdjustment?: ImageAdjustment;
   loading: "eager" | "lazy";
   decoding: "auto" | "async";
@@ -161,16 +72,21 @@ function PlanCardImage({
   }, [src]);
 
   const handleError = () => {
-    if (!hasError && fallbackSrc && currentSrc !== fallbackSrc) {
-      setHasError(true);
-      setCurrentSrc(fallbackSrc);
-    }
+    setHasError(true);
   };
 
   const adj = imageAdjustment || { zoom: 1, x: 0, y: 0 };
   const transformStyle = hasError
     ? undefined
     : `translate(${adj.x}%, ${adj.y}%) scale(${adj.zoom})`;
+
+  if (hasError || !currentSrc) {
+    return (
+      <div className="w-full h-full flex items-center justify-center bg-slate-100 text-slate-400 text-xs font-medium">
+        Picture unavailable
+      </div>
+    );
+  }
 
   return (
     <img
@@ -193,14 +109,97 @@ function PlanCardImage({
   );
 }
 
+function formatDimensions(size?: string | null): string {
+  if (!size) return "";
+  const trimmed = size.trim();
+  const withoutParen = trimmed.replace(/\s*\([^)]*\)/g, "").trim();
+  return withoutParen || trimmed;
+}
+
+function formatTotalPrice(priceVal?: number | string | null): string | null {
+  if (priceVal === undefined || priceVal === null || priceVal === "") return null;
+  if (typeof priceVal === "number") {
+    return `Rs ${priceVal.toLocaleString("en-PK")}`;
+  }
+  const str = String(priceVal).trim();
+  if (!str) return null;
+  const cleaned = str.replace(/^(PKR|Rs\.?)\s*/i, "").trim();
+  const num = Number(cleaned.replace(/[^\d.]/g, ""));
+  if (!isNaN(num) && num > 0) {
+    return `Rs ${num.toLocaleString("en-PK")}`;
+  }
+  return str.startsWith("Rs") ? str : `Rs ${str}`;
+}
+
+function parseDownPayment(val?: string | null): { label: string; value: string } | null {
+  if (!val || !val.trim()) return null;
+  const str = val.trim();
+  const pctMatch = str.match(/\(?(\d+(?:\.\d+)?%)\)?/);
+  const pct = pctMatch ? `(${pctMatch[1]})` : "";
+  const cleaned = str.replace(/\(?\d+(?:\.\d+)?%\)?/g, "").replace(/^(PKR|Rs\.?)\s*/i, "").trim();
+  const num = Number(cleaned.replace(/[^\d.]/g, ""));
+  const amountStr = !isNaN(num) && num > 0 ? `Rs ${num.toLocaleString("en-PK")}` : (cleaned || str);
+  return {
+    label: pct ? `Down Payment ${pct}` : "Down Payment",
+    value: amountStr,
+  };
+}
+
+function parseMonthly(val?: string | null): { label: string; value: string } | null {
+  if (!val || !val.trim()) return null;
+  const str = val.trim();
+  const multMatch = str.match(/(?:x\s*(\d+)|\(x\s*(\d+)\)|\((\d+)\))/i);
+  const multCount = multMatch ? (multMatch[1] || multMatch[2] || multMatch[3]) : null;
+  const mult = multCount ? `(x${multCount})` : "";
+  const cleaned = str
+    .replace(/(?:x\s*\d+|\(x\s*\d+\)|\(\d+\))/gi, "")
+    .replace(/^(PKR|Rs\.?)\s*/i, "")
+    .trim();
+  const num = Number(cleaned.replace(/[^\d.]/g, ""));
+  const amountStr = !isNaN(num) && num > 0 ? `Rs ${num.toLocaleString("en-PK")}` : (cleaned || str);
+  return {
+    label: mult ? `Monthly Installment ${mult}` : "Monthly Installment",
+    value: amountStr,
+  };
+}
+
+function parseHalfYearly(val?: string | null): { label: string; value: string } | null {
+  if (!val || !val.trim()) return null;
+  const str = val.trim();
+  const multMatch = str.match(/(?:x\s*(\d+)|\(x\s*(\d+)\)|\((\d+)\))/i);
+  const multCount = multMatch ? (multMatch[1] || multMatch[2] || multMatch[3]) : null;
+  const mult = multCount ? `(x${multCount})` : "";
+  const cleaned = str
+    .replace(/(?:x\s*\d+|\(x\s*\d+\)|\(\d+\))/gi, "")
+    .replace(/^(PKR|Rs\.?)\s*/i, "")
+    .trim();
+  const num = Number(cleaned.replace(/[^\d.]/g, ""));
+  const amountStr = !isNaN(num) && num > 0 ? `Rs ${num.toLocaleString("en-PK")}` : (cleaned || str);
+  return {
+    label: mult ? `Half Yearly ${mult}` : "Half Yearly",
+    value: amountStr,
+  };
+}
+
+function parsePossession(val?: string | null): { label: string; value: string } | null {
+  if (!val || !val.trim()) return null;
+  const str = val.trim();
+  const cleaned = str.replace(/^(PKR|Rs\.?)\s*/i, "").trim();
+  const num = Number(cleaned.replace(/[^\d.]/g, ""));
+  const amountStr = !isNaN(num) && num > 0 ? `Rs ${num.toLocaleString("en-PK")}` : (cleaned || str);
+  return {
+    label: "At the Time of Possession",
+    value: amountStr,
+  };
+}
+
 export function PlotCarousel({ items }: { items?: PlotItem[] } = {}) {
-  // Use CMS items when provided and non-empty; otherwise fall back to the static array
-  const data = items && items.length > 0 ? items : plots;
-  const [activeIndex, setActiveIndex] = useState(data.length > 1 ? 1 : 0);
-  const [isHovered, setIsHovered]     = useState(false);
-  const [gap, setGap]                 = useState(380);
-  const [cardWidth, setCardWidth]     = useState(360);
-  const [isMobile, setIsMobile]       = useState(false);
+  const data = items || [];
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [isHovered, setIsHovered] = useState(false);
+  const [gap, setGap] = useState(400);
+  const [cardWidth, setCardWidth] = useState(375);
+  const [isMobile, setIsMobile] = useState(false);
 
   // Responsive card sizing and track gap calculation
   useEffect(() => {
@@ -208,16 +207,16 @@ export function PlotCarousel({ items }: { items?: PlotItem[] } = {}) {
       const w = window.innerWidth;
       if (w < 640) {
         setIsMobile(true);
-        setCardWidth(Math.min(w - 48, 330));
+        setCardWidth(Math.min(w - 32, 340));
         setGap(w);
       } else if (w < 1024) {
         setIsMobile(false);
-        setCardWidth(320);
-        setGap(345);
+        setCardWidth(340);
+        setGap(365);
       } else {
         setIsMobile(false);
-        setCardWidth(360);
-        setGap(385);
+        setCardWidth(375);
+        setGap(400);
       }
     };
     handleResize();
@@ -225,19 +224,26 @@ export function PlotCarousel({ items }: { items?: PlotItem[] } = {}) {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  // Auto-play timer (advances forward every 4.5s)
+  // Auto-play timer
   useEffect(() => {
-    if (isHovered) return;
+    if (isHovered || data.length <= 1) return;
     const interval = setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % data.length);
     }, 4500);
     return () => clearInterval(interval);
-   }, [isHovered, data.length]);
+  }, [isHovered, data.length]);
 
-  const handleNext = () => setActiveIndex((prev) => (prev + 1) % data.length);
-  const handlePrev = () => setActiveIndex((prev) => (prev - 1 + data.length) % data.length);
+  const handleNext = () => {
+    if (data.length <= 1) return;
+    setActiveIndex((prev) => (prev + 1) % data.length);
+  };
 
-  // True physical card offset styles — all cards exist in the DOM and glide horizontally
+  const handlePrev = () => {
+    if (data.length <= 1) return;
+    setActiveIndex((prev) => (prev - 1 + data.length) % data.length);
+  };
+
+  // Card positioning
   const getPositionStyles = (index: number) => {
     let offset = (index - activeIndex + data.length) % data.length;
     if (offset > data.length / 2) offset -= data.length;
@@ -251,10 +257,21 @@ export function PlotCarousel({ items }: { items?: PlotItem[] } = {}) {
       transform: `translate(-50%, ${translateY}) translateX(${offset * gap}px) scale(${scale})`,
       opacity: isVisible ? 1 : 0,
       zIndex: isActive ? 20 : 10 - Math.abs(offset),
-      pointerEvents: (isActive || (!isMobile && Math.abs(offset) === 1)) ? ("auto" as const) : ("none" as const),
+      pointerEvents: isActive || (!isMobile && Math.abs(offset) === 1) ? ("auto" as const) : ("none" as const),
       transition: "transform 500ms cubic-bezier(0.25, 1, 0.5, 1), opacity 400ms ease, box-shadow 500ms ease",
     };
   };
+
+  // Empty state if CMS has no published cards — zero invented fallback cards
+  if (data.length === 0) {
+    return (
+      <div className="w-full flex items-center justify-center min-h-[300px]">
+        <div className="text-center p-8 rounded-2xl bg-white/70 border border-black/[0.06] shadow-xs max-w-md">
+          <p className="text-sm font-semibold text-[#3D4935]">No development plans published yet.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -262,8 +279,8 @@ export function PlotCarousel({ items }: { items?: PlotItem[] } = {}) {
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      {/* 5-Card Physical Swapping Stage */}
-      <div className="relative w-full max-w-6xl h-[670px] sm:h-[700px] mx-auto overflow-hidden">
+      {/* Physical Swapping Stage */}
+      <div className="relative w-full max-w-6xl h-[680px] sm:h-[720px] mx-auto overflow-hidden">
         {data.map((plot, index) => {
           let offset = (index - activeIndex + data.length) % data.length;
           if (offset > data.length / 2) offset -= data.length;
@@ -274,15 +291,26 @@ export function PlotCarousel({ items }: { items?: PlotItem[] } = {}) {
 
           const imgLoading: "eager" | "lazy" = isVisible ? "eager" : "lazy";
           const imgDecoding: "auto" | "async" = isVisible ? "auto" : "async";
-          const imgFetchPriority: "high" | "auto" | "low" = isActive
-            ? "high"
-            : isSide
-            ? "auto"
-            : "low";
+          const imgFetchPriority: "high" | "auto" | "low" = isActive ? "high" : isSide ? "auto" : "low";
+
+          const dimensionText = formatDimensions(plot.size);
+          const formattedPrice = formatTotalPrice(plot.price);
+
+          const downRow = parseDownPayment(plot.downPayment);
+          const monthlyRow = parseMonthly(plot.monthly);
+          const halfYearlyRow = parseHalfYearly(plot.halfYearly);
+          const possessionRow = parsePossession(plot.possession);
+
+          const paymentRows = [
+            downRow ? { ...downRow, icon: <FileText className="w-4 h-4 text-[#43622A] shrink-0" /> } : null,
+            monthlyRow ? { ...monthlyRow, icon: <Calendar className="w-4 h-4 text-[#43622A] shrink-0" /> } : null,
+            halfYearlyRow ? { ...halfYearlyRow, icon: <Clock className="w-4 h-4 text-[#43622A] shrink-0" /> } : null,
+            possessionRow ? { ...possessionRow, icon: <KeyRound className="w-4 h-4 text-[#43622A] shrink-0" /> } : null,
+          ].filter(Boolean) as Array<{ label: string; value: string; icon: React.ReactNode }>;
 
           return (
             <div
-              key={plot.id || `${plot.size}-${index}`}
+              key={plot.id || `${plot.title}-${index}`}
               className="absolute top-1/2 left-1/2 cursor-pointer"
               style={{
                 width: `${cardWidth}px`,
@@ -292,124 +320,130 @@ export function PlotCarousel({ items }: { items?: PlotItem[] } = {}) {
             >
               <div
                 className={`
-                  relative rounded-[18px] overflow-hidden transition-all duration-300
+                  relative rounded-[22px] overflow-hidden transition-all duration-300
                   ${isActive
-                    ? "shadow-[0_8px_32px_rgba(0,0,0,0.14)] ring-1 ring-black/[0.08]"
-                    : "shadow-[0_2px_14px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.06] hover:shadow-[0_4px_20px_rgba(0,0,0,0.12)]"
+                    ? "shadow-[0_12px_36px_rgba(0,0,0,0.12)] ring-1 ring-black/[0.08]"
+                    : "shadow-[0_4px_18px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.05] hover:shadow-[0_8px_24px_rgba(0,0,0,0.10)]"
                   }
                 `}
                 style={{ background: "#FAF9F7" }}
               >
-                {/* Tag overlay — each tag rendered as an individual badge */}
-                {(() => {
-                  const cardTags = plot.tags && plot.tags.length > 0 ? plot.tags : (plot.tag ? [plot.tag] : []);
-                  if (cardTags.length === 0) return null;
-                  return (
-                    <div className="absolute top-3.5 left-3.5 z-10 flex flex-wrap gap-1.5 max-w-[calc(100%-28px)]">
-                      {cardTags.map((badgeTag, tagIdx) => (
-                        <span
-                          key={tagIdx}
-                          className="text-white text-[11px] font-semibold px-2.5 py-1 rounded-[6px] shadow-xs"
-                          style={{ background: GREEN }}
-                        >
-                          {badgeTag}
-                        </span>
-                      ))}
-                    </div>
-                  );
-                })()}
+                {/* Tags overlay (Top-Left) */}
+                {plot.tags && plot.tags.length > 0 && (
+                  <div className="absolute top-3.5 left-3.5 z-10 flex flex-wrap gap-1.5 max-w-[calc(100%-80px)]">
+                    {plot.tags.map((badgeTag, tagIdx) => (
+                      <span
+                        key={tagIdx}
+                        className="text-white text-xs font-semibold px-3 py-1 rounded-[8px] shadow-xs"
+                        style={{ background: GREEN }}
+                      >
+                        {badgeTag}
+                      </span>
+                    ))}
+                  </div>
+                )}
 
-                {/* Card Image — fixed landscape 16:9 frame */}
-                <div className="relative w-full aspect-[16/9] overflow-hidden bg-[#FAF9F7]">
-                  <PlanCardImage
-                    src={normalizePlanCardImage(plot.image)}
-                    fallbackSrc={plots[index % plots.length]?.image || '/new assests/our plan assests/card 1.webp'}
-                    imageAdjustment={plot.imageAdjustment}
-                    alt={`Prime View ${plot.size} plot`}
-                    loading={imgLoading}
-                    decoding={imgDecoding}
-                    fetchPriority={imgFetchPriority}
-                  />
+                {/* Featured Badge (Top-Right) */}
+                {plot.featured && (
+                  <div className="absolute top-3.5 right-3.5 z-10">
+                    <span className="inline-flex items-center gap-1 bg-amber-500 text-white text-[11px] font-bold px-2.5 py-1 rounded-[6px] shadow-xs tracking-wide uppercase">
+                      ★ Featured
+                    </span>
+                  </div>
+                )}
+
+                {/* Card Image — fixed landscape frame with saved crop adjustments */}
+                <div className="relative w-full aspect-[16/10] overflow-hidden bg-[#FAF9F7]">
+                  {plot.image ? (
+                    <PlanCardImage
+                      src={normalizePlanCardImage(plot.image)}
+                      imageAdjustment={plot.imageAdjustment}
+                      alt={plot.title || "Plan Picture"}
+                      loading={imgLoading}
+                      decoding={imgDecoding}
+                      fetchPriority={imgFetchPriority}
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center bg-slate-100 text-slate-400 text-xs font-medium">
+                      No picture uploaded
+                    </div>
+                  )}
                 </div>
 
                 {/* Card Body */}
-                <div className="px-5 pt-4 pb-5">
-                  {/* Size Title & Bold Dimensions */}
-                  <div className="flex items-baseline justify-between mb-3">
+                <div className="px-5 pt-4 pb-5 space-y-3.5">
+                  {/* Title & Plot Size / Dimensions */}
+                  <div className="flex items-baseline justify-between gap-2">
                     <h3
-                      className="font-display text-[2.1rem] font-bold leading-none tracking-tight"
-                      style={{ color: TEXT }}
+                      className="font-serif text-2xl sm:text-[1.75rem] font-bold leading-tight tracking-tight text-[#151914] min-w-0"
                     >
-                      {plot.size}
+                      {plot.title}
                     </h3>
-                    <span
-                      className="font-sans text-base sm:text-lg font-bold tracking-wide"
-                      style={{ color: TEXT }}
-                    >
-                      {plot.dimensions}
-                    </span>
+                    {dimensionText && (
+                      <span
+                        className="font-sans text-base sm:text-lg font-bold text-[#151914] shrink-0 tracking-tight"
+                        title="Plot Size / Dimensions"
+                      >
+                        {dimensionText}
+                      </span>
+                    )}
                   </div>
 
-                  {/* Total Price */}
-                  <div className="mb-4">
-                    <p
-                      className="text-[10px] font-semibold uppercase tracking-[0.13em] mb-0.5"
-                      style={{ color: MUTED }}
-                    >
-                      Total Price
-                    </p>
-                    <p
-                      className="text-[1.55rem] font-bold leading-tight"
-                      style={{ color: TEXT }}
-                    >
-                      Rs {plot.totalPrice}
-                    </p>
-                  </div>
+                  {/* TOTAL PRICE */}
+                  {formattedPrice && (
+                    <div>
+                      <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#556052] mb-0.5">
+                        TOTAL PRICE
+                      </p>
+                      <p className="text-2xl sm:text-[1.75rem] font-extrabold text-[#151914] tracking-tight leading-tight">
+                        {formattedPrice}
+                      </p>
+                    </div>
+                  )}
 
-                    {/* Payment Details with Dividers */}
-                    <div className="space-y-0 text-[13px]">
-                      {[
-                        { icon: <FileText className="w-4 h-4" />,     label: plot.downPaymentPercent ? `Down Payment (${plot.downPaymentPercent})` : "Down Payment", value: plot.downPayment },
-                        { icon: <CalendarDays className="w-4 h-4" />,  label: plot.monthlyCount ? `Monthly Installment (x${plot.monthlyCount})` : "Monthly Installment", value: plot.monthly },
-                        { icon: <Clock className="w-4 h-4" />,         label: plot.halfYearlyCount ? `Half Yearly (x${plot.halfYearlyCount})` : "Half Yearly", value: plot.halfYearly },
-                        ...(plot.possession ? [{ icon: <KeyRound className="w-4 h-4" />, label: "At the Time of Possession", value: plot.possession }] : []),
-                      ].map((row, i) => (
+                  {/* Installment Rows */}
+                  {paymentRows.length > 0 && (
+                    <div className="border-t border-black/[0.07] pt-1">
+                      {paymentRows.map((row, rIdx) => (
                         <div
-                          key={i}
-                          className="flex items-start justify-between py-2 sm:py-2.5 gap-2"
-                          style={{ borderTop: "1px solid rgba(0,0,0,0.07)" }}
+                          key={rIdx}
+                          className="flex items-center justify-between py-2 sm:py-2.5 gap-2 border-b border-black/[0.05] text-[13px]"
                         >
-                          <span className="flex items-start gap-2 font-normal min-w-0" style={{ color: MUTED }}>
-                            <span style={{ color: "#4D6040" }} className="shrink-0 mt-0.5">{row.icon}</span>
+                          <span className="flex items-center gap-2 font-normal text-neutral-700 min-w-0">
+                            {row.icon}
                             <span className="leading-snug">{row.label}</span>
                           </span>
-                          <span className="font-bold whitespace-nowrap ml-2 sm:ml-3 shrink-0 text-right leading-snug" style={{ color: TEXT }}>
-                            Rs {row.value}
+                          <span className="font-bold whitespace-nowrap ml-2 shrink-0 text-right text-neutral-900 leading-snug">
+                            {row.value}
                           </span>
                         </div>
                       ))}
                     </div>
+                  )}
 
-                    {/* Contact Us Button with High Contrast */}
+                  {/* Contact Us ↗ Button */}
+                  <div className="pt-1">
                     <Link
                       href="/contact"
                       onClick={(e) => e.stopPropagation()}
-                      className="w-full mt-4 py-2.5 sm:py-3 px-4 rounded-xl font-bold text-xs sm:text-sm text-white flex items-center justify-center gap-1.5 transition-all duration-200 shadow-[0_4px_14px_rgba(67,97,43,0.35)] hover:shadow-[0_6px_20px_rgba(67,97,43,0.45)] active:scale-[0.98] group/btn min-h-[44px]"
+                      className="w-full py-3 px-4 rounded-xl text-white font-semibold text-sm sm:text-[15px] flex items-center justify-center gap-2 transition-all duration-200 active:scale-[0.99] shadow-xs cursor-pointer"
                       style={{ background: GREEN }}
-                      onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "#2F441E"; }}
-                      onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = GREEN; }}
+                      onMouseEnter={(e) => ((e.currentTarget as HTMLElement).style.background = GREEN_HOVER)}
+                      onMouseLeave={(e) => ((e.currentTarget as HTMLElement).style.background = GREEN)}
                     >
                       <span>Contact Us</span>
-                      <ArrowUpRight className="w-4 h-4 stroke-[2.5] transition-transform duration-200 group-hover/btn:translate-x-0.5 group-hover/btn:-translate-y-0.5" />
+                      <ArrowUpRight className="w-4 h-4 stroke-[2.5]" />
                     </Link>
                   </div>
                 </div>
               </div>
-            );
-          })}
-        </div>
+            </div>
+          );
+        })}
+      </div>
 
-        {/* Navigation Controls - 44px tap targets */}
+      {/* Navigation Controls */}
+      {data.length > 1 && (
         <div className="flex items-center justify-center gap-4 pb-4 mt-2">
           <button
             type="button"
@@ -429,7 +463,7 @@ export function PlotCarousel({ items }: { items?: PlotItem[] } = {}) {
             <ChevronLeft className="w-5 h-5" />
           </button>
 
-          {/* Dot Indicators for all 5 Cards */}
+          {/* Dot Indicators */}
           <div className="flex items-center gap-1.5">
             {data.map((_, i) => (
               <button
@@ -438,8 +472,8 @@ export function PlotCarousel({ items }: { items?: PlotItem[] } = {}) {
                 aria-label={`Plot ${i + 1}`}
                 className="rounded-full transition-all duration-300 cursor-pointer"
                 style={{
-                  width:      i === activeIndex ? "24px" : "8px",
-                  height:     "8px",
+                  width: i === activeIndex ? "24px" : "8px",
+                  height: "8px",
                   background: i === activeIndex ? GREEN : `${GREEN}40`,
                 }}
               />
@@ -464,6 +498,7 @@ export function PlotCarousel({ items }: { items?: PlotItem[] } = {}) {
             <ChevronRight className="w-5 h-5" />
           </button>
         </div>
+      )}
     </div>
   );
 }
