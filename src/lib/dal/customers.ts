@@ -357,6 +357,8 @@ export async function createCustomerWithBooking(
   ok: boolean;
   customer?: Customer;
   booking?: Booking;
+  plot?: any;
+  receipt?: any;
   credentials?: { username: string; password: string };
   credentialsPending?: boolean;
   error?: string;
@@ -406,6 +408,8 @@ export async function createCustomerWithBooking(
     ok: true,
     customer: res.data.customer,
     booking: res.data.booking,
+    plot: res.data.plot,
+    receipt: res.data.receipt,
     credentials: res.data.credentials,
   };
 }
@@ -419,6 +423,8 @@ export async function addBookingToCustomer(
 ): Promise<{
   ok: boolean;
   booking?: Booking;
+  plot?: any;
+  receipt?: any;
   error?: string;
   reason?: string;
   message?: string;
@@ -453,6 +459,8 @@ export async function addBookingToCustomer(
   return {
     ok: true,
     booking: res.data.booking,
+    plot: res.data.plot,
+    receipt: res.data.receipt,
   };
 }
 
@@ -871,6 +879,8 @@ export async function completeMemberRegistration(
   ok: boolean;
   customer?: Customer;
   booking?: Booking;
+  plot?: any;
+  receipt?: any;
   credentials?: { username: string; password: string };
   error?: string;
   reason?: string;
@@ -906,6 +916,8 @@ export async function completeMemberRegistration(
     ok: true,
     customer: res.data.customer,
     booking: res.data.booking,
+    plot: res.data.plot,
+    receipt: res.data.receipt,
     credentials: res.data.credentials,
     message: res.data.message,
   };

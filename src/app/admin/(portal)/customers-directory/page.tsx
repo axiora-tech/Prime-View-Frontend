@@ -62,6 +62,10 @@ import { runLane1, runLane2, enqueueLane2 } from '@/lib/requestLanes';
 import CustomerDocumentsManager from '@/components/admin/documents/CustomerDocumentsManager';
 import { BookingAgreementModal, BookingAgreementData } from '@/components/admin/BookingAgreementModal';
 import { InstallmentPlanPrintModal, InstallmentPlanPrintModalData } from '@/components/admin/InstallmentPlanPrintModal';
+import {
+  OfficialA4PaymentSlip,
+  buildSlipDataFromSubmission,
+} from '@/components/receipts/OfficialA4PaymentSlip';
 import { sortLedgerBills } from '@/lib/utils/ledgerSort';
 
 function formatFeeType(payment: any): string {
@@ -132,6 +136,8 @@ function CustomersDirectoryContent() {
 
   // Booking agreement modal state (View Agreement)
   const [agreementModalData, setAgreementModalData] = useState<BookingAgreementData | null>(null);
+  // Official Verified Receipt modal state (Down Payment / Installment Slips)
+  const [dossierActiveReceipt, setDossierActiveReceipt] = useState<any | null>(null);
 
   const handleOpenAgreement = (cust: CustomerDirectoryEntry | any, plot: CustomerDirectoryPlot | any, bookingDetail?: any) => {
     const savedPlan = plot.installmentPlan || bookingDetail?.installmentPlan;
@@ -167,6 +173,78 @@ function CustomersDirectoryContent() {
   // Official Installment Plan Print Modal State
   const [planPrintModalData, setPlanPrintModalData] = useState<InstallmentPlanPrintModalData | null>(null);
   const [printingPlanBookingId, setPrintingPlanBookingId] = useState<string | null>(null);
+  const [fetchingReceiptBookingId, setFetchingReceiptBookingId] = useState<string | null>(null);
+
+  const handleOpenDownPaymentReceipt = async (
+    plotItem: CustomerDirectoryPlot | any,
+    bookingItem: any,
+    paymentsList: any[]
+  ) => {
+    if (!dossierCustomer) return;
+    const bookingId = plotItem.bookingId;
+    if (!bookingId) return;
+
+    // 1. Fast path: check in-memory payments
+    const dpBill = paymentsList.find((b: any) => b.feeType === 'plot_downpayment');
+    const existingReceipt = dpBill?.allocations?.[0]?.receipt || (dpBill as any)?.receipt;
+    if (existingReceipt) {
+      setDossierActiveReceipt({
+        ...existingReceipt,
+        customerName: existingReceipt.customerName || dossierCustomer.fullName,
+        membershipNo: existingReceipt.membershipNo || dossierCustomer.membershipNo,
+        plotNumber: existingReceipt.plotNumber || plotItem.plotNumber,
+        blockName: existingReceipt.blockName || plotItem.blockName,
+        plotSize: existingReceipt.plotSize || plotItem.size,
+        plotCategory: existingReceipt.plotCategory || plotItem.category,
+      });
+      return;
+    }
+
+    // 2. Fetch via getAdminCustomerById
+    setFetchingReceiptBookingId(bookingId);
+    try {
+      const curSession = session || getActiveAdminSession();
+      if (!curSession) {
+        setFeedback({
+          type: 'error',
+          message: 'Admin session required to load receipt.',
+        });
+        return;
+      }
+      const res = await getAdminCustomerById(curSession, dossierCustomer.id);
+      if (res.ok && res.data) {
+        setDossierCustomerDetail(res.data);
+        const matchingBooking = res.data.bookings?.find(
+          (b: any) => b.id === bookingId || b.plotId === plotItem.plotId || b.plot?.plotNumber === plotItem.plotNumber
+        );
+        const fetchedDpBill = matchingBooking?.payments?.find((b: any) => b.feeType === 'plot_downpayment');
+        const fetchedReceipt = fetchedDpBill?.allocations?.[0]?.receipt || (fetchedDpBill as any)?.receipt;
+        if (fetchedReceipt) {
+          setDossierActiveReceipt({
+            ...fetchedReceipt,
+            customerName: fetchedReceipt.customerName || dossierCustomer.fullName,
+            membershipNo: fetchedReceipt.membershipNo || dossierCustomer.membershipNo,
+            plotNumber: fetchedReceipt.plotNumber || plotItem.plotNumber,
+            blockName: fetchedReceipt.blockName || plotItem.blockName,
+            plotSize: fetchedReceipt.plotSize || plotItem.size,
+            plotCategory: fetchedReceipt.plotCategory || plotItem.category,
+          });
+          return;
+        }
+      }
+      setFeedback({
+        type: 'error',
+        message: `No down payment receipt on record for Plot ${plotItem.plotNumber}.`,
+      });
+    } catch {
+      setFeedback({
+        type: 'error',
+        message: 'Could not load down payment receipt.',
+      });
+    } finally {
+      setFetchingReceiptBookingId(null);
+    }
+  };
 
   const handlePrintPlan = async (
     plotItem: CustomerDirectoryPlot | any,
@@ -1839,6 +1917,27 @@ function CustomersDirectoryContent() {
                             </div>
 
                             <div className="flex items-center gap-2">
+                              {p.bookingId && (
+                                <button
+                                  type="button"
+                                  disabled={fetchingReceiptBookingId === p.bookingId}
+                                  onClick={() => handleOpenDownPaymentReceipt(p, booking, payments)}
+                                  title="View & Print Official Down Payment Receipt"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer disabled:opacity-75"
+                                >
+                                  {fetchingReceiptBookingId === p.bookingId ? (
+                                    <>
+                                      <Loader2 className="w-3.5 h-3.5 text-white animate-spin" />
+                                      <span>Loading Receipt…</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <FileText className="w-3.5 h-3.5 text-[#D4AF37]" />
+                                      <span>Down Payment Receipt</span>
+                                    </>
+                                  )}
+                                </button>
+                              )}
                               {p.paymentType === 'installment' && p.bookingId && (
                                 <button
                                   type="button"
@@ -1915,6 +2014,7 @@ function CustomersDirectoryContent() {
                                         <th className="py-2 px-2.5 text-right">Amount</th>
                                         <th className="py-2 px-2.5 text-right">Paid</th>
                                         <th className="py-2 px-2.5 text-center">Status</th>
+                                        <th className="py-2 px-2.5 text-center">Receipt</th>
                                       </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
@@ -1947,6 +2047,23 @@ function CustomersDirectoryContent() {
                                               >
                                                 {pay.status || 'pending'}
                                               </span>
+                                            </td>
+                                            <td className="py-1.5 px-2.5 text-center">
+                                              {(() => {
+                                                const rcpt = pay.allocations?.[0]?.receipt || (pay as any).receipt;
+                                                if (!rcpt) return <span className="text-slate-300 font-mono text-[10px]">—</span>;
+                                                return (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => setDossierActiveReceipt(rcpt)}
+                                                    title={`View Slip ${rcpt.slipNumber || ''}`}
+                                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition cursor-pointer"
+                                                  >
+                                                    <FileText className="w-3 h-3 text-emerald-600" />
+                                                    <span>Slip</span>
+                                                  </button>
+                                                );
+                                              })()}
                                             </td>
                                           </tr>
                                         );
@@ -2741,6 +2858,23 @@ function CustomersDirectoryContent() {
         onClose={() => setAgreementModalData(null)}
         data={agreementModalData}
       />
+
+      {/* Official Down Payment / Verified Payment Receipt Modal */}
+      {dossierActiveReceipt && (
+        <OfficialA4PaymentSlip
+          slip={buildSlipDataFromSubmission(dossierActiveReceipt, {
+            customerName: dossierActiveReceipt.memberNameSnapshot || (dossierCustomer as any)?.fullName,
+            membershipNo: dossierActiveReceipt.membershipNumberSnapshot || (dossierCustomer as any)?.membershipNo,
+            plotNumber: dossierActiveReceipt.plotNumberSnapshot || (dossierActiveReceipt as any).plotNumber,
+            blockName: dossierActiveReceipt.blockNameSnapshot || (dossierActiveReceipt as any).blockName,
+            plotSize: dossierActiveReceipt.plotSize,
+            plotCategory: dossierActiveReceipt.plotCategory,
+          })}
+          submission={dossierActiveReceipt}
+          viewMode="full"
+          onClose={() => setDossierActiveReceipt(null)}
+        />
+      )}
 
       {/* Official Installment Plan Print Modal (A4 Printable Ledger) */}
       <InstallmentPlanPrintModal

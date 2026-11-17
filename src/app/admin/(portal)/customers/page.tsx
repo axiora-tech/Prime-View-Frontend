@@ -68,6 +68,10 @@ import {
 import { QuickBookingModal } from '@/components/admin/booking/QuickBookingModal';
 import { AdminCustomerRegistrationSkeleton } from '@/components/ui/skeleton';
 import { BookingAgreementModal } from '@/components/admin/BookingAgreementModal';
+import {
+  OfficialA4PaymentSlip,
+  buildSlipDataFromSubmission,
+} from '@/components/receipts/OfficialA4PaymentSlip';
 import { runLane1 } from '@/lib/requestLanes';
 import { AdminActionToast } from '@/components/admin/AdminActionToast';
 import { toSafeErrorMessage } from '@/lib/safeError';
@@ -457,6 +461,8 @@ function CustomersPageContent() {
     membershipNo: string;
   } | null>(null);
   const [copiedCreds, setCopiedCreds] = useState(false);
+  const [copyCredsError, setCopyCredsError] = useState<string | null>(null);
+  const [downPaymentReceiptModal, setDownPaymentReceiptModal] = useState<any | null>(null);
   const copyCredsTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const [mergeCandidateModal, setMergeCandidateModal] = useState<{
@@ -1637,6 +1643,13 @@ function CustomersPageContent() {
         message: `Member registration completed successfully for ${res.customer?.fullName} on Plot ${plot.plotNumber}!`,
       });
 
+      // Set down payment receipt modal if receipt was generated
+      if (res.receipt) {
+        setDownPaymentReceiptModal(res.receipt);
+      } else {
+        setDownPaymentReceiptModal(null);
+      }
+
       // Show credentials modal immediately
       setCredentialsModal({
         open: true,
@@ -1710,6 +1723,12 @@ function CustomersPageContent() {
         message: `Plot ${plot.plotNumber} successfully added to member ${pathASelectedMember.fullName} (${pathASelectedMember.membershipNo})!`,
       });
 
+      if (res.receipt) {
+        setDownPaymentReceiptModal(res.receipt);
+      } else {
+        setDownPaymentReceiptModal(null);
+      }
+
       if (plot) {
         setAgreementModal({
           open: false,
@@ -1763,7 +1782,12 @@ function CustomersPageContent() {
       message: `Booking successfully created for ${res.customer?.fullName} on Plot ${plot.plotNumber}!`,
     });
 
-
+    // Set Down Payment receipt modal if receipt was generated
+    if (res.receipt) {
+      setDownPaymentReceiptModal(res.receipt);
+    } else {
+      setDownPaymentReceiptModal(null);
+    }
 
     // Show Credentials Modal ONLY if credentials were not withheld
     if (res.credentials && res.customer && !res.customer.credentialsPending) {
@@ -1890,6 +1914,12 @@ function CustomersPageContent() {
       type: 'success',
       message: `Booking successfully merged and registered under ${res.customer?.fullName} (${res.customer?.membershipNo})!`,
     });
+
+    if (res.receipt) {
+      setDownPaymentReceiptModal(res.receipt);
+    } else {
+      setDownPaymentReceiptModal(null);
+    }
 
     setCredentialsModal({
       open: true,
@@ -2186,6 +2216,12 @@ function CustomersPageContent() {
     });
 
 
+
+    if (res.receipt) {
+      setDownPaymentReceiptModal(res.receipt);
+    } else {
+      setDownPaymentReceiptModal(null);
+    }
 
     // Open Printable Agreement Modal
     setAgreementModal({
@@ -4888,24 +4924,29 @@ function CustomersPageContent() {
                 </div>
               </div>
 
-              <div className="pt-2 flex items-center justify-between gap-3">
+              <div className="pt-2 flex items-center justify-between gap-3 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(
-                      `Username: ${credentialsModal.username}\nPassword: ${credentialsModal.password}`
-                    );
-                    setCopiedCreds(true);
-                    if (copyCredsTimeoutRef.current) clearTimeout(copyCredsTimeoutRef.current);
-                    copyCredsTimeoutRef.current = setTimeout(() => {
-                      if (completeTargetCustomer) {
-                        router.push('/admin/customers-directory');
+                  onClick={async () => {
+                    try {
+                      if (navigator?.clipboard?.writeText) {
+                        await navigator.clipboard.writeText(
+                          `Username: ${credentialsModal.username}\nPassword: ${credentialsModal.password}`
+                        );
+                        setCopiedCreds(true);
+                        setCopyCredsError(null);
+                        if (downPaymentReceiptModal) {
+                          // Transition to Down Payment Receipt preview after successful copy
+                          setCredentialsModal(null);
+                        }
                       } else {
-                        window.location.replace('/admin/customers');
+                        setCopyCredsError('Clipboard access is unavailable. Please copy credentials manually.');
                       }
-                    }, 1000);
+                    } catch {
+                      setCopyCredsError('Failed to copy to clipboard. Please copy credentials manually.');
+                    }
                   }}
-                  className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 min-w-[140px] py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   {copiedCreds ? (
                     <>
@@ -4920,11 +4961,23 @@ function CustomersPageContent() {
                   )}
                 </button>
 
+                {downPaymentReceiptModal && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCredentialsModal(null);
+                    }}
+                    className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span>View Down Payment Receipt</span>
+                  </button>
+                )}
+
                 {agreementModal && (
                   <button
                     type="button"
                     onClick={() => {
-                      if (copyCredsTimeoutRef.current) clearTimeout(copyCredsTimeoutRef.current);
                       setCredentialsModal(null);
                       setAgreementModal((prev) => (prev ? { ...prev, open: true } : null));
                     }}
@@ -4938,7 +4991,6 @@ function CustomersPageContent() {
                 <button
                   type="button"
                   onClick={() => {
-                    if (copyCredsTimeoutRef.current) clearTimeout(copyCredsTimeoutRef.current);
                     setCredentialsModal(null);
                     if (completeTargetCustomer) {
                       router.push('/admin/customers-directory');
@@ -4946,11 +4998,17 @@ function CustomersPageContent() {
                       window.location.replace('/admin/customers');
                     }
                   }}
-                  className="px-5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl transition cursor-pointer"
+                  className="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl transition cursor-pointer"
                 >
-                  {completeTargetCustomer ? 'Go to Directory' : 'Done'}
+                  {completeTargetCustomer ? 'Go to Directory' : 'Close'}
                 </button>
               </div>
+
+              {copyCredsError && (
+                <p className="text-[11px] text-rose-600 font-medium text-center mt-1">
+                  {copyCredsError}
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -4997,6 +5055,32 @@ function CustomersPageContent() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* ==================================================== */}
+      {/* OFFICIAL DOWN PAYMENT RECEIPT MODAL                  */}
+      {/* ==================================================== */}
+      {downPaymentReceiptModal && !credentialsModal && (
+        <OfficialA4PaymentSlip
+          slip={buildSlipDataFromSubmission(downPaymentReceiptModal, {
+            customerName: downPaymentReceiptModal.memberNameSnapshot || downPaymentReceiptModal.previewData?.customerName,
+            membershipNo: downPaymentReceiptModal.membershipNumberSnapshot || downPaymentReceiptModal.previewData?.membershipNo,
+            plotNumber: downPaymentReceiptModal.plotNumberSnapshot || downPaymentReceiptModal.previewData?.plotNumber,
+            blockName: downPaymentReceiptModal.blockNameSnapshot || downPaymentReceiptModal.previewData?.blockName,
+            plotSize: downPaymentReceiptModal.previewData?.plotSize,
+            plotCategory: downPaymentReceiptModal.previewData?.plotCategory,
+          })}
+          submission={downPaymentReceiptModal}
+          viewMode="full"
+          onClose={() => {
+            setDownPaymentReceiptModal(null);
+            if (completeTargetCustomer) {
+              router.push('/admin/customers-directory');
+            } else {
+              window.location.replace('/admin/customers');
+            }
+          }}
+        />
       )}
 
       {/* ==================================================== */}

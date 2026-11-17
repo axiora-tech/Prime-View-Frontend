@@ -282,7 +282,15 @@ export function buildSlipDataFromSubmission(
   // A balloon payment stays the installment or full payment it already is.
 
   const isExplicitOneTime = sub.paymentType === 'one_time' || feeType === 'plot_one_time';
-  const isInstallment = !isExplicitOneTime && (
+  const isDownPayment =
+    feeType === 'plot_downpayment' ||
+    (sub as any).previewData?.feeType === 'plot_downpayment' ||
+    (sub as any).previewData?.paymentCategory === 'Down Payment' ||
+    (sub as any).paymentCategory === 'Down Payment' ||
+    (sub as any).previewData?.onAccountOf === 'Down Payment' ||
+    (sub as any).onAccountOf === 'Down Payment';
+
+  const isInstallment = !isExplicitOneTime && !isDownPayment && (
     feeType === 'plot_installment' ||
     (instNum !== null && instNum > 0) ||
     sub.paymentType === 'installment'
@@ -295,22 +303,27 @@ export function buildSlipDataFromSubmission(
   );
 
   const isBalloon =
-    (sub as any).paymentKind === 'balloon' ||
-    Boolean((sub as any).previewData?.onAccountOf) ||
-    Boolean((sub as any).onAccountOf) ||
-    (Array.isArray((sub as any).allocations) && (sub as any).allocations.length > 0);
+    !isDownPayment && (
+      (sub as any).paymentKind === 'balloon' ||
+      Boolean((sub as any).previewData?.onAccountOf) ||
+      Boolean((sub as any).onAccountOf) ||
+      (Array.isArray((sub as any).allocations) && (sub as any).allocations.length > 0)
+    );
 
-  const isInstallmentCategory = isInstallment || isBalloon;
-  const isFullSettlementCategory = !isBalloon && (feeType === 'plot_one_time' || (sub.paymentType === 'one_time' && instNum === null));
+  const isInstallmentCategory = isDownPayment ? false : (isInstallment || isBalloon);
+  const isFullSettlementCategory = !isDownPayment && !isBalloon && (feeType === 'plot_one_time' || (sub.paymentType === 'one_time' && instNum === null));
   const isBookingCategory = false;
   const isTransferFeeCategory = false;
-  const isDownPaymentCategory = !isBalloon && feeType === 'plot_downpayment';
+  const isDownPaymentCategory = isDownPayment;
 
-  const isInstallmentsPlan = isInstallment || isDownPaymentCategory || isBalloon;
-  const isFullPaymentPlan = !isBalloon && (isFullPayment || isFullSettlementCategory || (!isInstallmentsPlan && isExplicitOneTime));
+  // Membership Plan: For Down Payment receipts, explicitly check "Full Payment" and uncheck "Installments"
+  const isInstallmentsPlan = isDownPayment ? false : (isInstallment || isBalloon);
+  const isFullPaymentPlan = isDownPayment ? true : (!isBalloon && (isFullPayment || isFullSettlementCategory || (!isInstallmentsPlan && isExplicitOneTime)));
 
   let onAccountOf = '';
-  if ((sub as any).onAccountOf) {
+  if (isDownPayment) {
+    onAccountOf = 'Down Payment';
+  } else if ((sub as any).onAccountOf) {
     onAccountOf = (sub as any).onAccountOf;
   } else if ((sub as any).previewData?.onAccountOf) {
     onAccountOf = (sub as any).previewData.onAccountOf;
@@ -332,8 +345,6 @@ export function buildSlipDataFromSubmission(
     onAccountOf = instNum !== null ? `Monthly installment #${instNum}` : 'Monthly installment';
   } else if (isFullPayment || isFullSettlementCategory) {
     onAccountOf = 'Full Payment';
-  } else if (isDownPaymentCategory) {
-    onAccountOf = 'Down Payment';
   } else {
     onAccountOf = (sub as any).notes || 'Full Payment';
   }
