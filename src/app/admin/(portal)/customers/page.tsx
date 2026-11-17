@@ -4924,7 +4924,8 @@ function CustomersPageContent() {
                 </div>
               </div>
 
-              <div className="pt-2 flex items-center justify-between gap-3 flex-wrap">
+              <div className="pt-2 grid grid-cols-2 gap-2.5">
+                {/* Bento Item 1: Copy Credentials */}
                 <button
                   type="button"
                   onClick={async () => {
@@ -4946,48 +4947,59 @@ function CustomersPageContent() {
                       setCopyCredsError('Failed to copy to clipboard. Please copy credentials manually.');
                     }
                   }}
-                  className="flex-1 min-w-[140px] py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
+                  className={`w-full py-2.5 px-3 text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer border ${
+                    copiedCreds
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200/80'
+                  }`}
                 >
                   {copiedCreds ? (
                     <>
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Copied to Clipboard!</span>
+                      <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span className="truncate">Copied to Clipboard!</span>
                     </>
                   ) : (
                     <>
-                      <Copy className="w-3.5 h-3.5 text-slate-600" />
-                      <span>Copy Credentials</span>
+                      <Copy className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                      <span className="truncate">Copy Credentials</span>
                     </>
                   )}
                 </button>
 
-                {downPaymentReceiptModal && (
+                {/* Bento Item 2: View Down Payment Receipt (or spacer if absent) */}
+                {downPaymentReceiptModal ? (
                   <button
                     type="button"
                     onClick={() => {
                       setCredentialsModal(null);
                     }}
-                    className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    className="w-full py-2.5 px-3 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                   >
-                    <FileText className="w-3.5 h-3.5 text-[#D4AF37]" />
-                    <span>View Down Payment Receipt</span>
+                    <FileText className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                    <span className="truncate">Down Payment Receipt</span>
                   </button>
+                ) : (
+                  <div className="hidden sm:block" />
                 )}
 
-                {agreementModal && (
+                {/* Bento Item 3: View Agreement */}
+                {agreementModal ? (
                   <button
                     type="button"
                     onClick={() => {
                       setCredentialsModal(null);
                       setAgreementModal((prev) => (prev ? { ...prev, open: true } : null));
                     }}
-                    className="px-4 py-2 bg-[#10251E] hover:bg-[#18392C] text-white text-xs font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+                    className="w-full py-2.5 px-3 bg-[#10251E] hover:bg-[#18392C] text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer border border-[#D4AF37]/30 shadow-xs"
                   >
-                    <Printer className="w-3.5 h-3.5 text-[#D4AF37]" />
-                    <span>View Agreement</span>
+                    <Printer className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                    <span className="truncate">View Agreement</span>
                   </button>
+                ) : (
+                  <div className="hidden sm:block" />
                 )}
 
+                {/* Bento Item 4: Close / Done */}
                 <button
                   type="button"
                   onClick={() => {
@@ -4998,9 +5010,9 @@ function CustomersPageContent() {
                       window.location.replace('/admin/customers');
                     }
                   }}
-                  className="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl transition cursor-pointer"
+                  className="w-full py-2.5 px-3 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                 >
-                  {completeTargetCustomer ? 'Go to Directory' : 'Close'}
+                  <span className="truncate">{completeTargetCustomer ? 'Go to Directory' : 'Close'}</span>
                 </button>
               </div>
 

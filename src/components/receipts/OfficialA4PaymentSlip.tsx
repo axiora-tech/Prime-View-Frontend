@@ -288,7 +288,11 @@ export function buildSlipDataFromSubmission(
     (sub as any).previewData?.paymentCategory === 'Down Payment' ||
     (sub as any).paymentCategory === 'Down Payment' ||
     (sub as any).previewData?.onAccountOf === 'Down Payment' ||
-    (sub as any).onAccountOf === 'Down Payment';
+    (sub as any).onAccountOf === 'Down Payment' ||
+    (sub as any).paymentRecord?.feeType === 'plot_downpayment' ||
+    (Array.isArray((sub as any).allocations) && (sub as any).allocations.some((a: any) =>
+      (a.feeType || a.paymentRecord?.feeType || '').toLowerCase() === 'plot_downpayment'
+    ));
 
   const isInstallment = !isExplicitOneTime && !isDownPayment && (
     feeType === 'plot_installment' ||
