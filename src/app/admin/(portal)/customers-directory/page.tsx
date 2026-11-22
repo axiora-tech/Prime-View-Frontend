@@ -1048,13 +1048,13 @@ function CustomersDirectoryContent() {
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto">
+        <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto flex-nowrap pb-1 sm:pb-0">
           <button
             id="filter-all"
             type="button"
             disabled={loading && statusFilter === 'all'}
             onClick={() => handleStatusFilterChange('all')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'all'
+            className={`whitespace-nowrap shrink-0 h-8 inline-flex items-center gap-1.5 px-3 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'all'
                 ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
               }`}
@@ -1062,14 +1062,14 @@ function CustomersDirectoryContent() {
             {loading && statusFilter === 'all' && (
               <Loader2 className="w-3.5 h-3.5 animate-spin text-white shrink-0" />
             )}
-            <span>All Members</span>
+            <span className="whitespace-nowrap">All Members</span>
           </button>
           <button
             id="filter-needs-reg"
             type="button"
             disabled={loading && statusFilter === 'needs_registration'}
             onClick={() => handleStatusFilterChange('needs_registration')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'needs_registration'
+            className={`whitespace-nowrap shrink-0 h-8 inline-flex items-center gap-1.5 px-3 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'needs_registration'
                 ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
                 : 'bg-white text-amber-800 border-amber-200 hover:bg-amber-50'
               }`}
@@ -1077,8 +1077,8 @@ function CustomersDirectoryContent() {
             {loading && statusFilter === 'needs_registration' ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin text-white shrink-0" />
             ) : null}
-            <span>Need Registration</span>
-            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+            <span className="whitespace-nowrap">Need Registration</span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
               statusFilter === 'needs_registration'
                 ? 'bg-amber-700 text-white'
                 : 'bg-amber-100 text-amber-900 border border-amber-200'
@@ -1091,7 +1091,7 @@ function CustomersDirectoryContent() {
             type="button"
             disabled={loading && statusFilter === 'set_plan'}
             onClick={() => handleStatusFilterChange('set_plan')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'set_plan'
+            className={`whitespace-nowrap shrink-0 h-8 inline-flex items-center gap-1.5 px-3 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'set_plan'
                 ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
                 : 'bg-white text-emerald-800 border-emerald-200 hover:bg-emerald-50'
               }`}
@@ -1099,8 +1099,8 @@ function CustomersDirectoryContent() {
             {loading && statusFilter === 'set_plan' ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin text-white shrink-0" />
             ) : null}
-            <span>Set Payment Plan</span>
-            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+            <span className="whitespace-nowrap">Set Payment Plan</span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
               statusFilter === 'set_plan'
                 ? 'bg-emerald-800 text-white'
                 : 'bg-emerald-100 text-emerald-900 border border-emerald-200'
@@ -1113,7 +1113,7 @@ function CustomersDirectoryContent() {
             type="button"
             disabled={loading && statusFilter === 'active'}
             onClick={() => handleStatusFilterChange('active')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'active'
+            className={`whitespace-nowrap shrink-0 h-8 inline-flex items-center gap-1.5 px-3 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'active'
                 ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
               }`}
@@ -1121,14 +1121,14 @@ function CustomersDirectoryContent() {
             {loading && statusFilter === 'active' && (
               <Loader2 className="w-3.5 h-3.5 animate-spin text-white shrink-0" />
             )}
-            <span>Active</span>
+            <span className="whitespace-nowrap">Active</span>
           </button>
           <button
             id="filter-suspended"
             type="button"
             disabled={loading && statusFilter === 'suspended'}
             onClick={() => handleStatusFilterChange('suspended')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'suspended'
+            className={`whitespace-nowrap shrink-0 h-8 inline-flex items-center gap-1.5 px-3 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'suspended'
                 ? 'bg-rose-700 text-white border-rose-700 shadow-xs'
                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
               }`}
@@ -1136,14 +1136,14 @@ function CustomersDirectoryContent() {
             {loading && statusFilter === 'suspended' && (
               <Loader2 className="w-3.5 h-3.5 animate-spin text-white shrink-0" />
             )}
-            <span>Suspended</span>
+            <span className="whitespace-nowrap">Suspended</span>
           </button>
           <button
             id="filter-strikes"
             type="button"
             disabled={loading && statusFilter === 'strikes'}
             onClick={() => handleStatusFilterChange('strikes')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'strikes'
+            className={`whitespace-nowrap shrink-0 h-8 inline-flex items-center gap-1.5 px-3 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'strikes'
                 ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
               }`}
@@ -1151,7 +1151,7 @@ function CustomersDirectoryContent() {
             {loading && statusFilter === 'strikes' && (
               <Loader2 className="w-3.5 h-3.5 animate-spin text-white shrink-0" />
             )}
-            <span>Has Strikes</span>
+            <span className="whitespace-nowrap">Has Strikes</span>
           </button>
         </div>
       </div>
@@ -2189,8 +2189,8 @@ function CustomersDirectoryContent() {
                                     type="button"
                                     disabled={fetchingReceiptBookingId === p.bookingId}
                                     onClick={() => handleOpenPlotReceipt(p, booking, payments, isFullPay)}
-                                    title={isFullPay ? "View & Print Official Full Settlement Receipt" : "View & Print Official Down Payment Receipt"}
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer disabled:opacity-75"
+                                    title={isFullPay ? "View & Print Official Full Payment Receipt" : "View & Print Official Down Payment Receipt"}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer disabled:opacity-75 whitespace-nowrap"
                                   >
                                     {fetchingReceiptBookingId === p.bookingId ? (
                                       <>
@@ -2200,7 +2200,7 @@ function CustomersDirectoryContent() {
                                     ) : (
                                       <>
                                         <FileText className="w-3.5 h-3.5 text-[#D4AF37]" />
-                                        <span>{isFullPay ? 'Full Settlement Receipt' : 'Down Payment Receipt'}</span>
+                                        <span>{isFullPay ? 'Full Payment Receipt' : 'Down Payment Receipt'}</span>
                                       </>
                                     )}
                                   </button>
