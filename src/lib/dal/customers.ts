@@ -63,6 +63,13 @@ export interface AddBookingToCustomerInput {
   installmentPlan?: InstallmentPlanConfig;
   plotPrice?: number;
   applicantPhotoUrl?: string;
+  nokName?: string;
+  nokCnic?: string;
+  fatherOrHusbandName?: string;
+  mailingAddress?: string;
+  city?: string;
+  phone?: string;
+  email?: string;
 }
 
 export interface CustomerDirectoryPlot {
@@ -149,6 +156,10 @@ export interface CreateMinimalBookingInput {
   cnic?: string;
   nokCnic?: string;
   paymentReference?: string;
+  paymentMethod?: 'Cash' | 'Bank' | 'Cheque';
+  initialPaymentType?: 'Full Payment' | 'Halfyear Payment' | 'Down Payment';
+  receiptFileUrl?: string;
+  receiptStorageKey?: string;
   lockToken?: string;
   reservationId?: string;
   customerId?: string;
@@ -440,6 +451,13 @@ export async function addBookingToCustomer(
     reservationId: input.reservationId,
     plotPrice: input.plotPrice,
     applicantPhotoUrl: input.applicantPhotoUrl,
+    nokName: input.nokName,
+    nokCnic: input.nokCnic,
+    fatherOrHusbandName: input.fatherOrHusbandName,
+    mailingAddress: input.mailingAddress,
+    city: input.city,
+    phone: input.phone,
+    email: input.email,
   };
 
   const res = await apiPost<any>(`/customers/${input.customerId}/bookings`, payload, session?.token);
@@ -607,7 +625,7 @@ export async function getCustomersDirectory(
   session: AdminSession,
   params?: { page?: number; pageSize?: number; search?: string; status?: string },
   signal?: AbortSignal
-): Promise<{ ok: boolean; customers: CustomerDirectoryEntry[]; total?: number; page?: number; pageSize?: number; error?: string; message?: string }> {
+): Promise<{ ok: boolean; customers: CustomerDirectoryEntry[]; total?: number; page?: number; pageSize?: number; counts?: { needsRegistration: number; setPlan: number }; error?: string; message?: string }> {
   const isSuper = session.role === 'super_admin';
   const hasViewPerm = Boolean(
     session.permissions?.can_view_customers || session.permissions?.can_create_customer
@@ -681,7 +699,8 @@ export async function getCustomersDirectory(
     customers: enrichedList,
     total: res.data.total,
     page: res.data.page,
-    pageSize: res.data.pageSize
+    pageSize: res.data.pageSize,
+    counts: res.data.counts || undefined,
   };
 }
 
@@ -1018,4 +1037,37 @@ export async function getBookingInstallmentPlan(
     return { ok: false, error: res.error || 'Failed to fetch installment plan.', status: res.status };
   }
   return { ok: true, data: res.data };
+}
+
+/**
+ * Explicit, authorized recovery for a missing booking receipt.
+ */
+export async function recoverBookingReceipt(
+  session: AdminSession | null,
+  customerId: string,
+  bookingId: string
+): Promise<{ ok: boolean; receipt?: any; recovered?: boolean; error?: string; message?: string }> {
+  try {
+    const res = await apiPost<any>(
+      `/customers/${customerId}/bookings/${bookingId}/receipt/recover`,
+      {},
+      session?.token
+    );
+    if (res.data?.ok && res.data.receipt) {
+      clearCachePrefix('/customers');
+      clearCachePrefix('/me/plots');
+      return { ok: true, receipt: res.data.receipt, recovered: res.data.recovered };
+    }
+    return {
+      ok: false,
+      error: res.error || 'FAILED_TO_RECOVER_RECEIPT',
+      message: res.message || 'Could not recover official receipt for this booking.',
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      error: 'NETWORK_ERROR',
+      message: err.message || 'Network error during receipt recovery.',
+    };
+  }
 }

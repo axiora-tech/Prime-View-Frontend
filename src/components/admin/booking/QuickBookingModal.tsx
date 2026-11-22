@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Lock, X, AlertTriangle, AlertCircle, Check, Send } from 'lucide-react';
+import { Lock, X, AlertTriangle, AlertCircle, Check, Send, Upload, FileText, CheckCircle2, Trash2, Loader2 } from 'lucide-react';
 import { AdminSession } from '@/lib/mock/types';
 import { formatCnic } from '@/lib/utils/cnic';
 import { formatPhone } from '@/lib/utils/phone';
@@ -21,6 +21,7 @@ import {
   createMinimalBooking,
 } from '@/lib/dal/customers';
 import { createBookingRequest } from '@/lib/dal/booking-requests';
+import { uploadReceiptFileToStorage } from '@/lib/dal/receipts';
 import { CandidateMatchingCard } from './CandidateMatchingCard';
 
 export interface QuickBookingModalProps {
@@ -77,6 +78,13 @@ export function QuickBookingModal({
     price: plot.price > 0 ? String(plot.price) : '',
   });
 
+  const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'Bank' | 'Cheque'>('Cash');
+  const [initialPaymentType, setInitialPaymentType] = useState<'Full Payment' | 'Halfyear Payment' | 'Down Payment'>('Down Payment');
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [receiptStorageKey, setReceiptStorageKey] = useState<string | null>(null);
+  const [receiptUploading, setReceiptUploading] = useState<boolean>(false);
+  const [receiptUploadError, setReceiptUploadError] = useState<string | null>(null);
+
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -100,6 +108,12 @@ export function QuickBookingModal({
         paymentReference: '',
         price: plot.price > 0 ? String(plot.price) : '',
       });
+      setPaymentMethod('Cash');
+      setInitialPaymentType('Down Payment');
+      setReceiptFile(null);
+      setReceiptStorageKey(null);
+      setReceiptUploading(false);
+      setReceiptUploadError(null);
       setFieldErrors({});
       setGeneralError(null);
       setMatchData(null);
@@ -188,10 +202,6 @@ export function QuickBookingModal({
       }
     }
 
-    if (!formData.paymentReference.trim()) {
-      errs.paymentReference = "Payment reference is required (e.g. 'Cash', 'Cheque #1024', 'Online ref').";
-    }
-
     const priceNum = toPlainNumber(formData.price);
     if (!priceNum || priceNum <= 0) {
       errs.price = 'Plot price must be greater than 0.';
@@ -201,6 +211,41 @@ export function QuickBookingModal({
 
     setFieldErrors(errs);
     return Object.keys(errs).length === 0;
+  };
+
+  const handleReceiptFileUpload = async (file: File) => {
+    setReceiptUploadError(null);
+    if (!file) return;
+
+    const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+    if (!validTypes.includes(file.type)) {
+      setReceiptUploadError('Please select a valid image (JPEG, PNG, WEBP) or PDF file.');
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      setReceiptUploadError('File size exceeds the 10 MB limit.');
+      return;
+    }
+
+    setReceiptFile(file);
+    setReceiptUploading(true);
+    try {
+      const res = await uploadReceiptFileToStorage(file);
+      if (res.ok && res.storageKey) {
+        setReceiptStorageKey(res.storageKey);
+      } else {
+        setReceiptUploadError(res.error || 'Failed to upload receipt. Please try again.');
+        setReceiptFile(null);
+        setReceiptStorageKey(null);
+      }
+    } catch {
+      setReceiptUploadError('Network error uploading receipt.');
+      setReceiptFile(null);
+      setReceiptStorageKey(null);
+    } finally {
+      setReceiptUploading(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -232,7 +277,10 @@ export function QuickBookingModal({
           email: formData.email.trim() || undefined,
           city: formData.city.trim(),
           cnic: cleanCnic,
-          paymentReference: formData.paymentReference.trim(),
+          paymentReference: formData.paymentReference.trim() || undefined,
+          paymentMethod,
+          initialPaymentType,
+          receiptStorageKey: receiptStorageKey || undefined,
           plotPrice: priceNum,
           lockToken,
           reservationId,
@@ -261,7 +309,10 @@ export function QuickBookingModal({
           email: formData.email.trim() || undefined,
           city: formData.city.trim(),
           cnic: cleanCnic,
-          paymentReference: formData.paymentReference.trim(),
+          paymentReference: formData.paymentReference.trim() || undefined,
+          paymentMethod,
+          initialPaymentType,
+          receiptStorageKey: receiptStorageKey || undefined,
           price: priceNum,
           lockToken,
           reservationId,
@@ -560,32 +611,122 @@ export function QuickBookingModal({
               )}
             </div>
 
-            {/* Payment Reference */}
+            {/* Payment Method */}
             <div>
               <label className="block text-slate-700 mb-1 font-semibold">
-                Payment Reference <span className="text-rose-500">*</span>
+                Payment Method <span className="text-rose-500">*</span>
+              </label>
+              <select
+                id="qb_paymentMethod"
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value as any)}
+                className="w-full px-3 py-2 border rounded-xl text-slate-900 bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10 cursor-pointer"
+              >
+                <option value="Cash">Cash</option>
+                <option value="Bank">Bank</option>
+                <option value="Cheque">Cheque</option>
+              </select>
+            </div>
+
+            {/* Initial Payment Type */}
+            <div>
+              <label className="block text-slate-700 mb-1 font-semibold">
+                Initial Payment Type <span className="text-rose-500">*</span>
+              </label>
+              <select
+                id="qb_initialPaymentType"
+                value={initialPaymentType}
+                onChange={(e) => setInitialPaymentType(e.target.value as any)}
+                className="w-full px-3 py-2 border rounded-xl text-slate-900 bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10 cursor-pointer"
+              >
+                <option value="Full Payment">Full Payment</option>
+                <option value="Halfyear Payment">Halfyear Payment</option>
+                <option value="Down Payment">Down Payment</option>
+              </select>
+            </div>
+
+            {/* Payment Reference No (Optional) */}
+            <div>
+              <label className="block text-slate-700 mb-1 font-semibold flex items-center justify-between">
+                <span>Payment Reference No <span className="text-slate-400 font-normal">(Optional)</span></span>
               </label>
               <input
                 id="qb_paymentReference"
                 type="text"
-                required
                 value={formData.paymentReference}
                 onChange={(e) => {
                   setFormData((prev) => ({ ...prev, paymentReference: e.target.value }));
                   if (fieldErrors.paymentReference) setFieldErrors((prev) => ({ ...prev, paymentReference: '' }));
                 }}
                 placeholder="e.g. Cash, Cheque #0045, Online transfer TXN-998"
-                className={`w-full px-3 py-2 border rounded-xl text-slate-900 font-mono transition-all ${
-                  fieldErrors.paymentReference
-                    ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
-                    : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
-                }`}
+                className="w-full px-3 py-2 border rounded-xl text-slate-900 font-mono transition-all bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10"
               />
-              {fieldErrors.paymentReference && (
-                <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
-                  <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                  <span>{fieldErrors.paymentReference}</span>
-                </p>
+            </div>
+
+            {/* Payment Receipt Picture (Optional) */}
+            <div>
+              <label className="block text-slate-700 mb-1 font-semibold flex items-center justify-between text-xs sm:text-sm">
+                <span>Payment Receipt Picture <span className="text-slate-400 font-normal">(Optional)</span></span>
+                <span className="text-[10px] text-slate-400">Max 10MB</span>
+              </label>
+
+              {receiptStorageKey ? (
+                <div className="flex items-center justify-between px-3 py-1.5 bg-emerald-50 border border-emerald-300 rounded-xl text-emerald-900 min-h-[38px]">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span className="truncate font-medium text-xs font-mono">{receiptFile?.name || 'receipt_file.jpg'}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReceiptFile(null);
+                      setReceiptStorageKey(null);
+                      setReceiptUploadError(null);
+                    }}
+                    className="p-1 text-slate-400 hover:text-rose-600 transition cursor-pointer"
+                    title="Remove receipt"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <div>
+                  <label className="flex items-center justify-between px-3 py-1.5 border border-slate-200 rounded-xl hover:bg-slate-100/70 active:bg-slate-100 cursor-pointer transition text-slate-600 bg-slate-50 min-h-[38px] group">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {receiptUploading ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 text-emerald-600 animate-spin shrink-0" />
+                          <span className="font-semibold text-xs text-emerald-700 truncate">Uploading receipt…</span>
+                        </>
+                      ) : (
+                        <>
+                          <Upload className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-600 shrink-0" />
+                          <span className="text-xs text-slate-500 group-hover:text-slate-700 truncate">Choose receipt photo or PDF</span>
+                        </>
+                      )}
+                    </div>
+                    <span className="text-[11px] font-semibold text-emerald-700 bg-white border border-slate-200 px-2 py-0.5 rounded-lg shrink-0 shadow-2xs group-hover:border-emerald-500">
+                      Browse
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,application/pdf"
+                      disabled={receiptUploading}
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleReceiptFileUpload(file);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {receiptUploadError && (
+                    <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                      <span>{receiptUploadError}</span>
+                    </p>
+                  )}
+                </div>
               )}
             </div>
 

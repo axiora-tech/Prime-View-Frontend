@@ -39,6 +39,7 @@ import { AdminTableSkeleton } from '@/components/ui/skeleton';
 import {
   getCustomersDirectory,
   getAdminCustomerById,
+  recoverBookingReceipt,
   getBookingInstallmentPlan,
   assignCustomerStrike,
   revokeCustomerStrike,
@@ -77,6 +78,18 @@ function formatFeeType(payment: any): string {
   return String(payment.feeType || 'Installment').replace(/_/g, ' ').toUpperCase();
 }
 
+function isPlotFullPayment(plotItem: CustomerDirectoryPlot | any, bookingItem?: any, paymentsList?: any[]): boolean {
+  if (paymentsList && paymentsList.length > 0) {
+    if (paymentsList.some((b: any) => b.feeType === 'plot_one_time')) return true;
+    if (paymentsList.some((b: any) => b.feeType === 'plot_downpayment' || b.feeType === 'plot_installment' || b.feeType === 'plot_biannual')) return false;
+  }
+  const pType = String(plotItem?.paymentType || bookingItem?.paymentType || '').toLowerCase();
+  if (pType === 'one_time' || pType === 'plot_one_time' || pType === 'full_payment' || pType === 'full') return true;
+  const initialType = String(bookingItem?.initialPaymentType || plotItem?.initialPaymentType || '').toLowerCase();
+  if (initialType.includes('full')) return true;
+  return false;
+}
+
 const PAGE_SIZE = 10;
 
 function CustomersDirectoryContent() {
@@ -97,9 +110,10 @@ function CustomersDirectoryContent() {
   const querySearch = searchParams?.get('search') || searchParams?.get('q') || '';
   const [search, setSearch] = useState<string>(querySearch);
   const [searchInput, setSearchInput] = useState<string>(querySearch);
-  const [statusFilter, setStatusFilter] = useState<'all' | 'needs_registration' | 'active' | 'suspended' | 'strikes'>(
+  const [statusFilter, setStatusFilter] = useState<'all' | 'needs_registration' | 'set_plan' | 'active' | 'suspended' | 'strikes'>(
     (searchParams?.get('statusFilter') as any) || 'all'
   );
+  const [counters, setCounters] = useState<{ needsRegistration: number; setPlan: number }>({ needsRegistration: 0, setPlan: 0 });
   const [totalRecords, setTotalRecords] = useState<number>(0);
 
   const reqIdRef = React.useRef(0);
@@ -175,18 +189,40 @@ function CustomersDirectoryContent() {
   const [printingPlanBookingId, setPrintingPlanBookingId] = useState<string | null>(null);
   const [fetchingReceiptBookingId, setFetchingReceiptBookingId] = useState<string | null>(null);
 
-  const handleOpenDownPaymentReceipt = async (
+  const handleOpenPlotReceipt = async (
     plotItem: CustomerDirectoryPlot | any,
     bookingItem: any,
-    paymentsList: any[]
+    paymentsList: any[],
+    isFullPay: boolean
   ) => {
     if (!dossierCustomer) return;
     const bookingId = plotItem.bookingId;
     if (!bookingId) return;
 
+    const targetFeeType = isFullPay ? 'plot_one_time' : 'plot_downpayment';
+    const receiptLabel = isFullPay ? 'full settlement' : 'down payment';
+
     // 1. Fast path: check in-memory payments
-    const dpBill = paymentsList.find((b: any) => b.feeType === 'plot_downpayment');
-    const existingReceipt = dpBill?.allocations?.[0]?.receipt || (dpBill as any)?.receipt;
+    const targetBill = paymentsList.find((b: any) => b.feeType === targetFeeType);
+    let existingReceipt = targetBill?.allocations?.[0]?.receipt || (targetBill as any)?.receipt;
+
+    if (!existingReceipt && isFullPay) {
+      for (const b of paymentsList) {
+        for (const alloc of (b.allocations || [])) {
+          if (alloc.receipt && (
+            alloc.receipt.receiptCategory === 'full_settlement' ||
+            alloc.receipt.onAccountOf === 'Full Settlement' ||
+            alloc.receipt.previewData?.paymentCategory === 'Full settlement' ||
+            alloc.receipt.previewData?.feeType === 'plot_one_time'
+          )) {
+            existingReceipt = alloc.receipt;
+            break;
+          }
+        }
+        if (existingReceipt) break;
+      }
+    }
+
     if (existingReceipt) {
       setDossierActiveReceipt({
         ...existingReceipt,
@@ -217,8 +253,26 @@ function CustomersDirectoryContent() {
         const matchingBooking = res.data.bookings?.find(
           (b: any) => b.id === bookingId || b.plotId === plotItem.plotId || b.plot?.plotNumber === plotItem.plotNumber
         );
-        const fetchedDpBill = matchingBooking?.payments?.find((b: any) => b.feeType === 'plot_downpayment');
-        const fetchedReceipt = fetchedDpBill?.allocations?.[0]?.receipt || (fetchedDpBill as any)?.receipt;
+        const fetchedBill = matchingBooking?.payments?.find((b: any) => b.feeType === targetFeeType);
+        let fetchedReceipt = fetchedBill?.allocations?.[0]?.receipt || (fetchedBill as any)?.receipt;
+
+        if (!fetchedReceipt && isFullPay && matchingBooking?.payments) {
+          for (const b of matchingBooking.payments) {
+            for (const alloc of (b.allocations || [])) {
+              if (alloc.receipt && (
+                alloc.receipt.receiptCategory === 'full_settlement' ||
+                alloc.receipt.onAccountOf === 'Full Settlement' ||
+                alloc.receipt.previewData?.paymentCategory === 'Full settlement' ||
+                alloc.receipt.previewData?.feeType === 'plot_one_time'
+              )) {
+                fetchedReceipt = alloc.receipt;
+                break;
+              }
+            }
+            if (fetchedReceipt) break;
+          }
+        }
+
         if (fetchedReceipt) {
           setDossierActiveReceipt({
             ...fetchedReceipt,
@@ -231,15 +285,37 @@ function CustomersDirectoryContent() {
           });
           return;
         }
+
+        // If not found in read-only dossier, attempt explicit authorized recovery from the existing payment record:
+        const canRecover = curSession.role === 'super_admin' || Boolean(curSession.permissions?.can_book || curSession.permissions?.can_create_customer);
+        if (canRecover) {
+          const recRes = await recoverBookingReceipt(curSession, dossierCustomer.id, bookingId);
+          if (recRes.ok && recRes.receipt) {
+            setDossierActiveReceipt({
+              ...recRes.receipt,
+              customerName: recRes.receipt.customerName || dossierCustomer.fullName,
+              membershipNo: recRes.receipt.membershipNo || dossierCustomer.membershipNo,
+              plotNumber: recRes.receipt.plotNumber || plotItem.plotNumber,
+              blockName: recRes.receipt.blockName || plotItem.blockName,
+              plotSize: recRes.receipt.plotSize || plotItem.size,
+              plotCategory: recRes.receipt.plotCategory || plotItem.category,
+            });
+            setFeedback({
+              type: 'success',
+              message: `Official ${receiptLabel} receipt recovered from existing payment record.`,
+            });
+            return;
+          }
+        }
       }
       setFeedback({
         type: 'error',
-        message: `No down payment receipt on record for Plot ${plotItem.plotNumber}.`,
+        message: `No ${receiptLabel} receipt on record for Plot ${plotItem.plotNumber}.`,
       });
     } catch {
       setFeedback({
         type: 'error',
-        message: 'Could not load down payment receipt.',
+        message: `Could not load ${receiptLabel} receipt.`,
       });
     } finally {
       setFetchingReceiptBookingId(null);
@@ -429,7 +505,7 @@ function CustomersDirectoryContent() {
   const filterAbortRef = useRef<AbortController | null>(null);
   const debounceTimerRef = React.useRef<NodeJS.Timeout | null>(null);
 
-  const handleStatusFilterChange = (newStatus: 'all' | 'needs_registration' | 'active' | 'suspended' | 'strikes') => {
+  const handleStatusFilterChange = (newStatus: 'all' | 'needs_registration' | 'set_plan' | 'active' | 'suspended' | 'strikes') => {
     if (newStatus === statusFilter && loading) return;
     setStatusFilter(newStatus);
     statusFilterRef.current = newStatus;
@@ -522,6 +598,9 @@ function CustomersDirectoryContent() {
           setCustomers([]);
         } else {
           setCustomers(res.customers);
+        }
+        if (res.counts) {
+          setCounters(res.counts);
         }
         setTotalRecords(res.total || 0);
         setCache(key, { customers: res.customers, total: res.total || 0 });
@@ -823,6 +902,20 @@ function CustomersDirectoryContent() {
   const totalPages = Math.max(1, Math.ceil(totalRecords / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const pageRows = customers;
+  const setPlanRows = React.useMemo(() => {
+    if (statusFilter !== 'set_plan') return [];
+    const rows: Array<{ customer: CustomerDirectoryEntry; plot: CustomerDirectoryPlot }> = [];
+    for (const c of customers) {
+      if (c.registrationStatus === 'minimal') continue;
+      const heldPlots = (c.plots || []).filter(
+        (p) => p.hasPaymentPlan === false || (p.billsCount !== undefined && p.billsCount === 0)
+      );
+      for (const p of heldPlots) {
+        rows.push({ customer: c, plot: p });
+      }
+    }
+    return rows;
+  }, [statusFilter, customers]);
   const from = totalRecords === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
   const to = Math.min(safePage * PAGE_SIZE, totalRecords);
 
@@ -984,7 +1077,36 @@ function CustomersDirectoryContent() {
             {loading && statusFilter === 'needs_registration' ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin text-white shrink-0" />
             ) : null}
-            <span>Needs Registration</span>
+            <span>Need Registration</span>
+            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+              statusFilter === 'needs_registration'
+                ? 'bg-amber-700 text-white'
+                : 'bg-amber-100 text-amber-900 border border-amber-200'
+            }`}>
+              {counters.needsRegistration}
+            </span>
+          </button>
+          <button
+            id="filter-set-plan"
+            type="button"
+            disabled={loading && statusFilter === 'set_plan'}
+            onClick={() => handleStatusFilterChange('set_plan')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${statusFilter === 'set_plan'
+                ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
+                : 'bg-white text-emerald-800 border-emerald-200 hover:bg-emerald-50'
+              }`}
+          >
+            {loading && statusFilter === 'set_plan' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-white shrink-0" />
+            ) : null}
+            <span>Set Payment Plan</span>
+            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+              statusFilter === 'set_plan'
+                ? 'bg-emerald-800 text-white'
+                : 'bg-emerald-100 text-emerald-900 border border-emerald-200'
+            }`}>
+              {counters.setPlan}
+            </span>
           </button>
           <button
             id="filter-active"
@@ -1053,6 +1175,61 @@ function CustomersDirectoryContent() {
           <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-400">
             No customers found matching the search or filter criteria.
           </div>
+        ) : statusFilter === 'set_plan' ? (
+          setPlanRows.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-400">
+              No pending plots awaiting payment plan setup.
+            </div>
+          ) : (
+            setPlanRows.map(({ customer: c, plot: p }: { customer: CustomerDirectoryEntry; plot: CustomerDirectoryPlot }) => (
+              <div key={`${c.id}-${p.bookingId || p.plotId}`} className="bg-white rounded-2xl border border-amber-200 p-4 shadow-xs space-y-3">
+                <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-800 to-slate-900 text-[#D4AF37] font-bold flex items-center justify-center text-xs shrink-0 shadow-xs border border-emerald-700/50">
+                      {c.fullName.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase()}
+                    </div>
+                    <div>
+                      <div className="font-bold text-slate-900 text-sm flex items-center gap-1.5 flex-wrap">
+                        <span>{c.fullName}</span>
+                        {c.registrationStatus === 'minimal' && (
+                          <span className="px-1.5 py-0.5 rounded-sm bg-amber-100 text-amber-900 text-[10px] font-bold border border-amber-300">
+                            NEEDS REG
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] font-mono text-emerald-800 font-semibold">
+                        {c.membershipNo || 'PENDING'}
+                      </div>
+                      {c.city && <div className="text-[10px] text-slate-500 font-medium">City: {c.city}</div>}
+                    </div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                    Plan Pending
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs space-y-1">
+                  <div className="font-bold text-slate-900 flex items-center justify-between">
+                    <span>{p.blockName}: {p.plotNumber} ({p.size})</span>
+                    <span className="font-mono text-emerald-800">Rs. {p.price?.toLocaleString()}</span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 flex items-center gap-1">
+                    <Calendar className="w-3 h-3 text-slate-400" />
+                    <span>Booked: {p.bookingDate || 'Recent'}</span>
+                  </div>
+                </div>
+                <div className="pt-2 flex items-center justify-end">
+                  <button
+                    type="button"
+                    onClick={() => openSetPaymentPlan(c, p.plotId || (p as any).id)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl font-bold text-xs shadow-xs transition-colors cursor-pointer"
+                  >
+                    <CreditCard className="w-3.5 h-3.5" />
+                    <span>Set Payment Plan</span>
+                  </button>
+                </div>
+              </div>
+            ))
+          )
         ) : (
           pageRows.map((c) => {
             const hasStrikes = c.strikeCount > 0;
@@ -1391,6 +1568,94 @@ function CustomersDirectoryContent() {
                   No customers found matching the search or filter criteria.
                 </td>
               </tr>
+            ) : statusFilter === 'set_plan' ? (
+              setPlanRows.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-12 text-center text-slate-400">
+                    No pending plots awaiting payment plan setup.
+                  </td>
+                </tr>
+              ) : (
+                setPlanRows.map(({ customer: c, plot: p }: { customer: CustomerDirectoryEntry; plot: CustomerDirectoryPlot }) => (
+                  <tr key={`${c.id}-${p.bookingId || p.plotId}`} className="hover:bg-slate-50/80 transition-colors">
+                    <td className="py-3.5 px-4 min-w-[220px]">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-800 to-slate-900 text-[#D4AF37] font-bold flex items-center justify-center text-xs shrink-0 shadow-xs border border-emerald-700/50">
+                          {c.fullName.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase()}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-bold text-slate-900 text-[13px] flex items-center gap-1.5 whitespace-nowrap">
+                            <span>{c.fullName}</span>
+                            {c.registrationStatus === 'minimal' && (
+                              <span className="px-1.5 py-0.5 rounded-sm bg-amber-100 text-amber-900 text-[10px] font-bold border border-amber-300 shrink-0">
+                                NEEDS REG
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] font-mono text-emerald-800 font-semibold whitespace-nowrap mt-0.5">
+                            {c.membershipNo || 'PENDING REGISTRATION'}
+                          </div>
+                          {c.city && (
+                            <div className="text-[10px] text-slate-500 font-medium whitespace-nowrap mt-0.5">
+                              City: {c.city}
+                            </div>
+                          )}
+                          {c.fatherOrHusbandName && (
+                            <div className="text-[10px] text-slate-400 whitespace-nowrap mt-0.5">
+                              S/O, D/O: {c.fatherOrHusbandName}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 space-y-0.5">
+                      <div className="flex items-center gap-1.5 text-slate-700 font-mono text-[11px]">
+                        <Phone className="w-3 h-3 text-slate-400 shrink-0" />
+                        <span>{c.phone || 'Pending'}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-slate-500 text-[11px]">
+                        <Mail className="w-3 h-3 text-slate-400 shrink-0" />
+                        <span className="truncate max-w-[140px]">{c.email || 'Pending'}</span>
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-400">
+                        CNIC: {c.cnic}
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="p-2.5 rounded-xl bg-amber-50/80 border border-amber-200 space-y-1 max-w-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-xs text-slate-900">
+                            {p.blockName}: {p.plotNumber}
+                          </span>
+                          <span className="text-[10px] font-bold text-amber-800 uppercase px-1.5 py-0.5 rounded bg-amber-200">
+                            {p.size}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 flex items-center justify-between">
+                          <span>Price: Rs. {p.price?.toLocaleString()}</span>
+                          <span>Booked: {p.bookingDate || 'Recent'}</span>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border bg-amber-50 text-amber-800 border-amber-200">
+                        <Clock className="w-3 h-3 text-amber-600" />
+                        <span>Plan Pending</span>
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 text-right">
+                      <button
+                        type="button"
+                        onClick={() => openSetPaymentPlan(c, p.plotId || (p as any).id)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl font-bold text-xs shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <CreditCard className="w-3.5 h-3.5" />
+                        <span>Set Payment Plan</span>
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )
             ) : (
               pageRows.map((c) => {
                 const hasStrikes = c.strikeCount > 0;
@@ -1902,78 +2167,83 @@ function CustomersDirectoryContent() {
                         )}
 
                         {/* Active Plot Ledger Controls */}
-                        {!isHeld && (
-                          <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
-                            <div className="flex items-center gap-2 text-xs flex-wrap">
-                              <div className="flex items-center gap-1.5 text-emerald-800 font-semibold">
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                <span>{p.paymentType === 'installment' ? 'Installment Schedule Assigned' : 'Full Payment'}</span>
+                        {!isHeld && (() => {
+                          const isFullPay = isPlotFullPayment(p, booking, payments);
+                          return (
+                            <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+                              <div className="flex items-center gap-2 text-xs flex-wrap">
+                                <div className="flex items-center gap-1.5 text-emerald-800 font-semibold">
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                  <span>{isFullPay ? 'Full Payment' : 'Installment Schedule Assigned'}</span>
+                                </div>
+                                {payments.length > 0 && (
+                                  <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+                                    {paidBillsCount} Paid / {payments.length} Total
+                                  </span>
+                                )}
                               </div>
-                              {payments.length > 0 && (
-                                <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
-                                  {paidBillsCount} Paid / {payments.length} Total
-                                </span>
-                              )}
-                            </div>
 
-                            <div className="flex items-center gap-2">
-                              {p.bookingId && (
+                              <div className="flex items-center gap-2">
+                                {p.bookingId && (
+                                  <button
+                                    type="button"
+                                    disabled={fetchingReceiptBookingId === p.bookingId}
+                                    onClick={() => handleOpenPlotReceipt(p, booking, payments, isFullPay)}
+                                    title={isFullPay ? "View & Print Official Full Settlement Receipt" : "View & Print Official Down Payment Receipt"}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer disabled:opacity-75"
+                                  >
+                                    {fetchingReceiptBookingId === p.bookingId ? (
+                                      <>
+                                        <Loader2 className="w-3.5 h-3.5 text-white animate-spin" />
+                                        <span>Loading Receipt…</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <FileText className="w-3.5 h-3.5 text-[#D4AF37]" />
+                                        <span>{isFullPay ? 'Full Settlement Receipt' : 'Down Payment Receipt'}</span>
+                                      </>
+                                    )}
+                                  </button>
+                                )}
+                                {!isFullPay && p.paymentType === 'installment' && p.bookingId && (
+                                  <button
+                                    type="button"
+                                    disabled={printingPlanBookingId === p.bookingId}
+                                    onClick={() => handlePrintPlan(p, booking, payments)}
+                                    title="Print Official Installment Plan"
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer disabled:opacity-75"
+                                  >
+                                    {printingPlanBookingId === p.bookingId ? (
+                                      <>
+                                        <Loader2 className="w-3.5 h-3.5 text-white animate-spin" />
+                                        <span>Preparing…</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Printer className="w-3.5 h-3.5 text-white" />
+                                        <span>Print Plan</span>
+                                      </>
+                                    )}
+                                  </button>
+                                )}
                                 <button
                                   type="button"
-                                  disabled={fetchingReceiptBookingId === p.bookingId}
-                                  onClick={() => handleOpenDownPaymentReceipt(p, booking, payments)}
-                                  title="View & Print Official Down Payment Receipt"
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer disabled:opacity-75"
+                                  onClick={() => setExpandedPlotId(isExpanded ? null : plotKey)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs border border-indigo-200 transition-colors cursor-pointer"
                                 >
-                                  {fetchingReceiptBookingId === p.bookingId ? (
-                                    <>
-                                      <Loader2 className="w-3.5 h-3.5 text-white animate-spin" />
-                                      <span>Loading Receipt…</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <FileText className="w-3.5 h-3.5 text-[#D4AF37]" />
-                                      <span>Down Payment Receipt</span>
-                                    </>
-                                  )}
+                                  <FileText className="w-3.5 h-3.5 text-indigo-600" />
+                                  <span>{isFullPay ? (isExpanded ? 'Hide Ledger' : 'View Ledger') : (isExpanded ? 'Hide Installment Ledger' : 'View Installment Ledger')}</span>
+                                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
                                 </button>
-                              )}
-                              {p.paymentType === 'installment' && p.bookingId && (
-                                <button
-                                  type="button"
-                                  disabled={printingPlanBookingId === p.bookingId}
-                                  onClick={() => handlePrintPlan(p, booking, payments)}
-                                  title="Print Official Installment Plan"
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer disabled:opacity-75"
-                                >
-                                  {printingPlanBookingId === p.bookingId ? (
-                                    <>
-                                      <Loader2 className="w-3.5 h-3.5 text-white animate-spin" />
-                                      <span>Preparing…</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Printer className="w-3.5 h-3.5 text-white" />
-                                      <span>Print Plan</span>
-                                    </>
-                                  )}
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => setExpandedPlotId(isExpanded ? null : plotKey)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs border border-indigo-200 transition-colors cursor-pointer"
-                              >
-                                <FileText className="w-3.5 h-3.5 text-indigo-600" />
-                                <span>{isExpanded ? 'Hide Installment Ledger' : 'View Installment Ledger'}</span>
-                                <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
-                              </button>
+                              </div>
                             </div>
-                          </div>
-                        )}
+                          );
+                        })()}
 
                         {/* Expanded Installment Ledger for this specific plot */}
-                        {!isHeld && isExpanded && (
+                        {!isHeld && isExpanded && (() => {
+                          const isFullPay = isPlotFullPayment(p, booking, payments);
+                          return (
                           <div className="mt-2.5 pt-3 border-t border-slate-200 space-y-3 bg-slate-50/70 -mx-3.5 -mb-3.5 sm:-mx-4 sm:-mb-4 p-3.5 sm:p-4 rounded-b-xl">
                             {dossierLoadingDetail ? (
                               <div className="p-4 flex items-center justify-center gap-2 text-slate-500 text-xs">
@@ -2000,8 +2270,8 @@ function CustomersDirectoryContent() {
                                     <span className="font-mono font-bold text-amber-800 text-xs">PKR {plotRemaining.toLocaleString()}</span>
                                   </div>
                                   <div className="bg-white p-2 rounded-lg border border-slate-200">
-                                    <span className="text-[10px] text-slate-400 uppercase font-bold block">Installments</span>
-                                    <span className="font-mono font-bold text-slate-700 text-xs">{paidBillsCount} Paid • {dueBillsCount} Due</span>
+                                    <span className="text-[10px] text-slate-400 uppercase font-bold block">{isFullPay ? 'Payment Status' : 'Installments'}</span>
+                                    <span className="font-mono font-bold text-slate-700 text-xs">{isFullPay ? (plotRemaining === 0 ? 'Fully Paid' : 'Settlement Pending') : `${paidBillsCount} Paid • ${dueBillsCount} Due`}</span>
                                   </div>
                                 </div>
 
@@ -2074,7 +2344,8 @@ function CustomersDirectoryContent() {
                               </div>
                             )}
                           </div>
-                        )}
+                          );
+                        })()}
                       </div>
                     );
                   })}

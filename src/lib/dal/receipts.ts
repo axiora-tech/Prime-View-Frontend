@@ -2,6 +2,7 @@ import { AdminSession, ReceiptSubmission, ReceiptStatus } from '../mock/types';
 import { apiGet, apiGetRaw, apiPost, getAdminToken, getMemberToken } from '../api';
 import { handleMemberSessionExpired, getActiveSession } from './auth';
 import { getCache, setCache, clearCachePrefix } from './apiCache';
+import { compressImageFile } from '@/lib/utils/imageCompression';
 
 export interface SubmitReceiptInput {
   plotId: string;
@@ -514,14 +515,17 @@ export async function uploadReceiptFileToStorage(
     };
   }
 
+  // Automatically compress and resize image files before storage upload
+  const processedFile = await compressImageFile(file, 1200, 0.82);
+
   const token = getMemberToken() || getAdminToken();
   const presignedRes = await apiPost<any>(
     '/storage/presigned-url',
     {
       bucket: 'receipts',
-      fileName: file.name,
-      fileType: file.type || 'image/jpeg',
-      fileSizeKb: Math.ceil(file.size / 1024),
+      fileName: processedFile.name,
+      fileType: processedFile.type || 'image/jpeg',
+      fileSizeKb: Math.max(1, Math.ceil(processedFile.size / 1024)),
     },
     token || undefined
   );
@@ -539,10 +543,10 @@ export async function uploadReceiptFileToStorage(
     const uploadRes = await fetch(uploadUrl, {
       method: method || 'PUT',
       headers: {
-        'Content-Type': file.type || 'image/jpeg',
+        'Content-Type': processedFile.type || 'image/jpeg',
         ...(headers || {}),
       },
-      body: file,
+      body: processedFile,
     });
 
     if (!uploadRes.ok) {
@@ -587,6 +591,33 @@ export async function getReceiptFileUrl(
   }
 
   return { ok: true, fileUrl: res.data.receiptFileUrl };
+}
+
+/**
+ * Retrieve a secure, temporary signed viewing URL for a file stored in private storage (e.g. 'receipts').
+ * Calls backend GET /storage/signed-view-url?bucket=...&key=...
+ */
+export async function getSignedStorageUrl(
+  bucket: string,
+  key: string,
+  signal?: AbortSignal
+): Promise<{ ok: boolean; viewUrl?: string; error?: string }> {
+  const token = getAdminToken() || getMemberToken();
+  const cleanKey = key.startsWith(`${bucket}/`) ? key.slice(bucket.length + 1) : key;
+  const res = await apiGet<{ ok: boolean; viewUrl: string }>(
+    `/storage/signed-view-url?bucket=${encodeURIComponent(bucket)}&key=${encodeURIComponent(cleanKey)}`,
+    token || undefined,
+    signal
+  );
+
+  if (!res.ok || !res.data?.viewUrl) {
+    return {
+      ok: false,
+      error: res.error || res.message || 'Failed to load document from storage.',
+    };
+  }
+
+  return { ok: true, viewUrl: res.data.viewUrl };
 }
 
 export interface CancelReceiptPayload {

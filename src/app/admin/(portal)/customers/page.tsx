@@ -463,6 +463,12 @@ function CustomersPageContent() {
   const [copiedCreds, setCopiedCreds] = useState(false);
   const [copyCredsError, setCopyCredsError] = useState<string | null>(null);
   const [downPaymentReceiptModal, setDownPaymentReceiptModal] = useState<any | null>(null);
+  const [pendingCredentials, setPendingCredentials] = useState<{
+    username: string;
+    password: string;
+    customerName: string;
+    membershipNo: string;
+  } | null>(null);
   const copyCredsTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const [mergeCandidateModal, setMergeCandidateModal] = useState<{
@@ -639,12 +645,12 @@ function CustomersPageContent() {
           });
           setIsCustomerConfirmed(true);
         }
-      });
+      }).catch(() => {});
     }
 
     // Handle Set Payment Plan for held plot on registered member
     if (querySetPlanCustomer && queryPlotId && cur) {
-      const hasCustomerPerm = cur.role === 'super_admin' || Boolean(cur.permissions?.can_create_customer && cur.permissions?.can_view_customers);
+      const hasCustomerPerm = cur.role === 'super_admin' || Boolean(cur.permissions?.can_create_customer || cur.permissions?.can_book);
       if (!hasCustomerPerm) {
         router.replace('/admin/customers-directory');
         return;
@@ -1334,6 +1340,94 @@ function CustomersPageContent() {
   };
 
   // ----------------------------------------------------
+  // UNIFIED REGISTRATION SUCCESS WORKFLOW
+  // Sequence: Receipt Preview -> Agreement Preview -> Credentials Popup -> Customer Directory
+  // ----------------------------------------------------
+  const handleUnifiedRegistrationSuccess = (
+    res: any,
+    targetPlot: Plot,
+    finalPrice: number,
+    paymentType: PaymentType,
+    paperRef?: string,
+    planConfig?: any,
+    successMsg?: string,
+    isExistingMember?: boolean
+  ) => {
+    setPathASubmitting(false);
+    setPathASuccess(true);
+    isCommittedRef.current = true;
+
+    if (successMsg) {
+      setFeedback({
+        type: 'success',
+        message: successMsg,
+      });
+    }
+
+    // 1. Prepare Agreement Modal data (initially closed)
+    if (res.customer && targetPlot) {
+      setAgreementModal({
+        open: false,
+        customer: res.customer,
+        plot: (res as any).plot || { ...targetPlot, price: finalPrice },
+        paymentType,
+        paperRef,
+        bookingDate: new Date().toLocaleDateString('en-GB'),
+        installmentPlan: paymentType === 'installment' ? planConfig : undefined,
+      });
+    } else {
+      setAgreementModal(null);
+    }
+
+    // 2. Prepare Credentials (held pending until receipt & agreement sequence completes)
+    // Never create credentials, show copy popup, or reset passwords for existing members
+    const isExisting = Boolean(
+      isExistingMember ||
+      (res.customer && (
+        res.customer.registrationStatus === 'complete' ||
+        res.customer.accountStatus === 'active' ||
+        res.customer.accountStatus === 'suspended' ||
+        Boolean((res.customer as any).hasPortalAccount) ||
+        Boolean((res.customer as any).portalUser)
+      ))
+    );
+
+    const canIssueCreds = session?.role === 'super_admin' || Boolean(session?.permissions?.can_create_customer);
+    if (!isExisting && res.credentials && res.customer && !res.customer.credentialsPending && canIssueCreds) {
+      setPendingCredentials({
+        username: res.credentials.username || res.customer.membershipNo,
+        password: res.credentials.password || '',
+        customerName: res.customer.fullName,
+        membershipNo: res.customer.membershipNo,
+      });
+    } else {
+      setPendingCredentials(null);
+    }
+
+    // 3. Initiate Sequence:
+    // Registration / Plan set → Receipt preview → Membership Agreement preview → Credentials popup (first-time only) → Customer Directory
+    if (res.receipt) {
+      setDownPaymentReceiptModal(res.receipt);
+    } else if (res.customer && targetPlot) {
+      setFeedback({
+        type: 'error',
+        message: 'Saved, but official receipt could not be generated. Opening agreement...',
+      });
+      setAgreementModal((prev) => (prev ? { ...prev, open: true } : null));
+    } else if (!isExisting && res.credentials && res.customer && !res.customer.credentialsPending && canIssueCreds) {
+      setCredentialsModal({
+        open: true,
+        username: res.credentials.username || res.customer.membershipNo,
+        password: res.credentials.password || '',
+        customerName: res.customer.fullName,
+        membershipNo: res.customer.membershipNo,
+      });
+    } else {
+      router.push('/admin/customers-directory');
+    }
+  };
+
+  // ----------------------------------------------------
   // SUBMIT PATH A (NEW CUSTOMER)
   // ----------------------------------------------------
   const handleSubmitPathA = async (e: React.FormEvent) => {
@@ -1424,10 +1518,16 @@ function CustomersPageContent() {
     }
 
     // Portal Credentials Gate: Super Admin or Sub-Admin with granted Customer box
-    const canIssueCreds = session.role === 'super_admin' || Boolean(session.permissions?.can_create_customer && session.permissions?.can_view_customers);
+    const canIssueCreds = session.role === 'super_admin' || Boolean(session.permissions?.can_create_customer);
 
     // Initial password required when issuing credentials
-    if (canIssueCreds && !setPlanCustomer && !pathASelectedMember) {
+    const hasActivePortalAccount = Boolean(
+      setPlanCustomer ||
+      (pathASelectedMember && pathASelectedMember.registrationStatus !== 'minimal') ||
+      (completeTargetCustomer && completeTargetCustomer.accountStatus === 'active' && !completeTargetCustomer.credentialsPending)
+    );
+
+    if (canIssueCreds && !hasActivePortalAccount) {
       if (!pathAForm.portalPassword || !pathAForm.portalPassword.trim()) {
         errors.portalPassword = 'Initial customer portal password is required (minimum 8 characters).';
       } else if (pathAForm.portalPassword.trim().length < 8) {
@@ -1561,29 +1661,24 @@ function CustomersPageContent() {
         }
       }
 
-      setPathASubmitting(false);
-      setPathASuccess(true);
-      isCommittedRef.current = true;
-      setFeedback({
-        type: 'success',
-        message: `Official payment plan assigned to Plot ${plot.plotNumber} for ${setPlanCustomer.fullName}!`,
-      });
-
-      if (plot) {
-        setAgreementModal({
-          open: false,
+      const resPayload = res.data || res;
+      handleUnifiedRegistrationSuccess(
+        {
+          ...resPayload,
           customer: setPlanCustomer,
-          plot: { ...plot, price: finalPriceA },
-          paymentType: pathAForm.paymentType,
-          paperRef: pathAForm.paperInstallmentRef,
-          bookingDate: new Date().toLocaleDateString('en-GB'),
-          installmentPlan,
-        });
-      }
-
+          receipt: resPayload.receipt || (res as any).receipt,
+        },
+        plot,
+        finalPriceA,
+        pathAForm.paymentType,
+        pathAForm.paperInstallmentRef,
+        installmentPlan,
+        `Official payment plan assigned to Plot ${plot.plotNumber} for ${setPlanCustomer.fullName}!`,
+        true // Existing member: receipt preview → agreement preview → customer directory, no credentials popup
+      );
       setTimeout(() => {
-        router.push('/admin/customers-directory');
-      }, 1200);
+        loadInitialData();
+      }, 50);
       return;
     }
 
@@ -1635,43 +1730,15 @@ function CustomersPageContent() {
         return;
       }
 
-      setPathASubmitting(false);
-      setPathASuccess(true);
-      isCommittedRef.current = true;
-      setFeedback({
-        type: 'success',
-        message: `Member registration completed successfully for ${res.customer?.fullName} on Plot ${plot.plotNumber}!`,
-      });
-
-      // Set down payment receipt modal if receipt was generated
-      if (res.receipt) {
-        setDownPaymentReceiptModal(res.receipt);
-      } else {
-        setDownPaymentReceiptModal(null);
-      }
-
-      // Show credentials modal immediately
-      setCredentialsModal({
-        open: true,
-        username: res.credentials?.username || res.customer?.membershipNo || pathAForm.membershipNo,
-        password: res.credentials?.password || pathAForm.portalPassword || '',
-        customerName: res.customer?.fullName || pathAForm.fullName,
-        membershipNo: res.customer?.membershipNo || pathAForm.membershipNo,
-      });
-
-      if (res.customer && plot) {
-        setAgreementModal({
-          open: false,
-          customer: res.customer,
-          plot: (res as any).plot || { ...plot, price: finalPriceA },
-          paymentType: pathAForm.paymentType,
-          paperRef: pathAForm.paperInstallmentRef,
-          bookingDate: new Date().toLocaleDateString('en-GB'),
-          installmentPlan,
-        });
-      }
-
-      // Background non-blocking load without freezing the UI or credentials modal
+      handleUnifiedRegistrationSuccess(
+        res,
+        plot,
+        finalPriceA,
+        pathAForm.paymentType,
+        pathAForm.paperInstallmentRef,
+        installmentPlan,
+        `Member registration completed successfully for ${res.customer?.fullName} on Plot ${plot.plotNumber}!`
+      );
       setTimeout(() => {
         loadInitialData();
       }, 50);
@@ -1703,6 +1770,13 @@ function CustomersPageContent() {
           installmentPlan,
           plotPrice: finalPriceA,
           applicantPhotoUrl: pathAForm.applicantPhotoUrl?.includes('placeholder') ? undefined : pathAForm.applicantPhotoUrl,
+          nokName: pathAForm.nokName?.trim() || undefined,
+          nokCnic: pathAForm.nokCnic?.replace(/\D/g, '') || undefined,
+          fatherOrHusbandName: pathAForm.fatherOrHusbandName?.trim() || undefined,
+          mailingAddress: pathAForm.mailingAddress?.trim() || undefined,
+          city: memberCity?.trim() || undefined,
+          phone: pathAForm.phone?.trim() || undefined,
+          email: pathAForm.email?.trim() || undefined,
         }),
       });
 
@@ -1715,31 +1789,15 @@ function CustomersPageContent() {
         return;
       }
 
-      setPathASubmitting(false);
-      setPathASuccess(true);
-      isCommittedRef.current = true;
-      setFeedback({
-        type: 'success',
-        message: `Plot ${plot.plotNumber} successfully added to member ${pathASelectedMember.fullName} (${pathASelectedMember.membershipNo})!`,
-      });
-
-      if (res.receipt) {
-        setDownPaymentReceiptModal(res.receipt);
-      } else {
-        setDownPaymentReceiptModal(null);
-      }
-
-      if (plot) {
-        setAgreementModal({
-          open: false,
-          customer: { ...pathASelectedMember, id: pathASelectedMember.id } as any,
-          plot: (res as any).plot || { ...plot, price: finalPriceA },
-          paymentType: pathAForm.paymentType,
-          paperRef: pathAForm.paperInstallmentRef,
-          bookingDate: new Date().toLocaleDateString('en-GB'),
-          installmentPlan,
-        });
-      }
+      handleUnifiedRegistrationSuccess(
+        res,
+        plot,
+        finalPriceA,
+        pathAForm.paymentType,
+        pathAForm.paperInstallmentRef,
+        installmentPlan,
+        `Plot ${plot.plotNumber} successfully added to member ${pathASelectedMember.fullName} (${pathASelectedMember.membershipNo})!`
+      );
       loadInitialData();
       return;
     }
@@ -1772,51 +1830,15 @@ function CustomersPageContent() {
       return;
     }
 
-    // Mark committed to avoid unmount lock release
-    setPathASubmitting(false);
-    setPathASuccess(true);
-    isCommittedRef.current = true;
-
-    setFeedback({
-      type: 'success',
-      message: `Booking successfully created for ${res.customer?.fullName} on Plot ${plot.plotNumber}!`,
-    });
-
-    // Set Down Payment receipt modal if receipt was generated
-    if (res.receipt) {
-      setDownPaymentReceiptModal(res.receipt);
-    } else {
-      setDownPaymentReceiptModal(null);
-    }
-
-    // Show Credentials Modal ONLY if credentials were not withheld
-    if (res.credentials && res.customer && !res.customer.credentialsPending) {
-      setCredentialsModal({
-        open: true,
-        username: res.credentials.username,
-        password: res.credentials.password,
-        customerName: res.customer.fullName,
-        membershipNo: res.customer.membershipNo,
-      });
-    } else if (res.customer?.credentialsPending) {
-      setFeedback({
-        type: 'success',
-        message: `Booking created for ${res.customer.fullName}. Portal credentials can be issued later by an authorized administrator.`,
-      });
-    }
-
-    // Set Agreement Modal data ready
-    if (res.customer && plot) {
-      setAgreementModal({
-        open: false,
-        customer: res.customer,
-        plot: (res as any).plot || { ...plot, price: finalPriceA },
-        paymentType: pathAForm.paymentType,
-        paperRef: pathAForm.paperInstallmentRef,
-        bookingDate: new Date().toLocaleDateString('en-GB'),
-        installmentPlan,
-      });
-    }
+    handleUnifiedRegistrationSuccess(
+      res,
+      plot,
+      finalPriceA,
+      pathAForm.paymentType,
+      pathAForm.paperInstallmentRef,
+      installmentPlan,
+      `Booking successfully created for ${res.customer?.fullName} on Plot ${plot.plotNumber}!`
+    );
 
     // Reset Form so there is no stale data in it
     setPathAForm({
@@ -1907,39 +1929,15 @@ function CustomersPageContent() {
       return;
     }
 
-    setPathASubmitting(false);
-    setPathASuccess(true);
-    isCommittedRef.current = true;
-    setFeedback({
-      type: 'success',
-      message: `Booking successfully merged and registered under ${res.customer?.fullName} (${res.customer?.membershipNo})!`,
-    });
-
-    if (res.receipt) {
-      setDownPaymentReceiptModal(res.receipt);
-    } else {
-      setDownPaymentReceiptModal(null);
-    }
-
-    setCredentialsModal({
-      open: true,
-      username: res.credentials?.username || res.customer?.membershipNo || existingMember.membershipNo,
-      password: res.credentials?.password || '[Existing Member Password Retained]',
-      customerName: res.customer?.fullName || existingMember.fullName,
-      membershipNo: res.customer?.membershipNo || existingMember.membershipNo,
-    });
-
-    if (res.customer && targetPlot) {
-      setAgreementModal({
-        open: false,
-        customer: res.customer,
-        plot: (res as any).plot || { ...targetPlot, price: finalPrice },
-        paymentType: pathAForm.paymentType,
-        paperRef: pathAForm.paperInstallmentRef,
-        bookingDate: new Date().toLocaleDateString('en-GB'),
-        installmentPlan: planConfig,
-      });
-    }
+    handleUnifiedRegistrationSuccess(
+      res,
+      targetPlot,
+      finalPrice,
+      pathAForm.paymentType,
+      pathAForm.paperInstallmentRef,
+      planConfig,
+      `Booking successfully merged and registered under ${res.customer?.fullName} (${res.customer?.membershipNo})!`
+    );
 
     setTimeout(() => {
       loadInitialData();
@@ -2434,8 +2432,8 @@ function CustomersPageContent() {
     return null;
   }
 
-  // Permission Guard - Box 2: Create Customer Account and View Customer Directory
-  const hasCustomerAccess = session?.role === 'super_admin' || Boolean(session?.permissions?.can_create_customer && session?.permissions?.can_view_customers);
+  // Permission Guard: Super Admin, or Sub-Admin with create customer or book plots permission
+  const hasCustomerAccess = session?.role === 'super_admin' || Boolean(session?.permissions?.can_create_customer || session?.permissions?.can_book);
   if (!hasCustomerAccess) {
     return (
       <div className="max-w-2xl mx-auto mt-12 bg-white rounded-2xl border border-rose-200 p-8 shadow-sm text-center">
@@ -2444,7 +2442,7 @@ function CustomersPageContent() {
         </div>
         <h2 className="text-xl font-bold text-slate-900 mb-2 font-serif">Access Denied: Customer Registration</h2>
         <p className="text-sm text-slate-600 mb-6 leading-relaxed">
-          Your administrative account does not have permission to create customer records or view the customer directory. Contact administration to adjust your privileges.
+          Your administrative account does not have permission to create customer records or book plots. Contact administration to adjust your privileges.
         </p>
         <button
           onClick={() => router.push('/admin/dashboard')}
@@ -2558,7 +2556,7 @@ function CustomersPageContent() {
       })
     : null;
 
-  const canIssueCredentials = session?.role === 'super_admin' || Boolean(session?.permissions?.can_create_customer && session?.permissions?.can_view_customers);
+  const canIssueCredentials = session?.role === 'super_admin' || Boolean(session?.permissions?.can_create_customer);
 
   const canEditPriceA = Boolean(
     session?.role === 'super_admin' ||
@@ -2821,14 +2819,28 @@ function CustomersPageContent() {
                   onSelectMember={async (member) => {
                     setPathASelectedMember(member);
                     if (member) {
-                      if (member.registrationStatus === 'minimal') {
-                        if (session) {
+                      let fullCust: any = null;
+                      if (session) {
+                        try {
                           const res = await getAdminCustomerById(session, member.id);
                           if (res.ok && res.data) {
-                            setCompleteTargetCustomer(res.data);
+                            fullCust = res.data;
+                            if (member.registrationStatus === 'minimal') {
+                              setCompleteTargetCustomer(res.data);
+                            }
                           }
+                        } catch {
+                          // Continue with picker member data if network error
                         }
                       }
+                      const resolvedFather = (fullCust?.fatherOrHusbandName && fullCust.fatherOrHusbandName !== 'Pending Information')
+                        ? fullCust.fatherOrHusbandName
+                        : (member as any).fatherOrHusbandName || '';
+                      const resolvedAddress = fullCust?.mailingAddress || (member as any).mailingAddress || '';
+                      const resolvedCity = fullCust?.city || member.city || fullCust?.mailingAddress || '';
+                      const resolvedNokName = fullCust?.nokName || (member as any).nokName || '';
+                      const resolvedNokCnic = fullCust?.nokCnic ? formatCnic(fullCust.nokCnic) : ((member as any).nokCnic ? formatCnic((member as any).nokCnic) : '');
+
                       setPathAForm((prev) => ({
                         ...prev,
                         fullName: member.fullName,
@@ -2836,10 +2848,26 @@ function CustomersPageContent() {
                         phone: member.phone || prev.phone,
                         email: member.email || prev.email,
                         membershipNo: member.membershipNo || prev.membershipNo,
+                        fatherOrHusbandName: resolvedFather || prev.fatherOrHusbandName,
+                        mailingAddress: resolvedAddress || prev.mailingAddress,
+                        nokName: resolvedNokName || prev.nokName,
+                        nokCnic: resolvedNokCnic || prev.nokCnic,
+                        portalPassword: '',
                       }));
-                      setPathAFieldErrors((prev) => ({ ...prev, fullName: undefined, cnic: undefined, phone: undefined, email: undefined }));
-                      if (member.city) {
-                        setMemberCity(member.city);
+                      setPathAFieldErrors((prev) => ({
+                        ...prev,
+                        fullName: undefined,
+                        cnic: undefined,
+                        phone: undefined,
+                        email: undefined,
+                        fatherOrHusbandName: undefined,
+                        mailingAddress: undefined,
+                        nokName: undefined,
+                        nokCnic: undefined,
+                        portalPassword: undefined,
+                      }));
+                      if (resolvedCity) {
+                        setMemberCity(resolvedCity);
                         setPathAFieldErrors((prev) => ({ ...prev, city: undefined }));
                       }
                     } else {
@@ -3056,14 +3084,14 @@ function CustomersPageContent() {
                       </p>
                     </div>
                   </div>
-                ) : setPlanCustomer ? (
+                ) : (setPlanCustomer || (pathASelectedMember && pathASelectedMember.registrationStatus !== 'minimal') || (completeTargetCustomer && completeTargetCustomer.accountStatus === 'active' && !completeTargetCustomer.credentialsPending)) ? (
                   <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-950 flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <Lock className="w-4 h-4 text-emerald-600 shrink-0" />
                       <div>
-                        <span className="font-bold">Existing Member Portal Account Active</span>
-                        <div className="text-[11px] text-emerald-700 mt-0.5">
-                          Member signs in using Membership # <strong className="font-mono">{setPlanCustomer.membershipNo}</strong>. Credentials are already active on file.
+                        <span className="font-bold">Active Member Portal Account</span>
+                        <div className="text-[11px] text-emerald-800 mt-0.5">
+                          This member already has an active portal account. Login credentials cannot be changed from this registration form.
                         </div>
                       </div>
                     </div>
@@ -3353,11 +3381,11 @@ function CustomersPageContent() {
 
               <div className="md:col-span-2">
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Paper Installment Book / Manual Receipt # (Optional)
+                  Payment Reference No (Optional)
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. BK-2026-902"
+                  placeholder="e.g. BK-2026-902, Cash, Cheque #0045, Online ref"
                   value={pathAForm.paperInstallmentRef || ''}
                   onChange={(e) =>
                     setPathAForm({ ...pathAForm, paperInstallmentRef: e.target.value })
@@ -4368,11 +4396,11 @@ function CustomersPageContent() {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Paper Installment Book / Manual Receipt # (Optional)
+                    Payment Reference No (Optional)
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. BK-2026-903"
+                    placeholder="e.g. BK-2026-903, Cash, Cheque #0045, Online ref"
                     value={pathBPaperRef}
                     onChange={(e) => setPathBPaperRef(e.target.value)}
                     className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-300 focus:outline-hidden focus:border-emerald-600"
@@ -4894,11 +4922,7 @@ function CustomersPageContent() {
                 onClick={() => {
                   if (copyCredsTimeoutRef.current) clearTimeout(copyCredsTimeoutRef.current);
                   setCredentialsModal(null);
-                  if (completeTargetCustomer) {
-                    router.push('/admin/customers-directory');
-                  } else {
-                    window.location.replace('/admin/customers');
-                  }
+                  router.push('/admin/customers-directory');
                 }}
                 className="text-emerald-300 hover:text-white cursor-pointer"
               >
@@ -4936,10 +4960,6 @@ function CustomersPageContent() {
                         );
                         setCopiedCreds(true);
                         setCopyCredsError(null);
-                        if (downPaymentReceiptModal) {
-                          // Transition to Down Payment Receipt preview after successful copy
-                          setCredentialsModal(null);
-                        }
                       } else {
                         setCopyCredsError('Clipboard access is unavailable. Please copy credentials manually.');
                       }
@@ -4966,7 +4986,7 @@ function CustomersPageContent() {
                   )}
                 </button>
 
-                {/* Bento Item 2: View Down Payment Receipt (or spacer if absent) */}
+                {/* Bento Item 2: View Receipt (or spacer if absent) */}
                 {downPaymentReceiptModal ? (
                   <button
                     type="button"
@@ -4976,7 +4996,11 @@ function CustomersPageContent() {
                     className="w-full py-2.5 px-3 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                   >
                     <FileText className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                    <span className="truncate">Down Payment Receipt</span>
+                    <span className="truncate">
+                      {downPaymentReceiptModal?.previewData?.feeType === 'plot_one_time' || downPaymentReceiptModal?.onAccountOf === 'Full Settlement' || downPaymentReceiptModal?.receiptCategory === 'full_settlement'
+                        ? 'Full Settlement Receipt'
+                        : 'Down Payment Receipt'}
+                    </span>
                   </button>
                 ) : (
                   <div className="hidden sm:block" />
@@ -5004,15 +5028,11 @@ function CustomersPageContent() {
                   type="button"
                   onClick={() => {
                     setCredentialsModal(null);
-                    if (completeTargetCustomer) {
-                      router.push('/admin/customers-directory');
-                    } else {
-                      window.location.replace('/admin/customers');
-                    }
+                    router.push('/admin/customers-directory');
                   }}
                   className="w-full py-2.5 px-3 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                 >
-                  <span className="truncate">{completeTargetCustomer ? 'Go to Directory' : 'Close'}</span>
+                  <span className="truncate">Go to Directory</span>
                 </button>
               </div>
 
@@ -5070,7 +5090,7 @@ function CustomersPageContent() {
       )}
 
       {/* ==================================================== */}
-      {/* OFFICIAL DOWN PAYMENT RECEIPT MODAL                  */}
+      {/* OFFICIAL RECEIPT MODAL (Full Settlement / Down Payment) */}
       {/* ==================================================== */}
       {downPaymentReceiptModal && !credentialsModal && (
         <OfficialA4PaymentSlip
@@ -5086,10 +5106,16 @@ function CustomersPageContent() {
           viewMode="full"
           onClose={() => {
             setDownPaymentReceiptModal(null);
-            if (completeTargetCustomer) {
-              router.push('/admin/customers-directory');
+            if (agreementModal) {
+              setAgreementModal((prev) => (prev ? { ...prev, open: true } : null));
+            } else if (pendingCredentials) {
+              setCredentialsModal({
+                open: true,
+                ...pendingCredentials,
+              });
+              setPendingCredentials(null);
             } else {
-              window.location.replace('/admin/customers');
+              router.push('/admin/customers-directory');
             }
           }}
         />
@@ -5102,10 +5128,14 @@ function CustomersPageContent() {
         open={Boolean(agreementModal?.open)}
         onClose={() => {
           setAgreementModal((prev) => (prev ? { ...prev, open: false } : null));
-          if (completeTargetCustomer) {
-            router.push('/admin/customers-directory');
+          if (pendingCredentials) {
+            setCredentialsModal({
+              open: true,
+              ...pendingCredentials,
+            });
+            setPendingCredentials(null);
           } else {
-            window.location.replace('/admin/customers');
+            router.push('/admin/customers-directory');
           }
         }}
         data={agreementModal ? {

@@ -1460,7 +1460,7 @@ function PaymentsContent() {
                         <div className="py-3 flex justify-between">
                           <span className="text-[#6B7462]">Transaction Reference</span>
                           <span className="font-mono font-bold text-[#151914]">
-                            {activeSchedule.schedule[0]?.transactionRef || 'TXN-PV-SETTLED'}
+                            {activeSchedule.schedule[0]?.transactionRef || 'Not provided'}
                           </span>
                         </div>
                         <div className="py-3 flex justify-between">

@@ -410,6 +410,20 @@ class RequestLanesCoordinator {
 // Global singleton instance
 export const requestLanes = new RequestLanesCoordinator();
 
+// Prevent unhandled promise rejection popups in Next.js development overlay
+// when older read requests are naturally superseded by newer interactive queries.
+if (typeof window !== 'undefined') {
+  window.addEventListener('unhandledrejection', (event) => {
+    if (
+      event?.reason?.message === 'REQUEST_SUPERSEDED' ||
+      event?.reason === 'REQUEST_SUPERSEDED' ||
+      event?.reason?.name === 'AbortError'
+    ) {
+      event.preventDefault();
+    }
+  });
+}
+
 /**
  * Convenient helper functions for exports
  */

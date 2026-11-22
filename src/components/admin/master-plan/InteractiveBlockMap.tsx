@@ -357,10 +357,9 @@ export default function InteractiveBlockMap({
             </div>
             <div className="flex items-center gap-1.5">
               <span
-                className="w-3 h-3 rounded-full border shadow-xs"
+                className="w-3.5 h-3.5 rounded-full border border-red-600 shadow-xs inline-block"
                 style={{
-                  borderColor: PLOT_STATUS_STYLES.disputed.stroke,
-                  background: `repeating-linear-gradient(45deg, ${PLOT_STATUS_STYLES.disputed.stroke}, ${PLOT_STATUS_STYLES.disputed.stroke} 2px, #ffffff 2px, #ffffff 4px)`,
+                  background: 'repeating-linear-gradient(45deg, #dc2626, #dc2626 2.5px, #ffffff 2.5px, #ffffff 5px)',
                 }}
               />
               <span className="font-bold text-red-600">Disputed</span>
@@ -465,13 +464,13 @@ export default function InteractiveBlockMap({
               {/* Disputed Striped Pattern: alternating red and white stripes */}
               <pattern
                 id="disputedHatch"
-                width="10"
-                height="10"
+                width="14"
+                height="14"
                 patternUnits="userSpaceOnUse"
                 patternTransform="rotate(45)"
               >
-                <rect width="10" height="10" fill={PLOT_STATUS_STYLES.disputed.stroke} />
-                <line x1="0" y1="0" x2="0" y2="10" stroke="#ffffff" strokeWidth="3.5" />
+                <rect width="14" height="14" fill="#dc2626" />
+                <line x1="7" y1="0" x2="7" y2="14" stroke="#ffffff" strokeWidth="4" />
               </pattern>
             </defs>
 
@@ -547,20 +546,19 @@ export default function InteractiveBlockMap({
                 const visualStatus = plot.displayStatus || plot.status;
                 const isDisputed = Boolean(visualStatus === 'disputed' || plot.isDisputed);
 
-                // - Priority 1: Disputed plot gets custom striped fill (url(#disputedHatch)), red stroke & pulsing outline
+                // - Priority 1: Disputed plot gets red with white lines (striped hatch pattern)
                 if (isDisputed) {
-                  const style = PLOT_STATUS_STYLES.disputed;
-                  fillColor = style.fill; // 'url(#disputedHatch)'
-                  fillOpacity = isHovered ? 1.0 : 0.9;
-                  strokeColor = style.stroke; // '#dc2626'
-                  strokeWidth = 3.5;
-                  isPulsing = true;
+                  fillColor = 'url(#disputedHatch)';
+                  fillOpacity = 1.0;
+                  strokeColor = isHovered ? '#ffffff' : '#dc2626';
+                  strokeWidth = isHovered ? 3.5 : 2.5;
+                  isPulsing = false;
                 } else if (visualStatus === 'allotted') {
-                  fillColor = '#000000'; // black
-                  strokeColor = '#000000';
+                  fillColor = PLOT_STATUS_STYLES.allotted.fill; // #000000 (black)
+                  strokeColor = PLOT_STATUS_STYLES.allotted.stroke; // #000000
                   fillOpacity = isHovered ? 1.0 : 0.95;
                   strokeWidth = 2.5;
-                  isPulsing = false; // steady black
+                  isPulsing = false;
                 } else if (visualStatus === 'booked' || (isLocked && lockReason === 'book')) {
                   fillColor = PLOT_STATUS_STYLES.booked.fill; // #ef4444 (red)
                   strokeColor = PLOT_STATUS_STYLES.booked.stroke;
@@ -652,6 +650,7 @@ export default function InteractiveBlockMap({
               const status = plot?.status;
               const visualStatus = plot ? (plot.displayStatus || plot.status) : null;
               const isStatusAllotted = status === 'allotted' || visualStatus === 'allotted';
+              const isDisputed = Boolean(plot && (visualStatus === 'disputed' || plot.isDisputed));
               const labelClass = isStatusAllotted ? 'text-white fill-white font-bold' : '';
 
               // Calculate centroid for plot label
@@ -716,8 +715,8 @@ export default function InteractiveBlockMap({
                       <line x1="7" y1="7" x2="9.8" y2="7" stroke="#475569" strokeWidth="1.2" strokeLinecap="round" />
                     </g>
                   )}
-                  {/* Allotted plot label: white text on black fill */}
-                  {isStatusAllotted && plotLabelNumber && (
+                  {/* Allotted plot label (white text on black) & Disputed plot label (white text with dark red halo) */}
+                  {(isStatusAllotted || isDisputed) && plotLabelNumber && (
                     <text
                       x={center.x}
                       y={center.y}
@@ -725,7 +724,10 @@ export default function InteractiveBlockMap({
                       dominantBaseline="central"
                       fontSize={14}
                       fill="#FFFFFF"
-                      className={`pointer-events-none select-none ${labelClass}`}
+                      stroke={isDisputed ? '#991b1b' : undefined}
+                      strokeWidth={isDisputed ? 2.5 : undefined}
+                      style={isDisputed ? { paintOrder: 'stroke fill' } : undefined}
+                      className={`pointer-events-none select-none font-bold ${labelClass}`}
                       data-plot-id={plot?.id || ''}
                       data-plot-label={plotLabelNumber}
                       data-status={visualStatus || status}

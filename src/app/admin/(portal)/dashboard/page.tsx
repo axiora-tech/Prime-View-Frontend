@@ -129,7 +129,7 @@ export default function AdminDashboardPage() {
     try {
       const res = await runner(async (signal) => {
         const [blockRes, resRes] = await Promise.all([
-          getAdminMasterPlanBlocks(activeSession, signal),
+          getAdminMasterPlanBlocks(activeSession, signal, isBackground),
           getReservations(activeSession, undefined, signal),
         ]);
         return { blockRes, resRes };

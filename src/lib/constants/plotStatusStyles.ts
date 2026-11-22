@@ -61,13 +61,13 @@ export const PLOT_STATUS_STYLES: Record<PlotStatus, PlotStyleConfig> = {
   disputed: {
     key: 'disputed',
     label: 'Disputed',
-    fill: 'url(#disputedHatch)',
+    fill: '#dc2626',
     stroke: '#dc2626',
-    strokeWidth: 2,
+    strokeWidth: 2.5,
     textColor: '#ffffff',
-    badgeBg: 'bg-rose-100',
-    badgeText: 'text-rose-900',
-    badgeBorder: 'border-rose-300',
+    badgeBg: 'bg-red-600',
+    badgeText: 'text-white',
+    badgeBorder: 'border-red-700',
     isHatched: true,
   },
   pending: {

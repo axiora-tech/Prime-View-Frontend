@@ -32,19 +32,21 @@ const inFlightBlocks = new Map<string, Promise<{ ok: boolean; blocks: BlockSumma
  * Sub Admins strictly see their assigned blocks (Exception 5.4).
  * Cached for 60 seconds with in-flight request deduplication.
  */
-export async function getAdminMasterPlanBlocks(session: AdminSession, signal?: AbortSignal): Promise<{
+export async function getAdminMasterPlanBlocks(session: AdminSession, signal?: AbortSignal, force = false): Promise<{
   ok: boolean;
   blocks: BlockSummary[];
   error?: string;
 }> {
   const cacheKey = `/blocks:${session?.adminId || 'anon'}`;
-  const cached = getCache<BlockSummary[]>(cacheKey);
-  if (cached) {
-    return { ok: true, blocks: cached };
-  }
+  if (!force) {
+    const cached = getCache<BlockSummary[]>(cacheKey);
+    if (cached) {
+      return { ok: true, blocks: cached };
+    }
 
-  if (inFlightBlocks.has(cacheKey)) {
-    return inFlightBlocks.get(cacheKey)!;
+    if (inFlightBlocks.has(cacheKey)) {
+      return inFlightBlocks.get(cacheKey)!;
+    }
   }
 
   const promise = (async () => {

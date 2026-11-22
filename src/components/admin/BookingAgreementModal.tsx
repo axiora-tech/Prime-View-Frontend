@@ -284,23 +284,15 @@ export function BookingAgreementModal({ open, onClose, data }: BookingAgreementM
             </div>
 
             {/* Signatures */}
-            <div className="pt-5 sm:pt-6 border-t border-slate-300 grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 text-center text-xs">
+            <div className="pt-8 sm:pt-10 border-t border-slate-300 grid grid-cols-2 gap-8 sm:gap-16 text-xs">
               <div>
-                <div className="h-9 sm:h-11 border-b border-dashed border-slate-400 mb-1.5 sm:mb-2" />
-                <div className="font-bold text-slate-800 text-[11px] sm:text-xs">Applicant Signature</div>
-                <div className="text-[10px] text-slate-400">Applicant</div>
+                <div className="h-20 sm:h-24 border-b border-dashed border-slate-400 mb-2 sm:mb-3" />
+                <div className="font-bold text-slate-800 text-xs sm:text-sm">Signature of Applicant:</div>
               </div>
 
               <div>
-                <div className="h-9 sm:h-11 border-b border-dashed border-slate-400 mb-1.5 sm:mb-2" />
-                <div className="font-bold text-slate-800 text-[11px] sm:text-xs">Authorized Officer</div>
-                <div className="text-[10px] text-slate-400">Prime View Operations</div>
-              </div>
-
-              <div>
-                <div className="h-9 sm:h-11 border-b border-dashed border-slate-400 mb-1.5 sm:mb-2" />
-                <div className="font-bold text-slate-800 text-[11px] sm:text-xs">Society Secretary</div>
-                <div className="text-[10px] text-slate-400">Executive Committee Seal</div>
+                <div className="h-20 sm:h-24 border-b border-dashed border-slate-400 mb-2 sm:mb-3" />
+                <div className="font-bold text-slate-800 text-xs sm:text-sm">PVCHS Stamp and Signature:</div>
               </div>
             </div>
           </div>

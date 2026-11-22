@@ -123,8 +123,13 @@ export const PlotCard: React.FC<PlotCardProps> = ({ plot }) => {
 
               {/* Payment Type Badge */}
               <span className="px-2.5 py-0.5 sm:py-1 rounded-full text-[11px] sm:text-xs font-semibold bg-[#FAF9F5] text-[#151914] border border-black/[0.08]">
-                {isInstallment ? 'Installment Plan' : 'Full Payment'}
+                {plot.booking?.initialPaymentType || (isInstallment ? 'Installment Plan' : 'Full Payment')}
               </span>
+              {plot.booking?.paymentMethod && (
+                <span className="px-2.5 py-0.5 sm:py-1 rounded-full text-[11px] sm:text-xs font-semibold bg-[#FAF9F5] text-[#151914] border border-black/[0.08]">
+                  Via {plot.booking.paymentMethod}
+                </span>
+              )}
             </>
           )}
         </div>

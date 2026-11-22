@@ -2900,7 +2900,6 @@ function BlockPlotsContent() {
                         {booking && (
                           <div className="text-[11px] text-amber-900/80 font-mono pt-1 border-t border-amber-100 flex items-center justify-between">
                             <span>Booked: {new Date(booking.bookingDate).toLocaleDateString()}</span>
-                            <span className="capitalize font-semibold">Plan: {booking.paymentType === 'one_time' ? 'Full Time' : booking.paymentType.replace('_', ' ')}</span>
                           </div>
                         )}
                       </div>
@@ -2965,7 +2964,11 @@ function BlockPlotsContent() {
                             isAllotted ? 'border-slate-200' : 'border-rose-200/60'
                           } flex items-center justify-between`}>
                             <span>Booked on: {new Date(booking.bookingDate).toLocaleDateString()}</span>
-                            <span className="capitalize font-semibold">Plan: {booking.paymentType === 'one_time' ? 'Full Time' : booking.paymentType.replace('_', ' ')}</span>
+                            {Boolean(booking.installmentPlan || (booking as any).payments?.length > 0 || booking.paymentType === 'one_time' || bookedCustomer.registrationStatus === 'complete') && (
+                              <span className="capitalize font-semibold">
+                                Plan: {booking.paymentType === 'one_time' ? 'Full Payment' : 'Installment'}
+                              </span>
+                            )}
                           </div>
                         )}
                       </div>
@@ -3049,65 +3052,68 @@ function BlockPlotsContent() {
                 (Number(selectedPlot.activeReservationCount || 0) > 0);
 
               // If a plot is being reserved, reserved, booked, allotted, or amenity, or user does not have write access: do not show the bottom booking buttons.
-              // For Super Admin on booked/allotted/reserved non-amenity plots, show Dispute Plot action.
               if (isPlotReserved || selectedPlot.status !== 'available' || selectedPlot.category === 'amenity' || !canWrite) {
-                if (session?.role === 'super_admin' && selectedPlot.category !== 'amenity' && selectedPlot.lockReason !== 'booking_request_pending') {
-                  return (
-                    <div className="p-3 sm:px-5 sm:py-3.5 border-t border-slate-200 bg-slate-50 shrink-0 flex items-center justify-between gap-2 shadow-xs">
-                      <span className="text-xs text-slate-500 font-medium">Administrative Actions:</span>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenApplyDispute(selectedPlot)}
-                        disabled={actionLoading || disputeSubmitting}
-                        className="py-1.5 px-3 bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-700 font-bold text-xs rounded-xl transition cursor-pointer flex items-center gap-1.5 shadow-2xs"
-                      >
-                        <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
-                        <span>Dispute Plot</span>
-                      </button>
-                    </div>
-                  );
-                }
                 return null;
               }
+
+              const isPendingBooking =
+                selectedPlot.lockReason === 'booking_request_pending' ||
+                (selectedPlot.status as string) === 'pending' ||
+                (selectedPlot as any).displayStatus === 'pending' ||
+                Boolean((selectedPlot as any).hasPendingBookingRequest);
 
               return (
                 <div className="p-3 sm:px-5 sm:py-3.5 border-t border-slate-200 bg-slate-50 shrink-0 flex flex-col gap-2 shadow-xs">
                   <div className="grid grid-cols-2 gap-2">
-                    {/* Reserve Button: Available plots only */}
-                    <button
-                      type="button"
-                      onClick={openReserve}
-                      disabled={actionLoading || Boolean(selectedPlot.lockedBy && selectedPlot.lockedBy !== session?.adminId)}
-                      className="inline-flex items-center justify-center gap-2 py-2.5 px-3 bg-amber-50 hover:bg-amber-100/90 active:bg-amber-200/80 border border-amber-300 hover:border-amber-400 text-amber-950 font-semibold text-xs sm:text-sm rounded-xl transition-all cursor-pointer text-center shadow-xs disabled:opacity-50"
-                    >
-                      <BookmarkCheck className="w-4 h-4 text-amber-600 shrink-0" />
-                      <span>Reserve Plot (Token)</span>
-                    </button>
+                    {isPendingBooking ? (
+                      <div className="col-span-2 p-3 bg-amber-50 border border-amber-300 rounded-xl text-amber-900 text-xs flex items-center gap-2.5">
+                        <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                        <div>
+                          <div className="font-bold">Booking Request Pending</div>
+                          <div className="text-[11px] text-amber-800">
+                            A booking request is currently pending administrative approval for this plot. Further booking and reservation actions are locked.
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        {/* Reserve Button: Available plots only */}
+                        <button
+                          type="button"
+                          onClick={openReserve}
+                          disabled={actionLoading || Boolean(selectedPlot.lockedBy && selectedPlot.lockedBy !== session?.adminId)}
+                          className="inline-flex items-center justify-center gap-2 py-2.5 px-3 bg-amber-50 hover:bg-amber-100/90 active:bg-amber-200/80 border border-amber-300 hover:border-amber-400 text-amber-950 font-semibold text-xs sm:text-sm rounded-xl transition-all cursor-pointer text-center shadow-xs disabled:opacity-50"
+                        >
+                          <BookmarkCheck className="w-4 h-4 text-amber-600 shrink-0" />
+                          <span>Reserve Plot (Token)</span>
+                        </button>
 
-                    {/* Quick Booking Button: Available plots only */}
-                    <button
-                      type="button"
-                      onClick={() => openBook(undefined, true)}
-                      disabled={actionLoading || Boolean(selectedPlot.lockedBy && selectedPlot.lockedBy !== session?.adminId)}
-                      className="inline-flex items-center justify-center gap-2 py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-semibold text-xs sm:text-sm rounded-xl shadow-xs hover:shadow-md transition-all cursor-pointer text-center disabled:opacity-50"
-                    >
-                      <Lock className="w-4 h-4 text-emerald-200 shrink-0" />
-                      <span>Quick Booking</span>
-                    </button>
+                        {/* Quick Booking Button: Available plots only */}
+                        <button
+                          type="button"
+                          onClick={() => openBook(undefined, true)}
+                          disabled={actionLoading || Boolean(selectedPlot.lockedBy && selectedPlot.lockedBy !== session?.adminId)}
+                          className="inline-flex items-center justify-center gap-2 py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-semibold text-xs sm:text-sm rounded-xl shadow-xs hover:shadow-md transition-all cursor-pointer text-center disabled:opacity-50"
+                        >
+                          <Lock className="w-4 h-4 text-emerald-200 shrink-0" />
+                          <span>Quick Booking</span>
+                        </button>
 
-                    {/* Full Registration Button: Super Admin only - Available plots only */}
-                    {session?.role === 'super_admin' && (
-                      <button
-                        type="button"
-                        onClick={() => openBook(undefined, false)}
-                        disabled={actionLoading || Boolean(selectedPlot.lockedBy && selectedPlot.lockedBy !== session?.adminId)}
-                        className={`inline-flex items-center justify-center gap-2 py-2.5 px-3 bg-slate-200/80 hover:bg-slate-200 active:bg-slate-300 text-slate-800 font-semibold text-xs sm:text-sm rounded-xl border border-slate-300 hover:border-slate-400 shadow-2xs transition-all cursor-pointer text-center disabled:opacity-50 ${
-                          selectedPlot.category !== 'residential' && selectedPlot.category !== 'commercial' ? 'col-span-2' : ''
-                        }`}
-                      >
-                        <User className="w-4 h-4 text-slate-600 shrink-0" />
-                        <span>Full Registration</span>
-                      </button>
+                        {/* Full Registration Button: Super Admin only - Available plots only */}
+                        {session?.role === 'super_admin' && (
+                          <button
+                            type="button"
+                            onClick={() => openBook(undefined, false)}
+                            disabled={actionLoading || Boolean(selectedPlot.lockedBy && selectedPlot.lockedBy !== session?.adminId)}
+                            className={`inline-flex items-center justify-center gap-2 py-2.5 px-3 bg-slate-200/80 hover:bg-slate-200 active:bg-slate-300 text-slate-800 font-semibold text-xs sm:text-sm rounded-xl border border-slate-300 hover:border-slate-400 shadow-2xs transition-all cursor-pointer text-center disabled:opacity-50 ${
+                              selectedPlot.category !== 'residential' && selectedPlot.category !== 'commercial' ? 'col-span-2' : ''
+                            }`}
+                          >
+                            <User className="w-4 h-4 text-slate-600 shrink-0" />
+                            <span>Full Registration</span>
+                          </button>
+                        )}
+                      </>
                     )}
 
                     {/* Super Admin Master Plan Adjustment Button: Available plots only */}
@@ -3123,18 +3129,7 @@ function BlockPlotsContent() {
                       </button>
                     )}
 
-                    {/* Super Admin Dispute Plot Button: Available plots only */}
-                    {session?.role === 'super_admin' && (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenApplyDispute(selectedPlot)}
-                        disabled={actionLoading || disputeSubmitting}
-                        className="inline-flex items-center justify-center gap-2 py-2.5 px-3 bg-white hover:bg-rose-50/80 active:bg-rose-100 border border-slate-300 hover:border-rose-300 text-slate-700 hover:text-rose-900 font-semibold text-xs sm:text-sm rounded-xl transition-all cursor-pointer text-center shadow-2xs col-span-2"
-                      >
-                        <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                        <span>Dispute Plot</span>
-                      </button>
-                    )}
+
                   </div>
                 </div>
               );

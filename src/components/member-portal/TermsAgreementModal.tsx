@@ -327,58 +327,87 @@ export const TermsAgreementModal: React.FC<TermsAgreementModalProps> = ({ standa
           </div>
         )}
 
-        {/* Checkbox */}
-        <label className="flex items-start gap-3 cursor-pointer select-none bg-[#FAF9F5] p-3.5 rounded-xl border border-black/[0.06]">
-          <input
-            type="checkbox"
-            checked={agreed}
-            onChange={(e) => setAgreed(e.target.checked)}
-            className="mt-0.5 w-4 h-4 text-[#43612B] rounded-sm focus:ring-[#43612B] border-black/20"
-          />
-          <span className="text-xs font-semibold text-[#151914] leading-snug">
-            I hereby confirm that I have read, understood, and solemnly accept all Terms &amp; Conditions, society bylaws, and digital portal policies of Prime View Housing Society.
-          </span>
-        </label>
+        {/* Checkbox (Hidden when already accepted) */}
+        {profile?.termsAccepted ? (
+          <div className="bg-[#EAF0E7] border border-[#43612B]/20 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2.5">
+              <CheckCircle className="w-5 h-5 text-[#43612B] shrink-0" />
+              <div>
+                <span className="font-bold text-[#151914] block">Terms &amp; Conditions Officially Accepted</span>
+                <span className="text-[#6B7462] text-[11px]">
+                  Recorded on: {profile.termsAcceptedAt ? new Date(profile.termsAcceptedAt).toLocaleString('en-PK', { dateStyle: 'medium', timeStyle: 'short' }) : 'Verified on record'}
+                </span>
+              </div>
+            </div>
+            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#43612B] text-white shrink-0">
+              READ-ONLY REVIEW
+            </span>
+          </div>
+        ) : (
+          <label className="flex items-start gap-3 cursor-pointer select-none bg-[#FAF9F5] p-3.5 rounded-xl border border-black/[0.06]">
+            <input
+              type="checkbox"
+              checked={agreed}
+              onChange={(e) => setAgreed(e.target.checked)}
+              className="mt-0.5 w-4 h-4 text-[#43612B] rounded-sm focus:ring-[#43612B] border-black/20"
+            />
+            <span className="text-xs font-semibold text-[#151914] leading-snug">
+              I hereby confirm that I have read, understood, and solemnly accept all Terms &amp; Conditions, society bylaws, and digital portal policies of Prime View Housing Society.
+            </span>
+          </label>
+        )}
 
         {/* Actions */}
-        <div className="flex flex-col-reverse sm:flex-row items-center justify-between gap-3 pt-2">
-          {isMandatory ? (
-            <button
-              type="button"
-              onClick={() => logout()}
-              className="w-full sm:w-auto px-5 py-2.5 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 flex items-center justify-center transition-colors text-center cursor-pointer"
-            >
-              Log Out
-            </button>
-          ) : (
+        {profile?.termsAccepted ? (
+          <div className="flex justify-end pt-2">
             <button
               type="button"
               onClick={closeTermsModal}
-              className="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition-colors text-center cursor-pointer"
+              className="px-6 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs tracking-wide flex items-center justify-center transition-all cursor-pointer shadow-xs"
             >
               Close
             </button>
-          )}
-
-          <button
-            type="button"
-            disabled={(!agreed && isMandatory) || isSubmitting}
-            onClick={handleAccept}
-            className="w-full sm:w-auto min-w-[200px] px-6 py-2.5 rounded-xl bg-[#43612B] hover:bg-[#365222] disabled:opacity-40 text-white font-bold text-xs tracking-wide flex items-center justify-center gap-2 shadow-[0_4px_16px_rgba(67,97,43,0.3)] transition-all cursor-pointer disabled:cursor-not-allowed"
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                <span>Saving…</span>
-              </>
+          </div>
+        ) : (
+          <div className="flex flex-col-reverse sm:flex-row items-center justify-between gap-3 pt-2">
+            {isMandatory ? (
+              <button
+                type="button"
+                onClick={() => logout()}
+                className="w-full sm:w-auto px-5 py-2.5 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 flex items-center justify-center transition-colors text-center cursor-pointer"
+              >
+                Log Out
+              </button>
             ) : (
-              <>
-                <CheckCircle className="w-4 h-4 shrink-0" />
-                <span>{isMandatory ? 'Agree & Enter Member Portal' : 'Accept Terms & Save'}</span>
-              </>
+              <button
+                type="button"
+                onClick={closeTermsModal}
+                className="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition-colors text-center cursor-pointer"
+              >
+                Close
+              </button>
             )}
-          </button>
-        </div>
+
+            <button
+              type="button"
+              disabled={(!agreed && isMandatory) || isSubmitting}
+              onClick={handleAccept}
+              className="w-full sm:w-auto min-w-[200px] px-6 py-2.5 rounded-xl bg-[#43612B] hover:bg-[#365222] disabled:opacity-40 text-white font-bold text-xs tracking-wide flex items-center justify-center gap-2 shadow-[0_4px_16px_rgba(67,97,43,0.3)] transition-all cursor-pointer disabled:cursor-not-allowed"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  <span>Saving…</span>
+                </>
+              ) : (
+                <>
+                  <CheckCircle className="w-4 h-4 shrink-0" />
+                  <span>{isMandatory ? 'Agree & Enter Member Portal' : 'Accept Terms & Save'}</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
     </div>
   );
 

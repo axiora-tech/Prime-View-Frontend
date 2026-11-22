@@ -257,7 +257,7 @@ export default function PaymentHistoryPage() {
                   {/* Line 4: Receipt Ref */}
                   <div className="border-t border-black/[0.05] pt-1.5 flex items-center justify-between">
                     <span className="text-[10px] uppercase font-bold text-[#6B7462] tracking-wider">Receipt Ref</span>
-                    <span className="font-mono text-[11px] text-[#6B7462] font-semibold break-all">{t.transactionRef || 'TXN-PV-VERIFIED'}</span>
+                    <span className="font-mono text-[11px] text-[#6B7462] font-semibold break-all">{t.transactionRef || 'Not provided'}</span>
                   </div>
                 </div>
               ))}
@@ -299,7 +299,7 @@ export default function PaymentHistoryPage() {
                         </span>
                       </td>
                       <td className="py-4 px-5 font-mono text-[11px] text-[#6B7462]">
-                        {t.transactionRef || 'TXN-PV-VERIFIED'}
+                        {t.transactionRef || 'Not provided'}
                       </td>
                     </tr>
                   ))}

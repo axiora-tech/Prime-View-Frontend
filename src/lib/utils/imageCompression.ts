@@ -78,3 +78,88 @@ export async function compressAndEncodeReceipt(
     reader.readAsDataURL(file);
   });
 }
+
+/**
+ * Proportionally resizes and compresses an image File to a lightweight JPEG File before upload.
+ * Reduces raw mobile photos (5-10MB) down to ~150-250KB while keeping text and stamps crisp.
+ * Non-image files (e.g. PDF documents) are returned untouched.
+ */
+export async function compressImageFile(
+  file: File,
+  maxDimension: number = 1200,
+  quality: number = 0.8
+): Promise<File> {
+  if (!file.type.startsWith('image/')) {
+    return file;
+  }
+
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const rawDataUrl = event.target?.result as string;
+      if (!rawDataUrl) {
+        resolve(file);
+        return;
+      }
+
+      const img = new Image();
+      img.onload = () => {
+        try {
+          let width = img.width;
+          let height = img.height;
+
+          // Scale proportionally if either dimension exceeds maxDimension
+          if (width > maxDimension || height > maxDimension) {
+            if (width > height) {
+              height = Math.round((height * maxDimension) / width);
+              width = maxDimension;
+            } else {
+              width = Math.round((width * maxDimension) / height);
+              height = maxDimension;
+            }
+          }
+
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, width);
+          canvas.height = Math.max(1, height);
+
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(file);
+            return;
+          }
+
+          // White background for PNGs with transparency converted to JPEG
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+          canvas.toBlob(
+            (blob) => {
+              if (blob) {
+                const cleanBaseName = file.name.replace(/\.[^/.]+$/, '');
+                const compressedFile = new File([blob], `${cleanBaseName}.jpg`, {
+                  type: 'image/jpeg',
+                  lastModified: Date.now(),
+                });
+                resolve(compressedFile);
+              } else {
+                resolve(file);
+              }
+            },
+            'image/jpeg',
+            quality
+          );
+        } catch {
+          resolve(file);
+        }
+      };
+
+      img.onerror = () => resolve(file);
+      img.src = rawDataUrl;
+    };
+
+    reader.onerror = () => resolve(file);
+    reader.readAsDataURL(file);
+  });
+}

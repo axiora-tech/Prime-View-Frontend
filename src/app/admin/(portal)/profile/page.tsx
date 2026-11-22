@@ -63,6 +63,7 @@ export default function AdminProfilePage() {
   // Editable Profile fields state
   const [editUsername, setEditUsername] = useState('');
   const [editFullName, setEditFullName] = useState('');
+  const [editDesignation, setEditDesignation] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [profileSaving, setProfileSaving] = useState(false);
@@ -101,6 +102,7 @@ export default function AdminProfilePage() {
             setCache(`/profile:${s.adminId}`, res.admin);
             setEditUsername(res.admin.username || s.username || '');
             setEditFullName(res.admin.fullName || s.fullName || '');
+            setEditDesignation(res.admin.designation || (s.role === 'super_admin' ? 'General Secretary' : ''));
             setEditEmail(res.admin.email || (s.username ? `${s.username}@primeview.pk` : ''));
             setEditPhone(res.admin.phone || s.phone || '');
             const cleanAvatar = res.admin.avatarUrl && res.admin.avatarUrl.startsWith('https://') ? res.admin.avatarUrl : '';
@@ -109,6 +111,9 @@ export default function AdminProfilePage() {
               updateActiveAdminSession({ avatarUrl: cleanAvatar });
             }
           }
+        })
+        .catch((err) => {
+          if (err?.message === 'REQUEST_SUPERSEDED') return;
         })
         .finally(() => setLoading(false));
     } else {
@@ -121,6 +126,7 @@ export default function AdminProfilePage() {
     if (details) {
       setEditUsername(details.username || '');
       setEditFullName(details.fullName || '');
+      setEditDesignation(details.designation || (details.role === 'super_admin' ? 'General Secretary' : ''));
       setEditEmail(details.email || '');
       setEditPhone(details.phone || '');
       if (details.avatarUrl !== undefined) {
@@ -129,6 +135,7 @@ export default function AdminProfilePage() {
     } else if (session) {
       setEditUsername(session.username || '');
       setEditFullName(session.fullName || '');
+      setEditDesignation(session.designation || (session.role === 'super_admin' ? 'General Secretary' : ''));
       setEditEmail(session.email || `${session.username}@primeview.pk`);
       setEditPhone(session.phone || '');
     }
@@ -279,6 +286,7 @@ export default function AdminProfilePage() {
           updateAdminProfile(session, {
             username: trimmedUsername,
             fullName: trimmedName,
+            designation: editDesignation.trim(),
             email: trimmedEmail,
             phone: trimmedPhone,
             avatarUrl: avatar && avatar.startsWith('https://') ? avatar : (avatar === '' ? '' : undefined),
@@ -292,10 +300,12 @@ export default function AdminProfilePage() {
             ...session,
             username: res.admin.username,
             fullName: res.admin.fullName,
+            designation: res.admin.designation,
             email: res.admin.email,
             phone: res.admin.phone,
           });
         }
+        updateActiveAdminSession({ designation: res.admin.designation });
         setCache(`/profile:${session.adminId}`, res.admin);
         toast.success(res.message || 'Profile details updated successfully.');
       } else {
@@ -311,6 +321,7 @@ export default function AdminProfilePage() {
   const handleResetProfileForm = () => {
     setEditUsername(details?.username || session?.username || '');
     setEditFullName(details?.fullName || session?.fullName || '');
+    setEditDesignation(details?.designation || (isSuper ? 'General Secretary' : ''));
     setEditEmail(details?.email || (session?.username ? `${session.username}@primeview.pk` : ''));
     setEditPhone(details?.phone || session?.phone || '');
   };
@@ -461,7 +472,7 @@ export default function AdminProfilePage() {
                       : 'bg-blue-100 text-blue-900 border-blue-300'
                   }`}
                 >
-                  {isSuper ? 'Super Administrator' : 'Administrator'}
+                  {details?.designation || (isSuper ? 'General Secretary' : 'Administrator')}
                 </span>
                 <span className="text-xs font-mono font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
                   @{username}
@@ -667,6 +678,24 @@ export default function AdminProfilePage() {
                   />
                 </div>
                 <p className="text-[10px] text-slate-500 mt-1">Displayed on vouchers, approval stamps, and executive audit trails.</p>
+              </div>
+
+              {/* Designation (Separate dynamic field, optional) */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center justify-between">
+                  <span>Designation / Official Title</span>
+                  <span className="text-[10px] text-slate-400 font-normal">Optional</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={editDesignation}
+                    onChange={(e) => setEditDesignation(e.target.value)}
+                    placeholder={isSuper ? 'General Secretary' : 'e.g. Land Revenue Officer'}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-medium focus:outline-none focus:bg-white focus:border-slate-800 transition-colors"
+                  />
+                </div>
+                <p className="text-[10px] text-slate-500 mt-1">Official title shown on headers, vouchers, and administrative signatures.</p>
               </div>
 
               {/* Row 3: Email Address & Phone Number (Both Editable) */}

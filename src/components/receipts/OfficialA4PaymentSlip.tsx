@@ -145,6 +145,11 @@ export interface SlipRenderModel {
   plotNumber: string;
   plotSize: string;
   plotCategory: string; // 'Residential' | 'Commercial'
+  // Property Type Checkboxes:
+  isResidentialProperty?: boolean;
+  isCommercialProperty?: boolean;
+  isFarmhouseProperty?: boolean;
+  isChaletProperty?: boolean;
   installmentNumber?: number | null;
   paymentType?: string;
   feeType?: string;
@@ -152,7 +157,8 @@ export interface SlipRenderModel {
   // Category boxes:
   isInstallmentCategory: boolean;
   isFullSettlementCategory: boolean;
-  isBookingCategory: boolean;
+  isBookingCategory?: boolean;
+  isMembershipShareFeeCategory?: boolean;
   isTransferFeeCategory: boolean;
   isDownPaymentCategory: boolean;
   // Additive optional properties for manual receipts and previews:
@@ -165,6 +171,8 @@ export interface SlipRenderModel {
   // Membership plan boxes:
   isFullPaymentPlan: boolean;
   isInstallmentsPlan: boolean;
+  isInstallmentPlan?: boolean;
+  isHalfYearPlan?: boolean;
   // Payment Received In:
   isCash: boolean;
   isBank: boolean;
@@ -281,12 +289,53 @@ export function buildSlipDataFromSubmission(
   // Leave Booking and Transfer Fee empty.
   // A balloon payment stays the installment or full payment it already is.
 
+  // 1. Property Details Checkboxes
+  const isEliteBlock =
+    blockName.toLowerCase() === 'elite' ||
+    blockName.toLowerCase().includes('elite') ||
+    (sub as any).plot?.blockId?.toLowerCase() === 'elite';
+
+  const isExplicitChaletSlug = Boolean(
+    (sub as any).plot?.slug && (sub as any).plot.slug.includes('chalet')
+  );
+  const plotNum = parseInt(String(plotNumber || ''), 10);
+  const isEliteChaletRange = !isNaN(plotNum) && plotNum >= 171 && plotNum <= 233;
+  const isManualChalet =
+    sub.plotType === 'Chalet' ||
+    sub.plotCategory === 'Chalet' ||
+    (sub as any).previewData?.plotType === 'Chalet';
+
+  const isCommercialProperty =
+    rawCategory.includes('com') ||
+    sub.plotType === 'Commercial';
+
+  const isFarmhouseProperty =
+    rawCategory.includes('farm') ||
+    sub.plotType === 'Farmhouse' ||
+    sub.plotType === 'Farm Houses';
+
+  const isChaletProperty =
+    !isCommercialProperty &&
+    !isFarmhouseProperty &&
+    ((isEliteBlock && (isExplicitChaletSlug || isEliteChaletRange)) || isManualChalet);
+
+  const isResidentialProperty =
+    !isCommercialProperty &&
+    !isFarmhouseProperty &&
+    !isChaletProperty;
+
+  // 2. Payment Category Checkboxes (Exactly 6 in order)
+  const explicitPaymentCategory = (
+    sub.paymentCategory ||
+    (sub as any).previewData?.paymentCategory ||
+    ''
+  ).trim();
+
   const isExplicitOneTime = sub.paymentType === 'one_time' || feeType === 'plot_one_time';
   const isDownPayment =
     feeType === 'plot_downpayment' ||
+    explicitPaymentCategory === 'Down Payment' ||
     (sub as any).previewData?.feeType === 'plot_downpayment' ||
-    (sub as any).previewData?.paymentCategory === 'Down Payment' ||
-    (sub as any).paymentCategory === 'Down Payment' ||
     (sub as any).previewData?.onAccountOf === 'Down Payment' ||
     (sub as any).onAccountOf === 'Down Payment' ||
     (sub as any).paymentRecord?.feeType === 'plot_downpayment' ||
@@ -294,63 +343,81 @@ export function buildSlipDataFromSubmission(
       (a.feeType || a.paymentRecord?.feeType || '').toLowerCase() === 'plot_downpayment'
     ));
 
-  const isInstallment = !isExplicitOneTime && !isDownPayment && (
-    feeType === 'plot_installment' ||
-    (instNum !== null && instNum > 0) ||
-    sub.paymentType === 'installment'
-  );
-
-  const isFullPayment = !isInstallment && (
-    isExplicitOneTime ||
-    sub.paymentType === 'full' ||
-    sub.paymentType === 'full_payment'
-  );
-
-  const isBalloon =
-    !isDownPayment && (
-      (sub as any).paymentKind === 'balloon' ||
-      Boolean((sub as any).previewData?.onAccountOf) ||
-      Boolean((sub as any).onAccountOf) ||
-      (Array.isArray((sub as any).allocations) && (sub as any).allocations.length > 0)
-    );
-
-  const isInstallmentCategory = isDownPayment ? false : (isInstallment || isBalloon);
-  const isFullSettlementCategory = !isDownPayment && !isBalloon && (feeType === 'plot_one_time' || (sub.paymentType === 'one_time' && instNum === null));
-  const isBookingCategory = false;
-  const isTransferFeeCategory = false;
   const isDownPaymentCategory = isDownPayment;
+  const isFullSettlementCategory =
+    !isDownPayment &&
+    (feeType === 'plot_one_time' ||
+     explicitPaymentCategory.toLowerCase().includes('settlement') ||
+     (sub.paymentType === 'one_time' && instNum === null));
 
-  // Membership Plan: For Down Payment receipts, explicitly check "Full Payment" and uncheck "Installments"
-  const isInstallmentsPlan = isDownPayment ? false : (isInstallment || isBalloon);
-  const isFullPaymentPlan = isDownPayment ? true : (!isBalloon && (isFullPayment || isFullSettlementCategory || (!isInstallmentsPlan && isExplicitOneTime)));
+  const isInstallmentCategory =
+    !isDownPaymentCategory &&
+    !isFullSettlementCategory &&
+    (feeType === 'plot_installment' ||
+     feeType === 'plot_biannual' ||
+     explicitPaymentCategory === 'Installment' ||
+     (instNum !== null && instNum > 0) ||
+     sub.paymentType === 'installment' ||
+     (sub as any).paymentKind === 'balloon');
 
-  let onAccountOf = '';
-  if (isDownPayment) {
-    onAccountOf = 'Down Payment';
-  } else if ((sub as any).onAccountOf) {
-    onAccountOf = (sub as any).onAccountOf;
-  } else if ((sub as any).previewData?.onAccountOf) {
-    onAccountOf = (sub as any).previewData.onAccountOf;
-  } else if (Array.isArray((sub as any).allocations) && (sub as any).allocations.length > 0) {
-    onAccountOf = (sub as any).allocations
-      .map((a: any) => {
-        if (a.identifier) return a.identifier;
-        const ft = (a.feeType || '').toLowerCase();
-        const num = a.installmentNumber;
-        if (ft === 'plot_biannual' || ft.includes('biannual')) return `Bi-annual${num || 1}`;
-        if (ft === 'plot_downpayment') return 'Downpayment';
-        if (ft === 'plot_possession') return 'Possession';
-        return `Installment${num || 1}`;
-      })
-      .join(', ');
-  } else if (feeType === 'plot_biannual' || feeType.includes('biannual')) {
-    onAccountOf = instNum !== null ? `Bi-Annual #${instNum}` : 'Bi-Annual';
-  } else if (isInstallment) {
-    onAccountOf = instNum !== null ? `Monthly installment #${instNum}` : 'Monthly installment';
-  } else if (isFullPayment || isFullSettlementCategory) {
-    onAccountOf = 'Full Payment';
-  } else {
-    onAccountOf = (sub as any).notes || 'Full Payment';
+  const isMembershipShareFeeCategory =
+    feeType === 'admission_fee' ||
+    feeType === 'share_subscription_fee' ||
+    explicitPaymentCategory === 'Membership & Share Fee';
+
+  const isTransferFeeCategory = explicitPaymentCategory === 'Transfer Fee';
+  const isOtherCategory = explicitPaymentCategory === 'Other';
+  const otherCategoryLabel = sub.otherCategoryLabel || (sub as any).previewData?.otherCategoryLabel || undefined;
+
+  // 3. Membership Plan Checkboxes (Exactly 3)
+  const explicitPlan = (
+    sub.membershipPlan ||
+    (sub as any).previewData?.membershipPlan ||
+    (sub as any).booking?.paymentType ||
+    (sub as any).paymentType ||
+    ''
+  ).toLowerCase().trim();
+
+  const isFullPaymentPlan =
+    isFullSettlementCategory ||
+    explicitPlan === 'one_time' ||
+    explicitPlan === 'full payment';
+
+  const isHalfYearPlan =
+    !isFullPaymentPlan &&
+    (feeType === 'plot_biannual' ||
+     explicitPlan === 'half year payment' ||
+     explicitPlan === 'halfyear payment' ||
+     (sub as any).initialPaymentType === 'Halfyear Payment');
+
+  const isInstallmentPlan =
+    !isFullPaymentPlan &&
+    !isHalfYearPlan &&
+    (isDownPaymentCategory ||
+     isInstallmentCategory ||
+     explicitPlan === 'installment' ||
+     explicitPlan === 'installments');
+
+  const isInstallmentsPlan = isInstallmentPlan;
+  const isBookingCategory = false;
+
+  // Respect explicit or manually edited onAccountOf first.
+  // When not set, follow only the three confirmed automatic defaults:
+  // 1. Installment -> "Installment"
+  // 2. Existing Booking context -> "Booking"
+  // 3. Other -> entered Other description
+  // No automatic Down Payment, Full Payment, or unapproved defaults.
+  let onAccountOf = (sub as any).onAccountOf || (sub as any).previewData?.onAccountOf || '';
+  if (!onAccountOf) {
+    if (isInstallmentCategory || isInstallmentPlan || feeType === 'plot_installment' || (instNum !== null && instNum > 0)) {
+      onAccountOf = 'Installment';
+    } else if ((isOtherCategory || explicitPaymentCategory === 'Other') && (otherCategoryLabel || (sub as any).otherCategoryLabel)) {
+      onAccountOf = String(otherCategoryLabel || (sub as any).otherCategoryLabel || '').trim();
+    } else if ((sub as any).bookingId || (sub as any).booking || (sub as any).bookingOrFileNumber || (sub as any).isBookingContext || explicitPaymentCategory === 'Booking') {
+      onAccountOf = 'Booking';
+    } else {
+      onAccountOf = (sub as any).notes || '';
+    }
   }
 
   const amount = Number(sub.amount) || 0;
@@ -380,6 +447,10 @@ export function buildSlipDataFromSubmission(
     plotNumber,
     plotSize,
     plotCategory,
+    isResidentialProperty,
+    isCommercialProperty,
+    isFarmhouseProperty,
+    isChaletProperty,
     installmentNumber: instNum,
     paymentType: sub.paymentType,
     feeType,
@@ -387,10 +458,15 @@ export function buildSlipDataFromSubmission(
     isInstallmentCategory,
     isFullSettlementCategory,
     isBookingCategory,
+    isMembershipShareFeeCategory,
     isTransferFeeCategory,
     isDownPaymentCategory,
+    isOtherCategory,
+    otherCategoryLabel,
     isFullPaymentPlan,
+    isInstallmentPlan,
     isInstallmentsPlan,
+    isHalfYearPlan,
     isCash: false,
     isBank: true, // "These receipts are bank deposits, so Bank is checked and Cash and Cheque are empty."
     isCheque: false,
@@ -716,33 +792,34 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
             title="PROPERTY DETAILS"
             icon={<Home className="w-2.5 h-2.5" />}
           />
-          <div className="grid grid-cols-2 gap-4 px-1">
-            <div className="space-y-1">
+          <div className="grid grid-cols-12 gap-3 px-1">
+            {/* Left side — exactly three fields: Block Number, Plot Number, Plot Size */}
+            <div className="col-span-6 pr-2 space-y-1">
               <FormUnderlineField
-                label="Plot No."
-                value={slip.plotNumber}
-                labelWidth="110px"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <FormUnderlineField
-                label="Block"
+                label="Block Number"
                 value={slip.blockName}
-                labelWidth="65px"
+                labelWidth="90px"
+              />
+              <FormUnderlineField
+                label="Plot Number"
+                value={slip.plotNumber}
+                labelWidth="90px"
               />
               <FormUnderlineField
                 label="Plot Size"
                 value={slip.plotSize}
-                labelWidth="65px"
-                rightSuffix="Marla ( )"
+                labelWidth="90px"
               />
-              <FormUnderlineField
-                label="Plot Type"
-                value={plotTypeDisplay}
-                labelWidth="65px"
-                rightSuffix="(Residential / Commercial / Farm Houses)"
-              />
+            </div>
+
+            {/* Right side — exactly four checkboxes: Residential, Commercial, Farmhouse, Chalet with vertical dotted separator */}
+            <div className="col-span-6 border-l border-dashed border-slate-300 pl-3 flex flex-col justify-center">
+              <div className="grid grid-cols-2 gap-y-2 gap-x-2">
+                <SlipCheckbox label="Residential" checked={Boolean(slip.isResidentialProperty)} />
+                <SlipCheckbox label="Commercial" checked={Boolean(slip.isCommercialProperty)} />
+                <SlipCheckbox label="Farmhouse" checked={Boolean(slip.isFarmhouseProperty)} />
+                <SlipCheckbox label="Chalet" checked={Boolean(slip.isChaletProperty)} />
+              </div>
             </div>
           </div>
         </div>
@@ -756,36 +833,34 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
             icon={<FileText className="w-2.5 h-2.5" />}
           />
           <div className="grid grid-cols-12 gap-3 px-1">
-            {/* Left: Payment Category Boxes (Order: Installment, Full settlement, Booking, Transfer Fee, Down Payment)
-                The words Cash Plot must not appear. The box in that place says Full settlement. */}
+            {/* Left: Exactly six payment categories in order: Down Payment, Full Settlement, Installment, Membership & Share Fee, Transfer Fee, Other */}
             <div className="col-span-6 pr-2">
               <div className="text-[10px] font-black uppercase tracking-wider text-slate-800 mb-1.5">
                 PAYMENT CATEGORY
               </div>
               <div className="grid grid-cols-2 gap-y-1.5 gap-x-2">
-                <SlipCheckbox label="Installment" checked={slip.isInstallmentCategory} />
-                <SlipCheckbox label="Full settlement" checked={slip.isFullSettlementCategory} />
-                <SlipCheckbox label="Booking" checked={slip.isBookingCategory} />
-                <SlipCheckbox label="Transfer Fee" checked={slip.isTransferFeeCategory} />
-                <SlipCheckbox label="Down Payment" checked={slip.isDownPaymentCategory} />
-                {Boolean(slip.receiptType === 'manual' || slip.isOtherCategory || isOtherCategory) && (
-                  <SlipCheckbox
-                    label={(slip.otherCategoryLabel || otherCategoryLabel) ? `Other: ${slip.otherCategoryLabel || otherCategoryLabel}` : 'Other'}
-                    checked={Boolean(slip.isOtherCategory ?? isOtherCategory)}
-                  />
-                )}
+                <SlipCheckbox label="Down Payment" checked={Boolean(slip.isDownPaymentCategory)} />
+                <SlipCheckbox label="Full Settlement" checked={Boolean(slip.isFullSettlementCategory)} />
+                <SlipCheckbox label="Installment" checked={Boolean(slip.isInstallmentCategory)} />
+                <SlipCheckbox label="Membership & Share Fee" checked={Boolean(slip.isMembershipShareFeeCategory)} />
+                <SlipCheckbox label="Transfer Fee" checked={Boolean(slip.isTransferFeeCategory)} />
+                <SlipCheckbox
+                  label={(slip.otherCategoryLabel || otherCategoryLabel) ? `Other: ${slip.otherCategoryLabel || otherCategoryLabel}` : 'Other'}
+                  checked={Boolean(slip.isOtherCategory ?? isOtherCategory)}
+                />
               </div>
             </div>
 
-            {/* Right: Membership Plan Boxes & On Account Of */}
+            {/* Right: Membership Plan Boxes (Full Payment, Installment, Half Year Payment) & On Account Of */}
             <div className="col-span-6 border-l border-dashed border-slate-300 pl-3 flex flex-col justify-between">
               <div>
                 <div className="text-[10px] font-black uppercase tracking-wider text-slate-800 mb-1.5">
                   MEMBERSHIP PLAN
                 </div>
-                <div className="flex items-center gap-6 mt-1 mb-2">
-                  <SlipCheckbox label="Full Payment" checked={slip.isFullPaymentPlan} />
-                  <SlipCheckbox label="Installments" checked={slip.isInstallmentsPlan} />
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 mb-2">
+                  <SlipCheckbox label="Full Payment" checked={Boolean(slip.isFullPaymentPlan)} />
+                  <SlipCheckbox label="Installment" checked={Boolean(slip.isInstallmentPlan ?? slip.isInstallmentsPlan)} />
+                  <SlipCheckbox label="Half Year Payment" checked={Boolean(slip.isHalfYearPlan)} />
                 </div>
               </div>
 
@@ -859,17 +934,16 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
         {/* close gap and pull form up neatly without leaving blank boxes.    */}
         {/* ═════════════════════════════════════════════════════════════════ */}
         <div className="shrink-0 mb-1 grid grid-cols-12 gap-3 px-1">
-          {/* Col 1: Special Instructions (Exact 1, 2, 3) */}
+          {/* Col 1: Special Instructions (Exact 1, 2) */}
           <div className="col-span-6 flex flex-col">
             <div className="flex items-center gap-1.5 mb-1 text-slate-800 font-bold text-[10px]">
               <Info className="w-3 h-3 text-slate-600" />
               <span>SPECIAL INSTRUCTIONS</span>
             </div>
             <div className="border border-slate-400 rounded-md bg-white p-2 h-[120px] flex flex-col justify-center text-[9px] text-slate-700 leading-relaxed shadow-2xs">
-              <ol className="list-decimal pl-3 space-y-1 font-medium">
-                <li>Please make sure to pay the installment {slip.dueDayText || dueDayText || 'before 01st day of each month'}.</li>
-                <li>Don’t forget to receive the duly stamped receipt from the treasurer.</li>
-                <li>Keep the receipt in original with your plot file, which shall be demanded at time of dues clearance certificate.</li>
+              <ol className="list-decimal pl-3 space-y-1.5 font-medium">
+                <li>Please make sure to pay the installment before the 5th of each month.</li>
+                <li>Keep the receipt and original with your plot file, which shall be demanded at the time of dues clearance certificate.</li>
               </ol>
             </div>
           </div>

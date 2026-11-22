@@ -15,6 +15,9 @@ export interface BookingRequestItem {
   customerCity: string;
   price: number;
   paymentReference: string;
+  paymentMethod?: string | null;
+  initialPaymentType?: string | null;
+  receiptFileUrl?: string | null;
   matchedCustomerId?: string | null;
   reservationId?: string | null;
   requestedByAdminId: string;
@@ -36,7 +39,11 @@ export interface CreateBookingRequestInput {
   email?: string;
   city: string;
   cnic?: string;
-  paymentReference: string;
+  paymentReference?: string;
+  paymentMethod?: 'Cash' | 'Bank' | 'Cheque';
+  initialPaymentType?: 'Full Payment' | 'Halfyear Payment' | 'Down Payment';
+  receiptFileUrl?: string;
+  receiptStorageKey?: string;
   price: number;
   matchedCustomerId?: string;
   lockToken?: string;

@@ -243,6 +243,7 @@ export default function TeamsPage() {
   // New sub-admin credentials panel (Item 5)
   const [createdCredentials, setCreatedCredentials] = useState<{
     fullName: string;
+    designation?: string;
     username: string;
     password: string;
   } | null>(null);
@@ -251,6 +252,7 @@ export default function TeamsPage() {
   // Form states
   const [createForm, setCreateForm] = useState<CreateSubAdminInput>({
     fullName: '',
+    designation: '',
     email: '',
     username: '',
     password: '',
@@ -461,6 +463,12 @@ export default function TeamsPage() {
     e.preventDefault();
     if (!session) return;
     setFormError(null);
+
+    if (!createForm.designation?.trim()) {
+      setFormError('Please enter a designation for the sub-administrator.');
+      return;
+    }
+
     setCreateSubmitting(true);
 
     const invalidBlocks = (createForm.assignedBlocks || []).filter(
@@ -475,7 +483,10 @@ export default function TeamsPage() {
     const res = await runLane1({
       screen: 'sub-admins',
       isSave: true,
-      fn: async () => createSubAdmin(session, createForm),
+      fn: async () => createSubAdmin(session, {
+        ...createForm,
+        designation: createForm.designation.trim(),
+      }),
     });
     setCreateSubmitting(false);
 
@@ -492,6 +503,7 @@ export default function TeamsPage() {
 
     const creds = {
       fullName: res.subAdmin?.fullName || createForm.fullName,
+      designation: res.subAdmin?.designation || createForm.designation,
       username: res.subAdmin?.username || createForm.username,
       password: createForm.password,
     };
@@ -505,6 +517,7 @@ export default function TeamsPage() {
     });
     setCreateForm({
       fullName: '',
+      designation: '',
       email: '',
       username: '',
       password: '',
@@ -520,6 +533,7 @@ export default function TeamsPage() {
     setEditingAdmin(admin);
     setEditForm({
       fullName: admin.fullName,
+      designation: admin.designation || '',
       username: admin.username,
       status: admin.status,
       assignedBlocks: [...admin.assignedBlocks],
@@ -549,6 +563,7 @@ export default function TeamsPage() {
     // Filter out empty password so we don't accidentally blank it
     const payload: UpdateSubAdminInput = {
       fullName: editForm.fullName,
+      designation: editForm.designation?.trim(),
       username: editForm.username?.trim().toLowerCase().replace(/^@/, ''),
       status: editForm.status,
       assignedBlocks: editForm.assignedBlocks,
@@ -1026,10 +1041,10 @@ export default function TeamsPage() {
                                   You
                                 </span>
                               )}
-                              {roleTitle && (
+                              {(admin.designation || roleTitle) && (
                                 <span className="text-[10px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.2 rounded-md inline-flex items-center gap-1 truncate max-w-[150px]">
                                   <Briefcase className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
-                                  <span className="truncate">{roleTitle}</span>
+                                  <span className="truncate">{admin.designation || roleTitle}</span>
                                 </span>
                               )}
                             </div>
@@ -1274,6 +1289,24 @@ export default function TeamsPage() {
                       className="w-full pl-10 pr-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 bg-slate-50/50"
                     />
                   </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Designation <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <Briefcase className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                    <input
+                      type="text"
+                      required
+                      value={createForm.designation}
+                      onChange={(e) => setCreateForm({ ...createForm, designation: e.target.value })}
+                      placeholder="e.g. Land Revenue Officer, Marketing Lead"
+                      className="w-full pl-10 pr-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 bg-slate-50/50"
+                    />
+                  </div>
+                  <p className="text-[10px] text-slate-400 mt-1">Official society position or title.</p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1606,6 +1639,19 @@ export default function TeamsPage() {
                     required
                     value={editForm.fullName || ''}
                     onChange={(e) => setEditForm({ ...editForm, fullName: e.target.value })}
+                    className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 bg-slate-50/50"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Designation
+                  </label>
+                  <input
+                    type="text"
+                    value={editForm.designation || ''}
+                    onChange={(e) => setEditForm({ ...editForm, designation: e.target.value })}
+                    placeholder="e.g. Land Revenue Officer, Marketing Lead"
                     className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 bg-slate-50/50"
                   />
                 </div>
@@ -1988,15 +2034,21 @@ export default function TeamsPage() {
 
                 <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/60 text-[11px]">
                   <div>
-                    <span className="text-slate-400 block font-medium">Email:</span>
-                    <span className="text-slate-700 font-semibold truncate block">
-                      {selectedAdminDetail.email || '—'}
+                    <span className="text-slate-400 block font-medium">Designation:</span>
+                    <span className="text-slate-900 font-bold truncate block">
+                      {selectedAdminDetail.designation || 'Sub-Administrator'}
                     </span>
                   </div>
                   <div>
                     <span className="text-slate-400 block font-medium">Role:</span>
                     <span className="text-slate-700 font-semibold capitalize block">
                       {selectedAdminDetail.role.replace('_', ' ')}
+                    </span>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="text-slate-400 block font-medium">Email:</span>
+                    <span className="text-slate-700 font-semibold truncate block">
+                      {selectedAdminDetail.email || '—'}
                     </span>
                   </div>
                 </div>
@@ -2113,7 +2165,8 @@ export default function TeamsPage() {
             <div className="p-6 space-y-4 overflow-y-auto">
               <p className="text-slate-600 leading-relaxed">
                 New sub-administrator account created for{' '}
-                <strong className="text-slate-900">{createdCredentials.fullName}</strong>. Provide these credentials to the officer:
+                <strong className="text-slate-900">{createdCredentials.fullName}</strong>
+                {createdCredentials.designation ? ` (${createdCredentials.designation})` : ''}. Provide these credentials to the officer:
               </p>
 
               <div className="space-y-2.5">

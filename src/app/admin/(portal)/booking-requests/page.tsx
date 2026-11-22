@@ -20,6 +20,9 @@ import {
   ShieldCheck,
   RotateCcw,
   Loader2,
+  Eye,
+  CreditCard,
+  Receipt,
 } from 'lucide-react';
 import { AdminSession } from '@/lib/mock/types';
 import { getActiveAdminSession } from '@/lib/dal/adminAuth';
@@ -29,6 +32,7 @@ import {
   approveBookingRequest,
   rejectBookingRequest,
 } from '@/lib/dal/booking-requests';
+import { getSignedStorageUrl } from '@/lib/dal/receipts';
 import { formatCnic } from '@/lib/utils/cnic';
 import { formatPhone } from '@/lib/utils/phone';
 import { syncQueryToUrl, readUrlParam } from '@/lib/hooks/useInstantTableFilter';
@@ -53,6 +57,38 @@ export default function SuperAdminBookingRequestsPage() {
   const [rejectError, setRejectError] = useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const [bannerMessage, setBannerMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Receipt preview modal state
+  const [previewReceiptUrl, setPreviewReceiptUrl] = useState<string | null>(null);
+  const [loadingReceiptId, setLoadingReceiptId] = useState<string | null>(null);
+
+  const handleViewReceipt = async (req: BookingRequestItem) => {
+    if (!req.receiptFileUrl) return;
+    setLoadingReceiptId(req.id);
+    try {
+      let key = req.receiptFileUrl.trim();
+      if (key.startsWith('http://') || key.startsWith('https://')) {
+        try {
+          const parsed = new URL(key);
+          const parts = parsed.pathname.split('/');
+          const idx = parts.findIndex((p) => p === 'receipts');
+          if (idx !== -1) {
+            key = parts.slice(idx + 1).join('/');
+          }
+        } catch {}
+      }
+      const res = await getSignedStorageUrl('receipts', key);
+      if (res.ok && res.viewUrl) {
+        setPreviewReceiptUrl(res.viewUrl);
+      } else {
+        setBannerMessage({ type: 'error', text: res.error || 'Unable to load receipt image from storage.' });
+      }
+    } catch {
+      setBannerMessage({ type: 'error', text: 'Failed to retrieve signed receipt document URL.' });
+    } finally {
+      setLoadingReceiptId(null);
+    }
+  };
 
   useEffect(() => {
     const s = getActiveAdminSession();
@@ -376,9 +412,49 @@ export default function SuperAdminBookingRequestsPage() {
                         <div className="text-[11px] text-slate-500 font-mono mt-0.5 flex items-center gap-1">
                           <FileText className="w-2.5 h-2.5 text-slate-400 shrink-0 print:hidden" />
                           <span className="truncate max-w-[160px] print:max-w-none print:whitespace-normal" title={req.paymentReference}>
-                            {req.paymentReference}
+                            {req.paymentReference || 'N/A'}
                           </span>
                         </div>
+                        {/* Payment Method & Initial Payment Type */}
+                        {(req.paymentMethod || req.initialPaymentType) && (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[10px]">
+                            {req.paymentMethod && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-medium border border-slate-200">
+                                <CreditCard className="w-2.5 h-2.5 text-slate-400 shrink-0 print:hidden" />
+                                <span>{req.paymentMethod}</span>
+                              </span>
+                            )}
+                            {req.initialPaymentType && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-medium border border-blue-200">
+                                {req.initialPaymentType}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {/* Receipt Attachment / View Action */}
+                        {req.receiptFileUrl && (
+                          <div className="mt-1.5">
+                            <button
+                              type="button"
+                              disabled={loadingReceiptId === req.id}
+                              onClick={() => handleViewReceipt(req)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer print:hidden"
+                              title="Securely view attached payment receipt"
+                            >
+                              {loadingReceiptId === req.id ? (
+                                <>
+                                  <Loader2 className="w-2.5 h-2.5 text-emerald-600 animate-spin shrink-0" />
+                                  <span>Loading...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Eye className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
+                                  <span>View Receipt</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        )}
                       </td>
 
                       {/* Sub-Admin */}
@@ -573,6 +649,51 @@ export default function SuperAdminBookingRequestsPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Receipt Preview Modal */}
+      {previewReceiptUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+          onClick={() => setPreviewReceiptUrl(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+              <div className="flex items-center gap-2">
+                <Receipt className="w-4 h-4 text-emerald-600" />
+                <h3 className="font-bold text-slate-800 text-sm">Payment Receipt Preview</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewReceiptUrl(null)}
+                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+                aria-label="Close receipt preview"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-auto p-4 sm:p-6 bg-slate-100/60 flex items-center justify-center min-h-[300px]">
+              {previewReceiptUrl.toLowerCase().includes('.pdf') || previewReceiptUrl.startsWith('data:application/pdf') ? (
+                <iframe
+                  src={previewReceiptUrl}
+                  title="Payment Receipt PDF"
+                  className="w-full h-[70vh] rounded-xl border border-slate-200 bg-white shadow-xs"
+                />
+              ) : (
+                <img
+                  src={previewReceiptUrl}
+                  alt="Payment Receipt"
+                  className="max-h-[70vh] w-auto max-w-full object-contain rounded-xl shadow-xs border border-slate-200 bg-white"
+                />
+              )}
+            </div>
           </div>
         </div>
       )}

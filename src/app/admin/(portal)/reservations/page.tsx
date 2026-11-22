@@ -50,7 +50,7 @@ export default function ReservationsPage() {
   const [session, setSession] = useState<AdminSession | null>(null);
   const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(false);
   const [reservations, setReservations] = useState<ReservationWithConflict[]>([]);
-  const [activeTab, setActiveTab] = useState<'active' | 'history'>(() => readUrlParam('tab', 'active') as any);
+  const [activeTab, setActiveTab] = useState<'active' | 'expired' | 'history'>(() => readUrlParam('tab', 'active') as any);
   const [search, setSearch] = useState<string>(() => readUrlParam('search', ''));
   const [searchInput, setSearchInput] = useState<string>(() => readUrlParam('search', ''));
   const [blockFilter, setBlockFilter] = useState<string>(() => readUrlParam('block', 'all'));
@@ -103,7 +103,7 @@ export default function ReservationsPage() {
       return await getReservations(s, {
         search: srch,
         blockId: block === 'all' ? undefined : block,
-        status: tab === 'active' ? 'active' : 'history',
+        status: tab,
         page: p,
         pageSize: PAGE_SIZE,
       }, signal);
@@ -149,7 +149,7 @@ export default function ReservationsPage() {
                 const nextRes = await getReservations(s, {
                   search: srch,
                   blockId: block === 'all' ? undefined : block,
-                  status: tab === 'active' ? 'active' : 'history',
+                  status: tab,
                   page: nextP,
                   pageSize: PAGE_SIZE,
                 }, signal);
@@ -201,7 +201,7 @@ export default function ReservationsPage() {
     });
   }, [search, blockFilter, activeTab, page]);
 
-  const handleTabChange = (newTab: 'active' | 'history') => {
+  const handleTabChange = (newTab: 'active' | 'expired' | 'history') => {
     if (newTab === activeTab) return;
     setActiveTab(newTab);
     tabRef.current = newTab;
@@ -328,6 +328,10 @@ export default function ReservationsPage() {
   }, [loadData]);
 
   const handleConfirmBooking = (r: Reservation) => {
+    if (r.status === 'expired' || new Date(r.validUntil) <= new Date()) {
+      alert('This reservation has expired and cannot be moved to booked.');
+      return;
+    }
     const params = new URLSearchParams();
     params.set('plotId', r.plotId);
     params.set('reservationId', r.id);
@@ -435,9 +439,14 @@ export default function ReservationsPage() {
     );
   }
 
-  const activeReservations = reservations.filter((r) => r.status === 'active');
-  const historyReservations = reservations.filter((r) => r.status !== 'active');
-  const displayedReservations = activeTab === 'active' ? activeReservations : historyReservations;
+  const activeReservations = reservations.filter((r) => r.status === 'active' && new Date(r.validUntil) > new Date());
+  const expiredReservations = reservations.filter((r) => r.status === 'expired' || (r.status === 'active' && new Date(r.validUntil) <= new Date()));
+  const historyReservations = reservations.filter((r) => r.status !== 'active' && r.status !== 'expired');
+  const displayedReservations = activeTab === 'active'
+    ? activeReservations
+    : activeTab === 'expired'
+      ? (reservations.length > 0 ? reservations : expiredReservations)
+      : (reservations.length > 0 ? reservations : historyReservations);
 
   const duplicateConflicts = activeReservations.filter((r) => r.hasDuplicateConflict);
 
@@ -467,6 +476,19 @@ export default function ReservationsPage() {
               }`}
           >
             <span>Active Reservations</span>
+          </button>
+
+          <button
+            id="tab-reservations-expired"
+            type="button"
+            onClick={() => handleTabChange('expired')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${activeTab === 'expired'
+              ? 'bg-rose-700 text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+              }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            <span>Expired Reservations</span>
           </button>
 
           <button
@@ -700,7 +722,7 @@ export default function ReservationsPage() {
                       <span>Note</span>
                     </button>
 
-                    {r.status === 'active' && (session.role === 'super_admin' || Boolean(session.permissions?.can_book)) && (
+                    {r.status === 'active' && new Date(r.validUntil) > new Date() && (session.role === 'super_admin' || Boolean(session.permissions?.can_book)) && (
                       <button
                         onClick={() => handleConfirmBooking(r)}
                         disabled={actingResId === r.id}
@@ -716,7 +738,7 @@ export default function ReservationsPage() {
                       </button>
                     )}
 
-                    {r.status === 'active' && (session.role === 'super_admin' || Boolean(session.permissions?.can_reserve)) && (
+                    {(r.status === 'active' || r.status === 'expired') && (session.role === 'super_admin' || Boolean(session.permissions?.can_reserve)) && (
                       <button
                         onClick={() => handleReleaseReservation(r)}
                         disabled={actingResId === r.id}

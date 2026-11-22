@@ -180,6 +180,10 @@ export interface Booking {
   confirmationDate?: string;
   paperInstallmentRef?: string;
   installmentPlan?: InstallmentPlanConfig;
+  paymentReference?: string | null;
+  paymentMethod?: string | null;
+  initialPaymentType?: string | null;
+  receiptFileUrl?: string | null;
 }
 
 export interface PaymentRecord {
@@ -238,6 +242,7 @@ export interface AdminUser {
   id: string;
   username: string; // e.g. 'admin', 'marketing', 'police'
   fullName: string;
+  designation?: string;
   email: string;
   phone?: string;
   avatarUrl?: string;
@@ -254,6 +259,7 @@ export interface AdminSession {
   adminId: string;
   username: string;
   fullName: string;
+  designation?: string;
   email?: string;
   phone?: string;
   avatarUrl?: string;

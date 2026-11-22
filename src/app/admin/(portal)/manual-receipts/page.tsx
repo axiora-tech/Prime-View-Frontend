@@ -137,16 +137,30 @@ export default function ManualReceiptsPage() {
   const [plotNumber, setPlotNumber] = useState<string>('');
   const [blockName, setBlockName] = useState<string>('');
   const [plotSize, setPlotSize] = useState<string>('');
-  const [plotType, setPlotType] = useState<'Residential' | 'Commercial' | 'Farm Houses'>('Residential');
+  const [plotType, setPlotType] = useState<string>('Residential');
 
   // Categories
   const [paymentCategory, setPaymentCategory] = useState<string>('Installment');
   const [otherCategoryLabel, setOtherCategoryLabel] = useState<string>('');
-  const [membershipPlan, setMembershipPlan] = useState<'Full Payment' | 'Installments'>('Installments');
+  const [membershipPlan, setMembershipPlan] = useState<string>('Installment');
 
   // On Account Of & Amount
-  const [onAccountOf, setOnAccountOf] = useState<string>('');
+  const [onAccountOf, setOnAccountOf] = useState<string>('Installment');
+  const userHasEditedRef = useRef<boolean>(false);
   const [amount, setAmount] = useState<string>('');
+
+  const handlePaymentCategoryChange = (cat: string) => {
+    setPaymentCategory(cat);
+    if (!userHasEditedRef.current) {
+      if (cat === 'Installment') {
+        setOnAccountOf('Installment');
+      } else if (cat === 'Other') {
+        setOnAccountOf(otherCategoryLabel.trim());
+      } else if (cat === 'Down Payment') {
+        setOnAccountOf('Down Payment');
+      }
+    }
+  };
 
   // Submitting & Feedback
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -278,8 +292,9 @@ export default function ManualReceiptsPage() {
     setPlotType('Residential');
     setPaymentCategory('Installment');
     setOtherCategoryLabel('');
-    setMembershipPlan('Installments');
-    setOnAccountOf('');
+    setMembershipPlan('Installment');
+    setOnAccountOf('Installment');
+    userHasEditedRef.current = false;
     setAmount('');
     setFormError(null);
     setSuccessToast(null);
@@ -1275,32 +1290,11 @@ export default function ManualReceiptsPage() {
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-2.5 md:gap-4 print:gap-4 px-1">
-                {/* Left: Plot No */}
-                <div className="space-y-1 min-w-0">
+              <div className="grid grid-cols-1 md:grid-cols-12 print:grid-cols-12 gap-2.5 md:gap-3 print:gap-3 px-1">
+                {/* Left side — exactly three fields: Block Number, Plot Number, Plot Size */}
+                <div className="md:col-span-6 print:col-span-6 space-y-1 min-w-0 pr-2">
                   <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
-                    <span className="shrink-0 text-slate-800 font-medium w-[65px] sm:w-[110px] print:w-[110px]">Plot No.</span>
-                    <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
-                    <div className="grow min-w-0 border-b border-slate-500 flex items-baseline px-1 pb-0.5">
-                      {isViewingIssued ? (
-                        <span className="font-bold text-slate-900">{activeRecord?.plotNumber || '—'}</span>
-                      ) : (
-                        <input
-                          type="text"
-                          value={plotNumber}
-                          onChange={(e) => setPlotNumber(e.target.value)}
-                          placeholder="Plot No."
-                          className="w-full min-w-0 bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
-                        />
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Right: Block, Plot Size, Plot Type */}
-                <div className="space-y-1 min-w-0">
-                  <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
-                    <span className="shrink-0 text-slate-800 font-medium w-[65px]">Block</span>
+                    <span className="shrink-0 text-slate-800 font-medium w-[85px]">Block Number</span>
                     <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
                     <div className="grow min-w-0 border-b border-slate-500 flex items-baseline px-1 pb-0.5">
                       {isViewingIssued ? (
@@ -1310,7 +1304,7 @@ export default function ManualReceiptsPage() {
                           type="text"
                           value={blockName}
                           onChange={(e) => setBlockName(e.target.value)}
-                          placeholder="Block"
+                          placeholder="Block Number"
                           className="w-full min-w-0 bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
                         />
                       )}
@@ -1318,7 +1312,25 @@ export default function ManualReceiptsPage() {
                   </div>
 
                   <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
-                    <span className="shrink-0 text-slate-800 font-medium w-[65px]">Plot Size</span>
+                    <span className="shrink-0 text-slate-800 font-medium w-[85px]">Plot Number</span>
+                    <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
+                    <div className="grow min-w-0 border-b border-slate-500 flex items-baseline px-1 pb-0.5">
+                      {isViewingIssued ? (
+                        <span className="font-bold text-slate-900">{activeRecord?.plotNumber || '—'}</span>
+                      ) : (
+                        <input
+                          type="text"
+                          value={plotNumber}
+                          onChange={(e) => setPlotNumber(e.target.value)}
+                          placeholder="Plot Number"
+                          className="w-full min-w-0 bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
+                    <span className="shrink-0 text-slate-800 font-medium w-[85px]">Plot Size</span>
                     <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
                     <div className="grow min-w-0 border-b border-slate-500 flex items-baseline px-1 pb-0.5">
                       {isViewingIssued ? (
@@ -1333,28 +1345,44 @@ export default function ManualReceiptsPage() {
                         />
                       )}
                     </div>
-                    <span className="shrink-0 text-slate-600 text-[10px] pl-1.5 self-center">Marla ()</span>
                   </div>
+                </div>
 
-                  <div className="flex flex-wrap sm:flex-nowrap print:flex-nowrap items-baseline min-h-[22px] text-[11px] leading-tight gap-y-0.5">
-                    <span className="shrink-0 text-slate-800 font-medium w-[65px]">Plot Type</span>
-                    <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
-                    <div className="grow min-w-0 border-b border-slate-500 flex items-baseline px-1 pb-0.5">
-                      {isViewingIssued ? (
-                        <span className="font-bold text-slate-900">{activeRecord?.plotType || 'Residential'}</span>
-                      ) : (
-                        <select
-                          value={plotType}
-                          onChange={(e) => setPlotType(e.target.value as any)}
-                          className="w-full min-w-[95px] bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                {/* Right side — exactly four checkboxes: Residential, Commercial, Farmhouse, Chalet with vertical dotted line */}
+                <div className="md:col-span-6 print:col-span-6 border-t pt-3 md:border-t-0 md:pt-0 md:border-l print:border-t-0 print:pt-0 print:border-l border-dashed border-slate-300 md:pl-3 print:pl-3 flex flex-col justify-center min-w-0">
+                  <div className="grid grid-cols-2 gap-y-2 gap-x-2">
+                    {['Residential', 'Commercial', 'Farmhouse', 'Chalet'].map((typeOption) => {
+                      const isChecked = isViewingIssued
+                        ? (activeRecord?.plotType === typeOption || (typeOption === 'Farmhouse' && activeRecord?.plotType === 'Farm Houses'))
+                        : (plotType === typeOption || (typeOption === 'Farmhouse' && plotType === 'Farm Houses'));
+                      return (
+                        <label
+                          key={typeOption}
+                          className={`flex items-center gap-1.5 text-[11px] select-none ${isViewingIssued ? 'cursor-default' : 'cursor-pointer'}`}
                         >
-                          <option value="Residential">Residential</option>
-                          <option value="Commercial">Commercial</option>
-                          <option value="Farm Houses">Farm Houses</option>
-                        </select>
-                      )}
-                    </div>
-                    <span className="w-full sm:w-auto print:w-auto sm:shrink-0 print:shrink-0 text-slate-600 text-[9.5px] sm:text-[10px] pl-[77px] sm:pl-1.5 print:pl-1.5 self-center">(Residential / Commercial / Farm Houses)</span>
+                          <div
+                            className={`w-3.5 h-3.5 rounded-xs flex items-center justify-center font-bold text-[10px] leading-none shrink-0 ${isChecked
+                              ? 'bg-[#1f4a30] text-white border border-[#1f4a30]'
+                              : 'bg-white border border-slate-500'
+                            }`}
+                          >
+                            {isChecked ? '✔' : ''}
+                          </div>
+                          <input
+                            type="radio"
+                            name="plotType"
+                            value={typeOption}
+                            checked={isChecked}
+                            disabled={isViewingIssued}
+                            onChange={() => setPlotType(typeOption)}
+                            className="sr-only"
+                          />
+                          <span className={isChecked ? 'font-bold text-slate-900' : 'text-slate-800 font-medium'}>
+                            {typeOption}
+                          </span>
+                        </label>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
@@ -1377,15 +1405,15 @@ export default function ManualReceiptsPage() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-12 print:grid-cols-12 gap-3 px-1">
-                {/* Left: Payment Category Boxes */}
+                {/* Left: Payment Category Boxes (Order: Down Payment, Full Settlement, Installment, Membership & Share Fee, Transfer Fee, Other) */}
                 <div className="md:col-span-6 print:col-span-6 md:pr-2 print:pr-2 min-w-0">
                   <div className="text-[10px] font-black uppercase tracking-wider text-slate-800 mb-1.5">
                     PAYMENT CATEGORY
                   </div>
                   <div className="grid grid-cols-2 gap-y-1.5 gap-x-2">
-                    {['Installment', 'Full settlement', 'Booking', 'Transfer Fee', 'Down Payment', 'Other'].map((cat) => {
+                    {['Down Payment', 'Full Settlement', 'Installment', 'Membership & Share Fee', 'Transfer Fee', 'Other'].map((cat) => {
                       const isChecked = isViewingIssued
-                        ? activeRecord?.paymentCategory === cat
+                        ? (activeRecord?.paymentCategory === cat || (cat === 'Full Settlement' && activeRecord?.paymentCategory === 'Full settlement'))
                         : paymentCategory === cat;
                       return (
                         <label
@@ -1407,7 +1435,7 @@ export default function ManualReceiptsPage() {
                             value={cat}
                             checked={isChecked}
                             disabled={isViewingIssued}
-                            onChange={() => setPaymentCategory(cat)}
+                            onChange={() => handlePaymentCategoryChange(cat)}
                             className="sr-only"
                           />
                           <span className={isChecked ? 'font-bold text-slate-900' : 'text-slate-800 font-medium'}>
@@ -1428,7 +1456,13 @@ export default function ManualReceiptsPage() {
                           <input
                             type="text"
                             value={otherCategoryLabel}
-                            onChange={(e) => setOtherCategoryLabel(e.target.value)}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setOtherCategoryLabel(val);
+                              if (paymentCategory === 'Other' && !userHasEditedRef.current) {
+                                setOnAccountOf(val);
+                              }
+                            }}
                             placeholder="Specify payment category..."
                             maxLength={40}
                             required={paymentCategory === 'Other'}
@@ -1440,16 +1474,16 @@ export default function ManualReceiptsPage() {
                   )}
                 </div>
 
-                {/* Right: Membership Plan Boxes & On Account Of */}
+                {/* Right: Membership Plan Boxes (Full Payment, Installment, Half Year Payment) & On Account Of */}
                 <div className="md:col-span-6 print:col-span-6 border-t pt-3 md:border-t-0 md:pt-0 md:border-l print:border-t-0 print:pt-0 print:border-l border-dashed border-slate-300 md:pl-3 print:pl-3 flex flex-col justify-between min-w-0">
                   <div>
                     <div className="text-[10px] font-black uppercase tracking-wider text-slate-800 mb-1.5">
                       MEMBERSHIP PLAN
                     </div>
                     <div className="flex flex-wrap items-center gap-4 sm:gap-6 mt-1 mb-2">
-                      {['Full Payment', 'Installments'].map((plan) => {
+                      {['Full Payment', 'Installment', 'Half Year Payment'].map((plan) => {
                         const isChecked = isViewingIssued
-                          ? activeRecord?.membershipPlan === plan
+                          ? (activeRecord?.membershipPlan === plan || (plan === 'Installment' && activeRecord?.membershipPlan === 'Installments'))
                           : membershipPlan === plan;
                         return (
                           <label
@@ -1494,7 +1528,10 @@ export default function ManualReceiptsPage() {
                           <input
                             type="text"
                             value={onAccountOf}
-                            onChange={(e) => setOnAccountOf(e.target.value)}
+                            onChange={(e) => {
+                              userHasEditedRef.current = true;
+                              setOnAccountOf(e.target.value);
+                            }}
                             placeholder="On Account Of"
                             required
                             className="w-full min-w-0 bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
@@ -1568,10 +1605,9 @@ export default function ManualReceiptsPage() {
                   <span>SPECIAL INSTRUCTIONS</span>
                 </div>
                 <div className="border border-slate-400 rounded-md bg-white p-2 min-h-[100px] sm:h-[120px] print:h-[120px] flex flex-col justify-center text-[9px] text-slate-700 leading-relaxed shadow-2xs">
-                  <ol className="list-decimal pl-3 space-y-1 font-medium">
-                    <li>Please make sure to pay the installment before 01st day of each month.</li>
-                    <li>Don&apos;t forget to receive the duly stamped receipt from the treasurer.</li>
-                    <li>Keep the receipt in original with your plot file, which shall be demanded at time of dues clearance certificate.</li>
+                  <ol className="list-decimal pl-3 space-y-1.5 font-medium">
+                    <li>Please make sure to pay the installment before the 5th of each month.</li>
+                    <li>Keep the receipt and original with your plot file, which shall be demanded at the time of dues clearance certificate.</li>
                   </ol>
                 </div>
               </div>

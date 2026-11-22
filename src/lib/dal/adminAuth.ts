@@ -93,6 +93,7 @@ export async function adminLogin(username: string, password: string): Promise<Ad
       adminId: payload.adminId,
       username: payload.username,
       fullName: payload.fullName,
+      designation: payload.designation || (payload.role === 'super_admin' ? 'General Secretary' : ''),
       email: payload.email,
       phone: payload.phone,
       avatarUrl:
@@ -216,6 +217,9 @@ export function getActiveAdminSession(): AdminSession | null {
     if (session.avatarUrl && !session.avatarUrl.startsWith('https://')) {
       session.avatarUrl = '';
     }
+    if (!session.designation && session.role === 'super_admin') {
+      session.designation = 'General Secretary';
+    }
     return session;
   } catch {
     return null;
@@ -237,6 +241,7 @@ export interface AdminProfileDetails {
   username: string;
   email: string;
   fullName: string;
+  designation?: string;
   phone?: string;
   avatarUrl?: string;
   role: 'super_admin' | 'sub_admin';
@@ -284,7 +289,7 @@ export async function getAdminProfile(session: AdminSession): Promise<{
  */
 export async function updateAdminProfile(
   session: AdminSession,
-  data: { username?: string; fullName?: string; email?: string; phone?: string; avatarUrl?: string },
+  data: { username?: string; fullName?: string; designation?: string; email?: string; phone?: string; avatarUrl?: string },
 ): Promise<{ ok: boolean; admin?: AdminProfileDetails; message?: string; error?: string }> {
   try {
     const res = await fetch(`${API_BASE_URL}/admin/profile`, {
@@ -307,6 +312,7 @@ export async function updateAdminProfile(
       if (activeSession) {
         if (body.admin.username) activeSession.username = body.admin.username;
         if (body.admin.fullName) activeSession.fullName = body.admin.fullName;
+        if (body.admin.designation !== undefined) activeSession.designation = body.admin.designation;
         if (body.admin.email) activeSession.email = body.admin.email;
         if (body.admin.phone !== undefined) activeSession.phone = body.admin.phone;
         if (body.admin.avatarUrl !== undefined) activeSession.avatarUrl = body.admin.avatarUrl;

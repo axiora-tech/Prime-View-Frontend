@@ -197,6 +197,15 @@ export default function InventoryOverviewChart({
     }));
   }, [rawData, chartWidth, chartHeight, baseY, maxY]);
 
+  const pointsAllotted = useMemo(() => {
+    if (rawData.length === 0) return [];
+    const count = rawData.length;
+    return rawData.map((pt, i) => ({
+      x: paddingLeft + (count > 1 ? (i / (count - 1)) * chartWidth : chartWidth / 2),
+      y: baseY - (Math.min(pt.allotted || 0, maxY) / (maxY || 1)) * chartHeight,
+    }));
+  }, [rawData, chartWidth, chartHeight, baseY, maxY]);
+
   // SVG Paths
   const linePathAvailable = useMemo(() => generateSmoothSpline(pointsAvailable), [pointsAvailable]);
   const areaPathAvailable = useMemo(() => generateAreaPath(pointsAvailable, baseY), [pointsAvailable, baseY]);
@@ -206,6 +215,9 @@ export default function InventoryOverviewChart({
 
   const linePathBooked = useMemo(() => generateSmoothSpline(pointsBooked), [pointsBooked]);
   const areaPathBooked = useMemo(() => generateAreaPath(pointsBooked, baseY), [pointsBooked, baseY]);
+
+  const linePathAllotted = useMemo(() => generateSmoothSpline(pointsAllotted), [pointsAllotted]);
+  const areaPathAllotted = useMemo(() => generateAreaPath(pointsAllotted, baseY), [pointsAllotted, baseY]);
 
   // Hover item details
   const activeItem = hoveredIndex !== null && rawData[hoveredIndex] ? rawData[hoveredIndex] : null;
@@ -295,11 +307,11 @@ export default function InventoryOverviewChart({
               Reserved
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-slate-700 inline-block" />
+              <span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block" />
               Booked
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-slate-900 inline-block" />
+              <span className="w-2.5 h-2.5 rounded-full bg-black inline-block" />
               Allotted
             </span>
           </div>
@@ -340,9 +352,15 @@ export default function InventoryOverviewChart({
               </linearGradient>
 
               <linearGradient id="bookedAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={PLOT_STATUS_STYLES.booked.stroke} stopOpacity="0.16" />
-                <stop offset="70%" stopColor={PLOT_STATUS_STYLES.booked.fill} stopOpacity="0.05" />
-                <stop offset="100%" stopColor={PLOT_STATUS_STYLES.booked.fill} stopOpacity="0.01" />
+                <stop offset="0%" stopColor="#ef4444" stopOpacity="0.16" />
+                <stop offset="70%" stopColor="#ef4444" stopOpacity="0.05" />
+                <stop offset="100%" stopColor="#ef4444" stopOpacity="0.01" />
+              </linearGradient>
+
+              <linearGradient id="allottedAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={PLOT_STATUS_STYLES.allotted.stroke} stopOpacity="0.16" />
+                <stop offset="70%" stopColor={PLOT_STATUS_STYLES.allotted.fill} stopOpacity="0.05" />
+                <stop offset="100%" stopColor={PLOT_STATUS_STYLES.allotted.fill} stopOpacity="0.01" />
               </linearGradient>
             </defs>
 
@@ -384,17 +402,28 @@ export default function InventoryOverviewChart({
               />
             )}
 
-            {/* Area Fills (Layered from Booked -> Reserved -> Available) */}
+            {/* Area Fills (Layered from Allotted -> Booked -> Reserved -> Available) */}
+            {areaPathAllotted && <path d={areaPathAllotted} fill="url(#allottedAreaGrad)" />}
             {areaPathBooked && <path d={areaPathBooked} fill="url(#bookedAreaGrad)" />}
             {areaPathReserved && <path d={areaPathReserved} fill="url(#reservedAreaGrad)" />}
             {areaPathAvailable && <path d={areaPathAvailable} fill="url(#availableAreaGrad)" />}
 
             {/* Smooth Curved Lines */}
+            {linePathAllotted && (
+              <path
+                d={linePathAllotted}
+                fill="none"
+                stroke={PLOT_STATUS_STYLES.allotted.fill}
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            )}
             {linePathBooked && (
               <path
                 d={linePathBooked}
                 fill="none"
-                stroke={PLOT_STATUS_STYLES.booked.fill}
+                stroke="#ef4444"
                 strokeWidth="2.4"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -456,7 +485,21 @@ export default function InventoryOverviewChart({
                 cx={pt.x}
                 cy={pt.y}
                 r={hoveredIndex === i ? 5.5 : 3.8}
-                fill={PLOT_STATUS_STYLES.booked.fill}
+                fill="#ef4444"
+                stroke="#ffffff"
+                strokeWidth="1.5"
+                className="transition-all duration-150"
+              />
+            ))}
+
+            {/* Dots on Allotted Points */}
+            {pointsAllotted.map((pt, i) => (
+              <circle
+                key={`dot-allotted-${i}`}
+                cx={pt.x}
+                cy={pt.y}
+                r={hoveredIndex === i ? 5.5 : 3.8}
+                fill={PLOT_STATUS_STYLES.allotted.fill}
                 stroke="#ffffff"
                 strokeWidth="1.5"
                 className="transition-all duration-150"
@@ -538,16 +581,16 @@ export default function InventoryOverviewChart({
                   <span className="font-mono font-bold text-white">{activeItem.reserved}</span>
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <span className="flex items-center gap-1.5 text-slate-300">
-                    <span className="w-2 h-2 rounded-full bg-slate-400" />
+                  <span className="flex items-center gap-1.5 text-red-400">
+                    <span className="w-2 h-2 rounded-full bg-red-500" />
                     Booked:
                   </span>
                   <span className="font-mono font-bold text-white">{activeItem.booked}</span>
                 </div>
-                {(activeItem.allotted || 0) > 0 && (
+                {(activeItem.allotted !== undefined) && (
                   <div className="flex items-center justify-between gap-3">
-                    <span className="flex items-center gap-1.5 text-slate-300">
-                      <span className="w-2 h-2 rounded-full bg-slate-600 border border-slate-400" />
+                    <span className="flex items-center gap-1.5 text-blue-400">
+                      <span className="w-2 h-2 rounded-full bg-blue-600" />
                       Allotted:
                     </span>
                     <span className="font-mono font-bold text-white">{activeItem.allotted || 0}</span>

@@ -3,6 +3,7 @@ import { apiGet, apiPost, apiPatch, apiDelete } from '../api';
 
 export interface CreateSubAdminInput {
   fullName: string;
+  designation: string;
   email: string;
   username: string;
   password: string;
@@ -26,6 +27,7 @@ export interface CreateSubAdminInput {
 export interface UpdateSubAdminInput {
   username?: string;
   fullName?: string;
+  designation?: string;
   password?: string;
   status?: 'active' | 'suspended';
   assignedBlocks?: (BlockId | string)[];

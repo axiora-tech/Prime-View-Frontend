@@ -98,17 +98,15 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
       <div className="flex items-center gap-2 sm:gap-4 shrink-0">
         {/* Live Sync Badge */}
         <div
-          className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-mono font-semibold transition-all ${
-            syncStatus === 'event_received'
+          className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-mono font-semibold transition-all ${syncStatus === 'event_received'
               ? 'bg-amber-100 text-amber-900 border border-amber-300 animate-pulse'
               : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-          }`}
+            }`}
           title="Multi-admin cross-tab synchronized state"
         >
           <Radio
-            className={`w-3.5 h-3.5 ${
-              syncStatus === 'event_received' ? 'text-amber-600 animate-spin' : 'text-emerald-600'
-            }`}
+            className={`w-3.5 h-3.5 ${syncStatus === 'event_received' ? 'text-amber-600 animate-spin' : 'text-emerald-600'
+              }`}
           />
           <span className="text-[11px] hidden sm:inline">{lastSyncMsg}</span>
           <span className="text-[11px] sm:hidden">Live</span>
@@ -153,7 +151,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
             </div>
             <div className="text-[10px] text-slate-500 font-mono">
               {session ? (
-                session.role === 'super_admin' ? 'Super Admin' : 'Admin'
+                session.designation || (session.role === 'super_admin' ? 'General Secretary' : 'Admin')
               ) : (
                 <span className="inline-block w-14 h-2.5 bg-slate-200 animate-pulse rounded" />
               )}
