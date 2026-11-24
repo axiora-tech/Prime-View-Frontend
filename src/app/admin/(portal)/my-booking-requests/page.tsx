@@ -36,6 +36,11 @@ export default function MyBookingRequestsPage() {
 
   const reqSeqRef = useRef<number>(0);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const statusFilterRef = useRef<string>(statusFilter);
+  const pageRef = useRef<number>(page);
+
+  useEffect(() => { statusFilterRef.current = statusFilter; }, [statusFilter]);
+  useEffect(() => { pageRef.current = page; }, [page]);
 
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const [bannerMessage, setBannerMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -47,8 +52,8 @@ export default function MyBookingRequestsPage() {
 
   const fetchRequests = useCallback(async (customStatus?: string, customPage?: number) => {
     if (!session) return;
-    const targetStatus = customStatus !== undefined ? customStatus : statusFilter;
-    const targetPage = customPage !== undefined ? customPage : page;
+    const targetStatus = customStatus !== undefined ? customStatus : statusFilterRef.current;
+    const targetPage = customPage !== undefined ? customPage : pageRef.current;
 
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -65,7 +70,8 @@ export default function MyBookingRequestsPage() {
         pageSize,
       }, signal);
 
-      if (reqId !== reqSeqRef.current) return;
+      if (reqId !== reqSeqRef.current || signal.aborted) return;
+      if (res.error === 'REQUEST_ABORTED') return;
 
       if (res.ok) {
         setRequests(res.requests);
@@ -77,7 +83,7 @@ export default function MyBookingRequestsPage() {
         setBannerMessage({ type: 'error', text: res.message || 'Failed to load your requests.' });
       }
     } catch (err: any) {
-      if (err?.name === 'AbortError') return;
+      if (err?.name === 'AbortError' || signal.aborted) return;
       if (reqId !== reqSeqRef.current) return;
       setBannerMessage({ type: 'error', text: 'Error connecting to the server.' });
     } finally {
@@ -85,7 +91,7 @@ export default function MyBookingRequestsPage() {
         setLoading(false);
       }
     }
-  }, [session, statusFilter, page, pageSize]);
+  }, [session, pageSize]);
 
   useEffect(() => {
     if (session) {
@@ -122,9 +128,10 @@ export default function MyBookingRequestsPage() {
 
   const handleStatusChange = (st: string) => {
     if (loading && statusFilter === st) return;
+    statusFilterRef.current = st;
+    pageRef.current = 1;
     setStatusFilter(st);
     setPage(1);
-    setRequests([]);
     fetchRequests(st, 1);
   };
 
@@ -168,7 +175,7 @@ export default function MyBookingRequestsPage() {
         </div>
         <h2 className="text-lg font-bold text-slate-900 font-serif">403 — Access Forbidden</h2>
         <p className="text-xs text-slate-600 mt-2">
-          You do not have Booking permission to view My Booking Requests. Please contact a Super Administrator if you need access.
+          You do not have Booking permission to view My Booking Requests. Please contact an Administrator if you need access.
         </p>
       </div>
     );
@@ -192,7 +199,7 @@ export default function MyBookingRequestsPage() {
               )}
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Track status of plot booking requests submitted to Super Admin for approval.
+              Track status of plot booking requests submitted for approval.
             </p>
           </div>
         </div>
@@ -400,7 +407,12 @@ export default function MyBookingRequestsPage() {
             <div className="flex items-center gap-2">
               <button
                 disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                onClick={() => {
+                  const next = Math.max(1, page - 1);
+                  pageRef.current = next;
+                  setPage(next);
+                  fetchRequests(statusFilterRef.current, next);
+                }}
                 className="p-1 rounded-lg border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -410,7 +422,12 @@ export default function MyBookingRequestsPage() {
               </span>
               <button
                 disabled={page >= totalPages}
-                onClick={() => setPage((p) => p + 1)}
+                onClick={() => {
+                  const next = Math.min(totalPages, page + 1);
+                  pageRef.current = next;
+                  setPage(next);
+                  fetchRequests(statusFilterRef.current, next);
+                }}
                 className="p-1 rounded-lg border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />

@@ -87,19 +87,33 @@ export default function AdminPortalLayout({
           return;
         }
 
-        // Update only permissions, assigned blocks, name, and status. Keep the token and the expiry time.
-        const updated: AdminSession = {
-          ...current,
-          fullName: fullName || current.fullName,
-          status: status || current.status,
-          permissions: (permissions as any) || current.permissions,
-          assignedBlocks: assignedBlocks || current.assignedBlocks,
-          token: current.token,
-          expiresAt: current.expiresAt,
-        };
+        // Only update React session state if identity, status, permissions, or assignedBlocks actually changed.
+        // Avoiding unnecessary setSession(newObject) prevents tearing down Realtime channels & sidebar counts every 30s.
+        const nextFullName = fullName || current.fullName;
+        const nextStatus = status || current.status;
+        const nextPermissions = (permissions as any) || current.permissions;
+        const nextBlocks = assignedBlocks || current.assignedBlocks;
 
-        updateActiveAdminSession(updated);
-        setSession(updated);
+        const hasChanged =
+          nextFullName !== current.fullName ||
+          nextStatus !== current.status ||
+          JSON.stringify(nextPermissions || {}) !== JSON.stringify(current.permissions || {}) ||
+          JSON.stringify(nextBlocks || []) !== JSON.stringify(current.assignedBlocks || []);
+
+        if (hasChanged) {
+          const updated: AdminSession = {
+            ...current,
+            fullName: nextFullName,
+            status: nextStatus,
+            permissions: nextPermissions,
+            assignedBlocks: nextBlocks,
+            token: current.token,
+            expiresAt: current.expiresAt,
+          };
+
+          updateActiveAdminSession(updated);
+          setSession(updated);
+        }
       } catch {
         // Failed or slow profile check must not log them out
       }
@@ -108,8 +122,8 @@ export default function AdminPortalLayout({
     // Initial check on mount to ensure fresh state
     refreshSessionFromProfile();
 
-    // Refresh every 30 seconds
-    const intervalId = setInterval(refreshSessionFromProfile, 30000);
+    // Refresh every 60 seconds
+    const intervalId = setInterval(refreshSessionFromProfile, 60000);
 
     // Refresh when tab becomes visible or receives focus
     const handleVisibilityChange = () => {

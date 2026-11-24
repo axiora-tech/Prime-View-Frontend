@@ -1,6 +1,6 @@
 import { AdminSession, Block, Plot, Booking, Customer, Reservation } from '../mock/types';
 import { canAccessBlock } from './adminAuth';
-import { apiGet, apiPost, apiPatch, apiDelete, API_BASE_URL } from '../api';
+import { apiGet, apiPost, apiPatch, apiDelete, API_BASE_URL, getAdminToken } from '../api';
 import { setRegisteredPlotsCache } from './customers';
 import { getCache, setCache, clearCachePrefix } from './apiCache';
 import { eliteSeedPlots } from '../map/eliteSeedPlots';
@@ -37,64 +37,92 @@ export async function getAdminMasterPlanBlocks(session: AdminSession, signal?: A
   blocks: BlockSummary[];
   error?: string;
 }> {
+  if (signal?.aborted) {
+    return { ok: false, blocks: [], error: 'REQUEST_ABORTED' };
+  }
+
   const cacheKey = `/blocks:${session?.adminId || 'anon'}`;
+  let promise: ReturnType<typeof inFlightBlocks.get>;
   if (!force) {
     const cached = getCache<BlockSummary[]>(cacheKey);
     if (cached) {
       return { ok: true, blocks: cached };
     }
+    promise = inFlightBlocks.get(cacheKey);
+  }
+  if (!promise) {
+    promise = (async () => {
+      try {
+        // Decouple shared in-flight request from any individual caller's AbortSignal
+        const apiRes = await apiGet<any[]>('/blocks', session?.token);
+        if (!apiRes.ok || !Array.isArray(apiRes.data)) {
+          return { ok: false, blocks: [], error: apiRes.error || 'Failed to fetch blocks' };
+        }
 
-    if (inFlightBlocks.has(cacheKey)) {
-      return inFlightBlocks.get(cacheKey)!;
-    }
+        const accessibleBlocks = apiRes.data.filter((b) => canAccessBlock(session, b.id));
+        const summaries: BlockSummary[] = accessibleBlocks.map((block: any) => {
+          const total = typeof block.totalCount === 'number' ? block.totalCount : block.totalPlots || 0;
+          const reserved = typeof block.reservedCount === 'number' ? block.reservedCount : 0;
+          const booked = typeof block.bookedCount === 'number' ? block.bookedCount : 0;
+          const allotted = typeof block.allottedCount === 'number' ? block.allottedCount : 0;
+          const available = typeof block.availableCount === 'number' ? block.availableCount : Math.max(0, total - reserved - booked - allotted);
+
+          return {
+            id: block.id,
+            name: block.name,
+            description: block.description || '',
+            totalPlots: total,
+            totalCount: total,
+            amenities:
+              block.amenities && block.amenities.length > 0
+                ? block.amenities
+                : ['Central Park', 'Community Mosque'],
+            availableCount: available,
+            reservedCount: reserved,
+            bookedCount: booked,
+            allottedCount: allotted,
+            amenityCount: typeof block.amenityCount === 'number' ? block.amenityCount : 0,
+            disputedCount: typeof block.disputedCount === 'number' ? block.disputedCount : 0,
+            adjustmentCount: typeof block.adjustmentCount === 'number' ? block.adjustmentCount : 0,
+            suspendedCustomerCount: typeof block.suspendedCustomerCount === 'number' ? block.suspendedCustomerCount : 0,
+            reservationConflictCount: typeof block.reservationConflictCount === 'number' ? block.reservationConflictCount : 0,
+          };
+        });
+
+        setCache(cacheKey, summaries);
+        return { ok: true, blocks: summaries };
+      } finally {
+        inFlightBlocks.delete(cacheKey);
+      }
+    })();
+
+    inFlightBlocks.set(cacheKey, promise);
   }
 
-  const promise = (async () => {
-    try {
-      const apiRes = await apiGet<any[]>('/blocks', session?.token, signal);
-      if (!apiRes.ok || !Array.isArray(apiRes.data)) {
-        return { ok: false, blocks: [], error: apiRes.error || 'Failed to fetch blocks' };
-      }
+  if (!signal) {
+    return promise;
+  }
 
-      const accessibleBlocks = apiRes.data.filter((b) => canAccessBlock(session, b.id));
-      const summaries: BlockSummary[] = accessibleBlocks.map((block: any) => {
-        const total = typeof block.totalCount === 'number' ? block.totalCount : block.totalPlots || 0;
-        const reserved = typeof block.reservedCount === 'number' ? block.reservedCount : 0;
-        const booked = typeof block.bookedCount === 'number' ? block.bookedCount : 0;
-        const allotted = typeof block.allottedCount === 'number' ? block.allottedCount : 0;
-        const available = typeof block.availableCount === 'number' ? block.availableCount : Math.max(0, total - reserved - booked - allotted);
-
-        return {
-          id: block.id,
-          name: block.name,
-          description: block.description || '',
-          totalPlots: total,
-          totalCount: total,
-          amenities:
-            block.amenities && block.amenities.length > 0
-              ? block.amenities
-              : ['Central Park', 'Community Mosque'],
-          availableCount: available,
-          reservedCount: reserved,
-          bookedCount: booked,
-          allottedCount: allotted,
-          amenityCount: typeof block.amenityCount === 'number' ? block.amenityCount : 0,
-          disputedCount: typeof block.disputedCount === 'number' ? block.disputedCount : 0,
-          adjustmentCount: typeof block.adjustmentCount === 'number' ? block.adjustmentCount : 0,
-          suspendedCustomerCount: typeof block.suspendedCustomerCount === 'number' ? block.suspendedCustomerCount : 0,
-          reservationConflictCount: typeof block.reservationConflictCount === 'number' ? block.reservationConflictCount : 0,
-        };
-      });
-
-      setCache(cacheKey, summaries);
-      return { ok: true, blocks: summaries };
-    } finally {
-      inFlightBlocks.delete(cacheKey);
+  return await new Promise<{ ok: boolean; blocks: BlockSummary[]; error?: string }>((resolve) => {
+    const onAbort = () => {
+      resolve({ ok: false, blocks: [], error: 'REQUEST_ABORTED' });
+    };
+    if (signal.aborted) {
+      resolve({ ok: false, blocks: [], error: 'REQUEST_ABORTED' });
+      return;
     }
-  })();
-
-  inFlightBlocks.set(cacheKey, promise);
-  return promise;
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise!.then(
+      (res) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(res);
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve({ ok: false, blocks: [], error: err?.message || 'Failed to fetch blocks' });
+      }
+    );
+  });
 }
 
 /**
@@ -520,11 +548,13 @@ export async function getBlockLocks(
 /**
  * Synchronous / fire-and-forget lock release on page navigation or modal dismiss.
  */
-export function releaseLockSync(plotId: string, adminId: string): void {
-  if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+export function releaseLockSync(plotId: string, _adminId: string): void {
+  if (typeof window !== 'undefined') {
     try {
+      const token = getAdminToken();
       fetch(`${API_BASE_URL}/plots/${plotId}/lock`, {
         method: 'DELETE',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         keepalive: true,
       }).catch(() => {});
     } catch {

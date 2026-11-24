@@ -15,11 +15,12 @@ export default function PropertiesPage() {
     fetchPlots();
   }, [fetchPlots]);
 
-  // Real-time 30-second background refresh via Lane 2
+  // Real-time 60-second background refresh via Lane 2
   useEffect(() => {
     const intervalId = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       fetchPlots(true);
-    }, 30000);
+    }, 60000);
     return () => clearInterval(intervalId);
   }, [fetchPlots]);
 

@@ -42,21 +42,14 @@ const ACTION_COLORS: Record<string, string> = {
 
 export default function AuditLogPage() {
   const router = useRouter();
-  const getInit = () => {
-    if (typeof window === 'undefined') return null;
-    const s = getActiveAdminSession();
-    if (!s) return null;
-    const adminId = s.adminId || 'admin';
-    return getCache<{logs: AuditEntry[], total: number}>(`/audit-logs:${adminId}:page=1:size=${PAGE_SIZE}:search=:actor=all:entity=all:start=:end=`, true);
-  };
-  const init = getInit();
 
-  const [session, setSession] = useState<AdminSession | null>(() => (typeof window === 'undefined' ? null : getActiveAdminSession()));
-  const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(Boolean(init));
-  const [logs, setLogs] = useState<AuditEntry[]>(init?.logs || []);
-  const [totalCount, setTotalCount] = useState(init?.total || 0);
-  const [loading, setLoading] = useState(!init);
-  const [page, setPage] = useState<number>(() => readUrlParam<number>('page', 1));
+  const [session, setSession] = useState<AdminSession | null>(null);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(false);
+  const [logs, setLogs] = useState<AuditEntry[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [page, setPage] = useState<number>(1);
 
   // Filters
   const [searchInput, setSearchInput] = useState<string>(() => readUrlParam<string>('search', ''));
@@ -68,6 +61,9 @@ export default function AuditLogPage() {
 
   const reqIdRef = React.useRef(0);
   const filterAbortRef = React.useRef<AbortController | null>(null);
+  const isFirstSearchEffectRef = React.useRef(true);
+  const isFirstFilterEffectRef = React.useRef(true);
+  const skipNextFilterEffectRef = React.useRef(false);
   const pageRef = React.useRef(page);
   const searchRef = React.useRef(searchQuery);
   const actorRef = React.useRef(actorFilter);
@@ -85,12 +81,12 @@ export default function AuditLogPage() {
   // Load audit logs
   const loadData = useCallback(async (
     currentSession: AdminSession, 
-    p = page, 
-    search = searchQuery,
-    actor = actorFilter,
-    entity = entityFilter,
-    start = startDate,
-    end = endDate,
+    p = pageRef.current, 
+    search = searchRef.current,
+    actor = actorRef.current,
+    entity = entityRef.current,
+    start = startRef.current,
+    end = endRef.current,
     isBackground = false,
     signalParam?: AbortSignal
   ) => {
@@ -141,12 +137,15 @@ export default function AuditLogPage() {
       }
     };
 
+    const currentReq = ++reqIdRef.current;
+
     if (!isBackground) {
       const cached = getCache<{ logs: AuditEntry[], total: number }>(cacheKey, true);
       if (cached) {
         // Show cached 10 rows immediately and do not start Lane 1 download of that same page
         setLogs(cached.logs);
         setTotalCount(cached.total);
+        setFetchError(null);
         setLoading(false);
         setHasLoadedOnce(true);
         // Queue only following page on Lane 2; Lane 1 is idle so download starts at once
@@ -156,9 +155,8 @@ export default function AuditLogPage() {
 
       // Keep previous rows visible while loading (no blank table)
       setLoading(true);
+      setFetchError(null);
     }
-
-    const currentReq = ++reqIdRef.current;
 
     const fetcher = async (signal?: AbortSignal) => {
       return await getAuditLogs(currentSession, filters, signalParam || signal);
@@ -182,43 +180,56 @@ export default function AuditLogPage() {
       }
 
       if (!res || currentReq !== reqIdRef.current) return;
-      if (res.error === 'REQUEST_ABORTED') return;
+      if (res.error === 'REQUEST_ABORTED' || signalParam?.aborted) return;
 
       if (res.ok) {
         // Put that page's rows in the table directly
         setLogs(res.logs || []);
         setTotalCount(res.totalCount);
+        setFetchError(null);
         setCache(cacheKey, { logs: res.logs || [], total: res.totalCount || 0 });
 
         // Queue only the following page on Lane 2; Lane 1 is now idle
         queueNextPage(res.totalCount);
+      } else if (!isBackground) {
+        setFetchError(res.error === 'FORBIDDEN_SUPER_ADMIN_ONLY'
+          ? 'Administrator authorization is required to view audit logs.'
+          : 'Could not load audit log records. Please try again.');
       }
     } catch (err: any) {
-      if (err?.message === 'REQUEST_SUPERSEDED') return;
+      if (err?.name === 'AbortError' || err?.message === 'REQUEST_SUPERSEDED') return;
       if (currentReq !== reqIdRef.current) return;
+      if (!isBackground) {
+        setFetchError('Could not load audit log records. Please try again.');
+      }
     } finally {
       if (currentReq === reqIdRef.current && !isBackground) {
         setHasLoadedOnce(true);
         setLoading(false);
       }
     }
-  }, [searchQuery, actorFilter, entityFilter, startDate, endDate, page]);
+  }, []);
 
   useEffect(() => {
+    if (isFirstSearchEffectRef.current) {
+      isFirstSearchEffectRef.current = false;
+      return;
+    }
     const trimmed = searchInput.trim();
     const isSingleNonDigit = trimmed.length === 1 && !/^\d$/.test(trimmed);
     if (isSingleNonDigit) return; // 2-character minimum unless single digit
     const t = setTimeout(() => {
+      if (trimmed === searchRef.current) return;
       setSearchQuery(trimmed);
       setPage(1);
-      if (session) {
+      if (session && session.role === 'super_admin') {
         if (filterAbortRef.current) filterAbortRef.current.abort();
         filterAbortRef.current = new AbortController();
-        loadData(session, 1, trimmed, actorFilter, entityFilter, startDate, endDate, false, filterAbortRef.current.signal);
+        loadData(session, 1, trimmed, actorRef.current, entityRef.current, startRef.current, endRef.current, false, filterAbortRef.current.signal);
       }
     }, 250);
     return () => clearTimeout(t);
-  }, [searchInput]);
+  }, [searchInput, session, loadData]);
 
   useEffect(() => {
     syncQueryToUrl({
@@ -232,9 +243,20 @@ export default function AuditLogPage() {
   }, [searchQuery, actorFilter, entityFilter, startDate, endDate, page]);
 
   useEffect(() => {
+    if (isFirstFilterEffectRef.current) {
+      isFirstFilterEffectRef.current = false;
+      return;
+    }
+    if (skipNextFilterEffectRef.current) {
+      skipNextFilterEffectRef.current = false;
+      return;
+    }
     setPage(1);
-    if (session) loadData(session, 1, searchQuery, actorFilter, entityFilter, startDate, endDate, false);
-  }, [actorFilter, entityFilter, startDate, endDate]);
+    const active = getActiveAdminSession();
+    if (active && active.role === 'super_admin') {
+      loadData(active, 1, searchRef.current, actorFilter, entityFilter, startDate, endDate, false);
+    }
+  }, [actorFilter, entityFilter, startDate, endDate, loadData]);
 
   useEffect(() => {
     const cur = getActiveAdminSession();
@@ -243,10 +265,25 @@ export default function AuditLogPage() {
       return;
     }
     setSession(cur);
-    loadData(cur, 1, '', 'all', 'all', '', '', false);
+    const initPage = readUrlParam<number>('page', 1);
+    setPage(initPage);
+    const adminId = cur.adminId || 'admin';
+    const cached = getCache<{logs: AuditEntry[], total: number}>(`/audit-logs:${adminId}:page=${initPage}:size=${PAGE_SIZE}:search=:actor=all:entity=all:start=:end=`, true);
+    if (cached) {
+      setLogs(cached.logs || []);
+      setTotalCount(cached.total || 0);
+      setHasLoadedOnce(true);
+      setLoading(false);
+    }
+    if (cur.role === 'super_admin') {
+      loadData(cur, initPage, searchRef.current, actorRef.current, entityRef.current, startRef.current, endRef.current, false);
+    } else {
+      setLoading(false);
+    }
 
     // Cross-tab broadcast listener to automatically refresh audit log on actions
     const handleSync = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       const latest = getActiveAdminSession();
       if (latest && latest.role === 'super_admin' && !searchRef.current && actorRef.current === 'all' && entityRef.current === 'all' && !startRef.current && !endRef.current) {
         loadData(latest, pageRef.current, searchRef.current, actorRef.current, entityRef.current, startRef.current, endRef.current, true);
@@ -254,14 +291,14 @@ export default function AuditLogPage() {
     };
 
     const handleStorage = (e: StorageEvent) => {
-      if (e.key === 'pv_auth_session') {
+      if (e.key === 'prime_view_admin_session') {
         handleSync();
       }
     };
     window.addEventListener('storage', handleStorage);
 
-    // Auto refresh every 30 seconds using Lane 2
-    const intervalId = setInterval(handleSync, 30000);
+    // Auto refresh every 60 seconds using Lane 2
+    const intervalId = setInterval(handleSync, 60000);
 
     return () => {
       window.removeEventListener('storage', handleStorage);
@@ -271,6 +308,9 @@ export default function AuditLogPage() {
 
   // Handle filter reset
   const handleResetFilters = () => {
+    if (actorFilter !== 'all' || entityFilter !== 'all' || startDate !== '' || endDate !== '') {
+      skipNextFilterEffectRef.current = true;
+    }
     setSearchInput('');
     setSearchQuery('');
     setActorFilter('all');
@@ -278,12 +318,15 @@ export default function AuditLogPage() {
     setStartDate('');
     setEndDate('');
     setPage(1);
+    if (session && session.role === 'super_admin') {
+      loadData(session, 1, '', 'all', 'all', '', '', false);
+    }
   };
 
   const handlePageChange = (newPage: number) => {
     setPage(newPage);
-    if (session) {
-      loadData(session, newPage);
+    if (session && session.role === 'super_admin') {
+      loadData(session, newPage, searchQuery, actorFilter, entityFilter, startDate, endDate, false);
     }
   };
 
@@ -299,9 +342,9 @@ export default function AuditLogPage() {
         <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-rose-100 flex items-center justify-center text-rose-600">
           <ShieldAlert className="w-8 h-8" />
         </div>
-        <h2 className="text-xl font-bold text-slate-900 mb-2 font-serif">Access Denied: Super Admin Only</h2>
+        <h2 className="text-xl font-bold text-slate-900 mb-2 font-serif">Access Denied: Administrator Only</h2>
         <p className="text-sm text-slate-600 mb-6 leading-relaxed">
-          The system audit trail contains confidential transaction traces and administrative modification diffs. It is strictly reserved for Super Administrators.
+          The system audit trail contains confidential transaction traces and administrative modification diffs. It is strictly reserved for authorized administrators.
         </p>
         <button
           onClick={() => router.push('/admin/dashboard')}
@@ -458,6 +501,20 @@ export default function AuditLogPage() {
                     <td className="py-3.5 px-4"><div className="h-4 w-48 bg-slate-200 rounded" /></td>
                   </tr>
                 ))
+              ) : fetchError && logs.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-10 text-center space-y-3">
+                    <p className="text-xs font-semibold text-rose-600">{fetchError}</p>
+                    <button
+                      type="button"
+                      onClick={() => session && loadData(session, page, searchQuery, actorFilter, entityFilter, startDate, endDate, false)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 text-white text-xs font-bold rounded-lg hover:bg-slate-800 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      Retry
+                    </button>
+                  </td>
+                </tr>
               ) : logs.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-8 text-center text-slate-400">
@@ -482,11 +539,11 @@ export default function AuditLogPage() {
                         <span
                           className={`inline-block text-[9px] uppercase tracking-wider font-bold px-1.5 py-0.2 rounded border ${
                             entry.actorRole === 'super_admin'
-                              ? 'bg-amber-100 text-amber-900 border-amber-300'
-                              : 'bg-blue-100 text-blue-900 border-blue-300'
+                              ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                              : 'bg-slate-100 text-slate-800 border-slate-300'
                           }`}
                         >
-                          {String(entry.actorRole).replace(/_/g, ' ')}
+                          Administrator
                         </span>
                       </td>
 

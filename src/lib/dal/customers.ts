@@ -496,21 +496,25 @@ export async function getCustomerProfile(signal?: AbortSignal): Promise<{
   }
 
   const cacheKey = `/customers/${session.customerId}`;
-  return fetchWith60sCache(cacheKey, async () => {
-    const res = await apiGet<Customer>(`/customers/${session.customerId}`, session.token, signal);
-    if (!res.ok || !res.data) {
-      if (res.status === 401) {
-        handleMemberSessionExpired();
-        throw new Error('MEMBER_SESSION_EXPIRED');
+  return fetchWith60sCache(
+    cacheKey,
+    async () => {
+      const res = await apiGet<Customer>(`/customers/${session.customerId}`, session.token);
+      if (!res.ok || !res.data) {
+        if (res.status === 401) {
+          handleMemberSessionExpired();
+          throw new Error('MEMBER_SESSION_EXPIRED');
+        }
+        if (res.error === 'REQUEST_ABORTED') {
+          throw new Error('REQUEST_ABORTED');
+        }
+        // Throw so the failed response is never cached
+        throw new Error(res.error || 'FETCH_FAILED');
       }
-      if (res.error === 'REQUEST_ABORTED') {
-        throw new Error('REQUEST_ABORTED');
-      }
-      // Throw so the failed response is never cached
-      throw new Error(res.error || 'FETCH_FAILED');
-    }
-    return { ok: true, data: res.data };
-  }).catch((err: any) => {
+      return { ok: true, data: res.data };
+    },
+    signal
+  ).catch((err: any) => {
     if (err?.message === 'MEMBER_SESSION_EXPIRED') {
       return { ok: false, error: 'UNAUTHORIZED' } as { ok: boolean; error: string };
     }

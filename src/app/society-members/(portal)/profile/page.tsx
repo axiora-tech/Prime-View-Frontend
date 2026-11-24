@@ -11,6 +11,7 @@ import { runLane1 } from '@/lib/requestLanes';
 import { formatCnic, isValidCnic } from '@/lib/utils/cnic';
 import { formatPhone, isValidPhone } from '@/lib/utils/phone';
 import { uploadPrivateApplicantPhoto } from '@/lib/utils/profilePhotoUpload';
+import { toSafeErrorMessage } from '@/lib/safeError';
 import {
   User,
   Shield,
@@ -169,16 +170,19 @@ export default function ProfilePage() {
     }
   }, [profile, profileError, profileLoading, fetchProfile]);
 
-  // Real-time 30-second background refresh via Lane 2
+  // Real-time 60-second background refresh via Lane 2 (tab-visible only)
   useEffect(() => {
     const intervalId = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       fetchProfile(true);
-    }, 30000);
+    }, 60000);
     return () => clearInterval(intervalId);
   }, [fetchProfile]);
 
+  const hydratedProfileIdRef = React.useRef<string | null>(null);
   useEffect(() => {
-    if (profile) {
+    if (profile && (!isDirty || hydratedProfileIdRef.current !== profile.id)) {
+      hydratedProfileIdRef.current = profile.id;
       reset({
         fullName: profile.fullName,
         cnic: profile.cnic ? formatCnic(profile.cnic) : '',
@@ -187,7 +191,7 @@ export default function ProfilePage() {
         mailingAddress: profile.mailingAddress || '',
       });
     }
-  }, [profile, reset]);
+  }, [profile, isDirty, reset]);
 
   const onSubmit = async (data: ProfileFormValues) => {
     if (isSubmitting) return;
@@ -204,6 +208,13 @@ export default function ProfilePage() {
         }),
       });
       if (res.ok) {
+        reset({
+          fullName: data.fullName,
+          cnic: formatCnic(data.cnic),
+          email: data.email,
+          phone: data.phone,
+          mailingAddress: data.mailingAddress,
+        });
         setToastMessage({
           type: 'success',
           text: 'Profile updated successfully. All changes are reflected across society records.',
@@ -212,13 +223,13 @@ export default function ProfilePage() {
       } else {
         setToastMessage({
           type: 'error',
-          text: 'Something went wrong. Please try again.',
+          text: toSafeErrorMessage(res.message || res.error || 'Something went wrong. Please try again.'),
         });
       }
-    } catch {
+    } catch (err: any) {
       setToastMessage({
         type: 'error',
-        text: 'Something went wrong. Please try again.',
+        text: toSafeErrorMessage(err?.message || 'Something went wrong. Please try again.'),
       });
     } finally {
       setIsSubmitting(false);
@@ -263,10 +274,16 @@ export default function ProfilePage() {
         setNewPassword('');
         setConfirmPassword('');
       } else {
-        setPasswordToast({ type: 'error', text: 'Something went wrong. Please try again.' });
+        setPasswordToast({
+          type: 'error',
+          text: toSafeErrorMessage(res.message || res.error || 'Something went wrong. Please try again.'),
+        });
       }
-    } catch {
-      setPasswordToast({ type: 'error', text: 'Something went wrong. Please try again.' });
+    } catch (err: any) {
+      setPasswordToast({
+        type: 'error',
+        text: toSafeErrorMessage(err?.message || 'Something went wrong. Please try again.'),
+      });
     } finally {
       setPasswordLoading(false);
       setTimeout(() => {

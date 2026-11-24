@@ -21,10 +21,12 @@ import {
   Calendar,
   CreditCard,
   Filter,
+  XCircle,
+  RefreshCw,
 } from 'lucide-react';
 
 export default function MemberNotificationsPage() {
-  const { profile, schedules, fetchPayments, isLoading } = useMemberStore();
+  const { profile, schedules, fetchPayments, isLoading, paymentsLoading, fetchError } = useMemberStore();
   const [activeFilter, setActiveFilter] = useState<'all' | 'unread' | 'overdue'>('all');
   const [selectedPlotId, setSelectedPlotId] = useState<string>('all');
   const [readVersion, setReadVersion] = useState(0);
@@ -265,7 +267,7 @@ export default function MemberNotificationsPage() {
         </div>
 
         {/* Notifications List */}
-        {isLoading && schedules.length === 0 ? (
+        {(isLoading || paymentsLoading) && schedules.length === 0 ? (
           <div className="space-y-3">
             {[1, 2].map((i) => (
               <div key={i} className="bg-white rounded-2xl border border-black/[0.08] p-5 space-y-3 animate-pulse">
@@ -274,6 +276,28 @@ export default function MemberNotificationsPage() {
                 <div className="h-8 w-32 bg-slate-100 rounded-xl" />
               </div>
             ))}
+          </div>
+        ) : fetchError && schedules.length === 0 ? (
+          <div className="bg-white rounded-3xl border border-red-200/80 p-8 sm:p-14 text-center space-y-3 shadow-xs">
+            <div className="w-14 h-14 rounded-2xl bg-red-50 text-red-500 flex items-center justify-center mx-auto">
+              <XCircle className="w-7 h-7" />
+            </div>
+            <h4 className="font-display font-bold text-lg text-[#151914]">
+              Could Not Load Notifications
+            </h4>
+            <p className="text-xs text-[#6B7462] max-w-md mx-auto leading-relaxed">
+              {fetchError}
+            </p>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => fetchPayments()}
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#43612B] text-white text-xs font-bold hover:bg-[#344c22] transition-colors cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Retry</span>
+              </button>
+            </div>
           </div>
         ) : filteredNotifications.length === 0 ? (
           <div className="bg-white rounded-3xl border border-black/[0.08] p-8 sm:p-14 text-center space-y-3 shadow-xs">

@@ -64,28 +64,32 @@ export async function getMemberRawPayments(
   const normalizedPlotId = plotId && plotId !== 'all' ? plotId.trim() : 'all';
   const cacheKey = `/me/payments:${customerId}:${normalizedPlotId}`;
 
-  return fetchWith60sCache(cacheKey, async () => {
-    const query = normalizedPlotId !== 'all' ? `?plotId=${encodeURIComponent(normalizedPlotId)}` : '';
-    const paymentsRes = await apiGet<any[]>(`/me/payments${query}`, token, signal);
+  return fetchWith60sCache(
+    cacheKey,
+    async () => {
+      const query = normalizedPlotId !== 'all' ? `?plotId=${encodeURIComponent(normalizedPlotId)}` : '';
+      const paymentsRes = await apiGet<any[]>(`/me/payments${query}`, token);
 
-    if (!paymentsRes.ok) {
-      if (paymentsRes.error === 'REQUEST_ABORTED') {
-        throw new Error('REQUEST_ABORTED');
+      if (!paymentsRes.ok) {
+        if (paymentsRes.error === 'REQUEST_ABORTED') {
+          throw new Error('REQUEST_ABORTED');
+        }
+        if (paymentsRes.status === 401) {
+          handleMemberSessionExpired();
+          throw new Error('MEMBER_SESSION_EXPIRED');
+        }
+        // Other failure: throw so caller keeps existing data and nothing is cached
+        throw new Error(paymentsRes.error || 'FETCH_FAILED');
       }
-      if (paymentsRes.status === 401) {
-        handleMemberSessionExpired();
-        throw new Error('MEMBER_SESSION_EXPIRED');
-      }
-      // Other failure: throw so caller keeps existing data and nothing is cached
-      throw new Error(paymentsRes.error || 'FETCH_FAILED');
-    }
 
-    const data = Array.isArray(paymentsRes.data) ? paymentsRes.data : [];
-    if (normalizedPlotId === 'all') {
-      setCache(`/me/payments:${customerId}`, data);
-    }
-    return data;
-  });
+      const data = Array.isArray(paymentsRes.data) ? paymentsRes.data : [];
+      if (normalizedPlotId === 'all') {
+        setCache(`/me/payments:${customerId}`, data);
+      }
+      return data;
+    },
+    signal
+  );
 }
 
 export async function getPaymentSchedule(

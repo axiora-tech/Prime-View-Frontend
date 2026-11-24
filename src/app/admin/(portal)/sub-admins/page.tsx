@@ -37,7 +37,7 @@ import { AdminSession, AdminUser, BlockId } from '@/lib/mock/types';
 import { getActiveAdminSession } from '@/lib/dal/adminAuth';
 import { getSubAdmins, createSubAdmin, updateSubAdmin, deleteSubAdmin, resetAdminPassword, getAvailableBlocks, CreateSubAdminInput, UpdateSubAdminInput } from '@/lib/dal/users';
 import { MODULE_REGISTRY, ModuleRegistryItem } from '@/lib/constants/moduleRegistry';
-import { getCache, setCache, clearCachePrefix } from '@/lib/dal/apiCache';
+import { getCache, setCache, clearCachePrefix, reconcileItems } from '@/lib/dal/apiCache';
 import { runLane1, runLane2, enqueueLane2 } from '@/lib/requestLanes';
 import { AdminActionToast } from '@/components/admin/AdminActionToast';
 import { syncQueryToUrl, readUrlParam } from '@/lib/hooks/useInstantTableFilter';
@@ -198,30 +198,19 @@ const getDefaultCreatePermissions = (): Record<string, boolean> => {
 
 export default function TeamsPage() {
   const router = useRouter();
-  const getInit = () => {
-    if (typeof window === 'undefined') return null;
-    const s = getActiveAdminSession();
-    if (!s) return null;
-    const adminId = s.adminId || s.username || 'admin';
-    return getCache<{ subAdmins: AdminUser[], total: number }>(`/sub-admins:${adminId}:page=1:size=${PAGE_SIZE}:status=all:search=`, true);
-  };
-  const init = getInit();
 
-  const [session, setSession] = useState<AdminSession | null>(() => (typeof window === 'undefined' ? null : getActiveAdminSession()));
-  const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(Boolean(init));
-  const [subAdmins, setSubAdmins] = useState<AdminUser[]>(init?.subAdmins || []);
-  const [loading, setLoading] = useState(!init);
+  const [session, setSession] = useState<AdminSession | null>(null);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(false);
+  const [subAdmins, setSubAdmins] = useState<AdminUser[]>([]);
+  const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const [searchTerm, setSearchTerm] = useState<string>(() => readUrlParam<string>('search', ''));
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'suspended'>(() => readUrlParam('status', 'all') as any);
-  const [page, setPage] = useState<number>(() => readUrlParam('page', 1));
-  const [totalRecords, setTotalRecords] = useState<number>(init?.total || 0);
-  const [availableBlocks, setAvailableBlocks] = useState<{ id: BlockId | string; name: string }[]>(() => {
-    if (typeof window === 'undefined') return DEFAULT_BLOCKS;
-    const cached = getCache<{ blocks: { id: BlockId | string; name: string }[] }>('/admin/blocks', true);
-    return cached?.blocks && cached.blocks.length > 0 ? cached.blocks : DEFAULT_BLOCKS;
-  });
+  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'suspended'>('all');
+  const [page, setPage] = useState<number>(1);
+  const [totalRecords, setTotalRecords] = useState<number>(0);
+  const [availableBlocks, setAvailableBlocks] = useState<{ id: BlockId | string; name: string }[]>(DEFAULT_BLOCKS);
 
   // Modal states
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -268,36 +257,63 @@ export default function TeamsPage() {
   const [editError, setEditError] = useState<string | null>(null);
 
   const reqIdRef = React.useRef(0);
+  const isMountedRef = React.useRef(true);
   const filterAbortRef = React.useRef<AbortController | null>(null);
   const debounceTimerRef = React.useRef<NodeJS.Timeout | null>(null);
   const statusFilterRef = React.useRef(statusFilter);
+  const pageRef = React.useRef(page);
+  const searchTermRef = React.useRef(searchTerm);
+  const subAdminsRef = React.useRef(subAdmins);
   useEffect(() => {
     statusFilterRef.current = statusFilter;
   }, [statusFilter]);
+  useEffect(() => {
+    pageRef.current = page;
+  }, [page]);
+  useEffect(() => {
+    searchTermRef.current = searchTerm;
+  }, [searchTerm]);
+  useEffect(() => {
+    subAdminsRef.current = subAdmins;
+  }, [subAdmins]);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (filterAbortRef.current) {
+        try {
+          filterAbortRef.current.abort();
+        } catch { /* ignore */ }
+      }
+    };
+  }, []);
   const [searchInput, setSearchInput] = useState<string>(() => readUrlParam<string>('search', ''));
+  const prevSearchInputRef = React.useRef<string>(searchInput);
 
   const loadData = useCallback(async (currentSession: AdminSession, p = 1, st = statusFilterRef.current, search = '', isBackground = false, signalParam?: AbortSignal) => {
     if (currentSession.role !== 'super_admin') {
-      setLoading(false);
+      if (isMountedRef.current) setLoading(false);
       return;
     }
 
     const adminId = currentSession.adminId || currentSession.username || 'admin';
     const cacheKey = `/sub-admins:${adminId}:page=${p}:size=${PAGE_SIZE}:status=${st}:search=${search || ''}`;
 
+    const cached = getCache<{ subAdmins: AdminUser[], total: number }>(cacheKey, false);
     if (!isBackground) {
-      const cached = getCache<{ subAdmins: AdminUser[], total: number }>(cacheKey, false);
       if (cached) {
         setSubAdmins(cached.subAdmins || []);
         setTotalRecords(cached.total || 0);
         setLoading(false);
-      } else {
+        setHasLoadedOnce(true);
+      } else if (subAdminsRef.current.length === 0) {
         setLoading(true);
       }
+      setFetchError(null);
+      setRefreshError(null);
     }
 
     const currentReq = ++reqIdRef.current;
-    setFetchError(null);
     const fetcher = async (signal?: AbortSignal) => {
       return await getSubAdmins(currentSession, {
         search,
@@ -324,13 +340,16 @@ export default function TeamsPage() {
         });
       }
 
+      if (!isMountedRef.current) return;
       if (!res || currentReq !== reqIdRef.current || st !== statusFilterRef.current) return;
-      if (res.error === 'REQUEST_ABORTED') return;
+      if (res.error === 'REQUEST_ABORTED' || signalParam?.aborted) return;
 
       if (res.ok) {
-        const items = res.subAdmins || [];
-        setSubAdmins(items);
+        const items = Array.isArray(res.subAdmins) ? res.subAdmins : [];
+        setSubAdmins((prev) => (items.length > 0 ? reconcileItems(prev, items, (a) => a.id) : []));
         setTotalRecords(res.total || 0);
+        setFetchError(null);
+        setRefreshError(null);
         setCache(cacheKey, { subAdmins: items, total: res.total || 0 });
 
         // Prefetch next page into cache if next page exists and allowed using Lane 2
@@ -358,14 +377,29 @@ export default function TeamsPage() {
           }
         }
       } else {
-        setFetchError(res.message || 'Failed to retrieve team members.');
+        const errMsg = res.message || 'Failed to retrieve team members.';
+        // Never wipe out previously loaded valid cards on background or transient errors
+        if (isBackground || subAdminsRef.current.length > 0) {
+          if (!isBackground) {
+            setRefreshError(errMsg);
+          }
+        } else {
+          setFetchError(errMsg);
+        }
       }
     } catch (err: any) {
-      if (err?.message === 'REQUEST_SUPERSEDED') return;
-      if (currentReq !== reqIdRef.current) return;
-      setFetchError('Network communication error while loading team members.');
+      if (err?.message === 'REQUEST_SUPERSEDED' || err?.message === 'REQUEST_ABORTED' || signalParam?.aborted) return;
+      if (!isMountedRef.current || currentReq !== reqIdRef.current) return;
+      const errMsg = 'Network communication error while loading team members.';
+      if (isBackground || subAdminsRef.current.length > 0) {
+        if (!isBackground) {
+          setRefreshError(errMsg);
+        }
+      } else {
+        setFetchError(errMsg);
+      }
     } finally {
-      if (currentReq === reqIdRef.current && !isBackground) {
+      if (isMountedRef.current && currentReq === reqIdRef.current && !isBackground) {
         setHasLoadedOnce(true);
         setLoading(false);
       }
@@ -374,6 +408,10 @@ export default function TeamsPage() {
 
   useEffect(() => {
     const trimmed = searchInput.trim();
+    if (trimmed === prevSearchInputRef.current.trim()) {
+      return;
+    }
+    prevSearchInputRef.current = searchInput;
     const isSingleNonDigit = trimmed.length === 1 && !/^\d$/.test(trimmed);
     if (isSingleNonDigit) return; // 2-character minimum unless single digit
     const t = setTimeout(() => {
@@ -402,16 +440,17 @@ export default function TeamsPage() {
     setPage(1);
     if (!session) return;
     const adminId = session.adminId || session.username || 'admin';
-    const cacheKey = `/sub-admins:${adminId}:page=1:size=${PAGE_SIZE}:status=${newStatus}:search=${searchInput || ''}`;
+    const committedSearch = searchTermRef.current || '';
+    const cacheKey = `/sub-admins:${adminId}:page=1:size=${PAGE_SIZE}:status=${newStatus}:search=${committedSearch}`;
     const cached = getCache<{ subAdmins: AdminUser[], total: number }>(cacheKey, false);
     if (cached) {
       setSubAdmins(cached.subAdmins || []);
       setTotalRecords(cached.total || 0);
       setLoading(false);
-    } else {
+    } else if (subAdminsRef.current.length === 0) {
       setLoading(true);
     }
-    loadData(session, 1, newStatus, searchInput, false);
+    loadData(session, 1, newStatus, committedSearch, false);
   };
 
   useEffect(() => {
@@ -421,14 +460,35 @@ export default function TeamsPage() {
       return;
     }
     setSession(cur);
-    loadData(cur, 1, statusFilterRef.current, '', false);
-    // Load available blocks directly from the Block table
-    getAvailableBlocks(cur).then((res) => {
-      if (res.ok && res.blocks && res.blocks.length > 0) {
-        setAvailableBlocks(res.blocks);
-        setCache('/admin/blocks', { blocks: res.blocks });
-      }
-    });
+    const initPage = readUrlParam('page', 1);
+    const initSearch = readUrlParam<string>('search', '');
+    const initStatus = readUrlParam('status', 'all') as 'all' | 'active' | 'suspended';
+    setPage(initPage);
+    setSearchTerm(initSearch);
+    setStatusFilter(initStatus);
+
+    const adminId = cur.adminId || cur.username || 'admin';
+    const cached = getCache<{ subAdmins: AdminUser[], total: number }>(`/sub-admins:${adminId}:page=${initPage}:size=${PAGE_SIZE}:status=${initStatus}:search=${initSearch}`, true);
+    if (cached) {
+      setSubAdmins(cached.subAdmins || []);
+      setTotalRecords(cached.total || 0);
+      setHasLoadedOnce(true);
+      setLoading(false);
+    }
+    const cachedBlocks = getCache<{ blocks: { id: BlockId | string; name: string }[] }>('/admin/blocks', true);
+    if (cachedBlocks?.blocks && cachedBlocks.blocks.length > 0) {
+      setAvailableBlocks(cachedBlocks.blocks);
+    }
+    loadData(cur, initPage, initStatus, initSearch, false);
+    // Load available blocks directly from the Block table (independent of sub-admin cards)
+    getAvailableBlocks(cur)
+      .then((res) => {
+        if (isMountedRef.current && res.ok && res.blocks && res.blocks.length > 0) {
+          setAvailableBlocks(res.blocks);
+          setCache('/admin/blocks', { blocks: res.blocks });
+        }
+      })
+      .catch(() => {});
   }, [router, loadData]);
 
   const handlePageChange = (newPage: number) => {
@@ -438,17 +498,18 @@ export default function TeamsPage() {
     }
   };
 
-  // Auto-refresh via polling using Lane 2
+  // Auto-refresh via polling using Lane 2 (preserves current page and filters, only while tab is visible)
   useEffect(() => {
     const intervalId = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       const s = getActiveAdminSession();
-      if (s && searchTerm === '' && statusFilterRef.current === 'all') {
-        loadData(s, 1, 'all', '', true);
+      if (s) {
+        loadData(s, pageRef.current, statusFilterRef.current, searchTermRef.current, true);
       }
-    }, 30000);
+    }, 60000);
 
     return () => clearInterval(intervalId);
-  }, [loadData, searchTerm]);
+  }, [loadData]);
 
   // Flash feedback timer
   useEffect(() => {
@@ -465,7 +526,7 @@ export default function TeamsPage() {
     setFormError(null);
 
     if (!createForm.designation?.trim()) {
-      setFormError('Please enter a designation for the sub-administrator.');
+      setFormError('Please enter a designation for the administrator.');
       return;
     }
 
@@ -480,52 +541,58 @@ export default function TeamsPage() {
       return;
     }
 
-    const res = await runLane1({
-      screen: 'sub-admins',
-      isSave: true,
-      fn: async () => createSubAdmin(session, {
-        ...createForm,
-        designation: createForm.designation.trim(),
-      }),
-    });
-    setCreateSubmitting(false);
+    try {
+      const res = await runLane1({
+        screen: 'sub-admins',
+        isSave: true,
+        fn: async () => createSubAdmin(session, {
+          ...createForm,
+          designation: createForm.designation.trim(),
+        }),
+      });
 
-    if (!res.ok) {
-      if (res.error === 'USERNAME_TAKEN') {
-        setFormError('This username is already taken. Please choose another.');
-      } else if (res.error === 'EMAIL_ALREADY_IN_USE') {
-        setFormError('This email address is already assigned to an admin.');
-      } else {
-        setFormError(toSafeErrorMessage(res.message || res.error || 'Failed to create sub-admin.'));
+      if (!res.ok) {
+        if (res.error === 'USERNAME_TAKEN') {
+          setFormError('This username is already taken. Please choose another.');
+        } else if (res.error === 'EMAIL_ALREADY_IN_USE') {
+          setFormError('This email address is already assigned to an admin.');
+        } else {
+          setFormError(toSafeErrorMessage(res.message || res.error || 'Failed to create sub-admin.'));
+        }
+        return;
       }
-      return;
+
+      const creds = {
+        fullName: res.subAdmin?.fullName || createForm.fullName,
+        designation: res.subAdmin?.designation || createForm.designation,
+        username: res.subAdmin?.username || createForm.username,
+        password: createForm.password,
+      };
+
+      setIsCreateOpen(false);
+      setCreatedCredentials(creds);
+      setCreatedCredsCopied(null);
+      setFeedback({
+        type: 'success',
+        message: `Administrator "${res.subAdmin?.fullName}" added to the team successfully.`,
+      });
+      setCreateForm({
+        fullName: '',
+        designation: '',
+        email: '',
+        username: '',
+        password: '',
+        assignedBlocks: availableBlocks.slice(0, 2).map((b) => b.id),
+        permissions: getDefaultCreatePermissions(),
+      });
+      clearCachePrefix(`/sub-admins:${session.adminId || session.username || 'admin'}`);
+      setPage(1);
+      loadData(session, 1, statusFilterRef.current, searchTerm, false);
+    } catch (err: any) {
+      setFormError(toSafeErrorMessage(err?.message || 'Failed to create sub-admin.'));
+    } finally {
+      setCreateSubmitting(false);
     }
-
-    const creds = {
-      fullName: res.subAdmin?.fullName || createForm.fullName,
-      designation: res.subAdmin?.designation || createForm.designation,
-      username: res.subAdmin?.username || createForm.username,
-      password: createForm.password,
-    };
-
-    setIsCreateOpen(false);
-    setCreatedCredentials(creds);
-    setCreatedCredsCopied(null);
-    setFeedback({
-      type: 'success',
-      message: `Sub-Administrator "${res.subAdmin?.fullName}" added to the team successfully.`,
-    });
-    setCreateForm({
-      fullName: '',
-      designation: '',
-      email: '',
-      username: '',
-      password: '',
-      assignedBlocks: availableBlocks.slice(0, 2).map((b) => b.id),
-      permissions: getDefaultCreatePermissions(),
-    });
-    clearCachePrefix(`/sub-admins:${session.adminId || session.username || 'admin'}`);
-    loadData(session, 1, statusFilterRef.current, searchTerm, false);
   };
 
   // Open Edit Modal
@@ -573,56 +640,71 @@ export default function TeamsPage() {
       payload.password = editForm.password.trim();
     }
 
-    const res = await runLane1({
-      screen: 'sub-admins',
-      isSave: true,
-      fn: async () => updateSubAdmin(session, editingAdmin.id, payload),
-    });
-    setEditSubmitting(false);
+    try {
+      const res = await runLane1({
+        screen: 'sub-admins',
+        isSave: true,
+        fn: async () => updateSubAdmin(session, editingAdmin.id, payload),
+      });
 
-    if (!res.ok) {
-      if (res.error === 'USERNAME_TAKEN') {
-        setEditError('This username is already taken by another administrator.');
-      } else {
-        setEditError(toSafeErrorMessage(res.message || res.error || 'Failed to update sub-admin.'));
+      if (!res.ok) {
+        if (res.error === 'USERNAME_TAKEN') {
+          setEditError('This username is already taken by another administrator.');
+        } else {
+          setEditError(toSafeErrorMessage(res.message || res.error || 'Failed to update sub-admin.'));
+        }
+        return;
       }
-      return;
-    }
 
-    setEditingAdmin(null);
-    setFeedback({
-      type: 'success',
-      message: `Team member "${res.subAdmin?.fullName || editingAdmin.fullName}" updated successfully.`,
-    });
-    clearCachePrefix(`/sub-admins:${session.adminId || session.username || 'admin'}`);
-    loadData(session, page, statusFilterRef.current, searchTerm, false);
+      setEditingAdmin(null);
+      setFeedback({
+        type: 'success',
+        message: `Team member "${res.subAdmin?.fullName || editingAdmin.fullName}" updated successfully.`,
+      });
+      clearCachePrefix(`/sub-admins:${session.adminId || session.username || 'admin'}`);
+      loadData(session, page, statusFilterRef.current, searchTerm, false);
+    } catch (err: any) {
+      setEditError(toSafeErrorMessage(err?.message || 'Failed to update sub-admin.'));
+    } finally {
+      setEditSubmitting(false);
+    }
   };
 
   // Confirm Status Toggle (Suspend / Activate)
   const handleConfirmStatusToggle = async () => {
     if (!session || !confirmAdmin) return;
     setConfirmProcessing(true);
-    const newStatus = confirmAdmin.status === 'active' ? 'suspended' : 'active';
-    const res = await runLane1({
-      screen: 'sub-admins',
-      isSave: true,
-      fn: async () => updateSubAdmin(session, confirmAdmin.id, { status: newStatus }),
-    });
-    setConfirmProcessing(false);
-    setConfirmAdmin(null);
-
-    if (res.ok) {
-      setFeedback({
-        type: 'success',
-        message: `Account for "${confirmAdmin.fullName}" has been ${newStatus === 'active' ? 'activated' : 'suspended'}.`,
+    const targetAdmin = confirmAdmin;
+    const newStatus = targetAdmin.status === 'active' ? 'suspended' : 'active';
+    try {
+      const res = await runLane1({
+        screen: 'sub-admins',
+        isSave: true,
+        fn: async () => updateSubAdmin(session, targetAdmin.id, { status: newStatus }),
       });
-      clearCachePrefix(`/sub-admins:${session.adminId || session.username || 'admin'}`);
-      loadData(session, page, statusFilterRef.current, searchTerm, false);
-    } else {
+      setConfirmAdmin(null);
+
+      if (res.ok) {
+        setFeedback({
+          type: 'success',
+          message: `Account for "${targetAdmin.fullName}" has been ${newStatus === 'active' ? 'activated' : 'suspended'}.`,
+        });
+        clearCachePrefix(`/sub-admins:${session.adminId || session.username || 'admin'}`);
+        loadData(session, page, statusFilterRef.current, searchTerm, false);
+      } else {
+        setFeedback({
+          type: 'error',
+          message: toSafeErrorMessage(res.error || res.message || 'Failed to update status.'),
+        });
+      }
+    } catch (err: any) {
+      setConfirmAdmin(null);
       setFeedback({
         type: 'error',
-        message: toSafeErrorMessage(res.error || res.message || 'Failed to update status.'),
+        message: toSafeErrorMessage(err?.message || 'Failed to update status.'),
       });
+    } finally {
+      setConfirmProcessing(false);
     }
   };
 
@@ -631,26 +713,35 @@ export default function TeamsPage() {
     if (!session || !deleteAdmin) return;
     setDeleteProcessing(true);
     const target = deleteAdmin;
-    const res = await runLane1({
-      screen: 'sub-admins',
-      isSave: true,
-      fn: async () => deleteSubAdmin(session, target.id),
-    });
-    setDeleteProcessing(false);
-    setDeleteAdmin(null);
-
-    if (res.ok) {
-      setFeedback({
-        type: 'success',
-        message: res.message || `Sub-administrator "${target.fullName}" (@${target.username}) has been permanently deleted.`,
+    try {
+      const res = await runLane1({
+        screen: 'sub-admins',
+        isSave: true,
+        fn: async () => deleteSubAdmin(session, target.id),
       });
-      clearCachePrefix(`/sub-admins:${session.adminId || session.username || 'admin'}`);
-      loadData(session, page, statusFilterRef.current, searchTerm, false);
-    } else {
+      setDeleteAdmin(null);
+
+      if (res.ok) {
+        setFeedback({
+          type: 'success',
+          message: res.message || `Administrator "${target.fullName}" (@${target.username}) has been permanently deleted.`,
+        });
+        clearCachePrefix(`/sub-admins:${session.adminId || session.username || 'admin'}`);
+        loadData(session, page, statusFilterRef.current, searchTerm, false);
+      } else {
+        setFeedback({
+          type: 'error',
+          message: toSafeErrorMessage(res.error || res.message || 'Failed to delete administrator.'),
+        });
+      }
+    } catch (err: any) {
+      setDeleteAdmin(null);
       setFeedback({
         type: 'error',
-        message: toSafeErrorMessage(res.error || res.message || 'Failed to delete sub-administrator.'),
+        message: toSafeErrorMessage(err?.message || 'Failed to delete administrator.'),
       });
+    } finally {
+      setDeleteProcessing(false);
     }
   };
 
@@ -765,32 +856,37 @@ export default function TeamsPage() {
     if (!session || session.role !== 'super_admin') return;
     if (admin.role === 'super_admin' || admin.id === session.adminId) return;
 
-    if (!confirm(`Are you sure you want to reset the password for sub-admin ${admin.fullName} (${admin.username})? Their current password will immediately stop working.`)) {
+    if (!confirm(`Are you sure you want to reset the password for administrator ${admin.fullName} (${admin.username})? Their current password will immediately stop working.`)) {
       return;
     }
 
     setResetSubmitting(admin.id);
-    const res = await runLane1({
-      screen: 'sub-admins',
-      isSave: true,
-      fn: async () => resetAdminPassword(session, admin.id),
-    });
-    setResetSubmitting(null);
+    try {
+      const res = await runLane1({
+        screen: 'sub-admins',
+        isSave: true,
+        fn: async () => resetAdminPassword(session, admin.id),
+      });
 
-    if (!res.ok) {
-      setFeedback({ type: 'error', message: toSafeErrorMessage(res.message || res.error || 'Failed to reset sub-admin password.') });
-    } else if (!res.newPassword) {
-      setFeedback({ type: 'error', message: 'Password reset returned empty credentials.' });
-    } else {
-      setCopied(false);
-      setResetModalData({
-        admin,
-        newPassword: res.newPassword,
-      });
-      setFeedback({
-        type: 'success',
-        message: `Password reset successfully for ${admin.fullName}.`,
-      });
+      if (!res.ok) {
+        setFeedback({ type: 'error', message: toSafeErrorMessage(res.message || res.error || 'Failed to reset administrator password.') });
+      } else if (!res.newPassword) {
+        setFeedback({ type: 'error', message: 'Password reset returned empty credentials.' });
+      } else {
+        setCopied(false);
+        setResetModalData({
+          admin,
+          newPassword: res.newPassword,
+        });
+        setFeedback({
+          type: 'success',
+          message: `Password reset successfully for ${admin.fullName}.`,
+        });
+      }
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: toSafeErrorMessage(err?.message || 'Failed to reset administrator password.') });
+    } finally {
+      setResetSubmitting(null);
     }
   };
 
@@ -809,10 +905,10 @@ export default function TeamsPage() {
           <ShieldAlert className="w-8 h-8" />
         </div>
         <h2 className="text-2xl font-bold text-slate-900 mb-2 font-serif">
-          Access Restricted: Super Administrators Only
+          Access Restricted: Administrator Access Required
         </h2>
         <p className="text-sm text-slate-600 mb-6 leading-relaxed max-w-md mx-auto">
-          The Teams & Access Governance console is strictly reserved for Super Administrators. Sub-administrator roles do not possess permission to manage staff credentials.
+          The Teams & Access Governance console is strictly reserved for authorized administrators. You do not possess permission to manage staff credentials.
         </p>
         <button
           onClick={() => router.push('/admin/dashboard')}
@@ -840,7 +936,7 @@ export default function TeamsPage() {
             Administrative Teams
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-2xl leading-relaxed">
-            Manage society sub-administrators, delegate block sector scopes, and configure fine-grained module access rights.
+            Manage society team members, delegate block sector scopes, and configure fine-grained module access rights.
           </p>
         </div>
 
@@ -896,14 +992,31 @@ export default function TeamsPage() {
         </div>
       </div>
 
-      {/* Error State */}
-      {!loading && fetchError && (
+      {/* Non-blocking Refresh Error Banner (preserves existing loaded cards) */}
+      {refreshError && filteredAdmins.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-amber-900">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>{refreshError} Showing previously loaded team members.</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => session && loadData(session, pageRef.current, statusFilterRef.current, searchTermRef.current, false)}
+            className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold transition cursor-pointer shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Blocking Error State (shown only when no cards are available to render) */}
+      {!loading && fetchError && filteredAdmins.length === 0 && (
         <div className="bg-rose-50 border border-rose-200 rounded-3xl p-8 text-center">
           <AlertTriangle className="w-10 h-10 text-rose-600 mx-auto mb-3" />
           <h3 className="text-base font-bold text-rose-900">Failed to Load Team Roster</h3>
           <p className="text-xs text-rose-700 mt-1 max-w-md mx-auto">{fetchError}</p>
           <button
-            onClick={() => session && loadData(session)}
+            onClick={() => session && loadData(session, pageRef.current, statusFilterRef.current, searchTermRef.current, false)}
             className="mt-4 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition cursor-pointer"
           >
             Retry Loading
@@ -937,7 +1050,7 @@ export default function TeamsPage() {
       )}
 
       {/* Empty State */}
-      {!loading && !fetchError && filteredAdmins.length === 0 && (
+      {!loading && !fetchError && hasLoadedOnce && filteredAdmins.length === 0 && (
         <div className="bg-white rounded-3xl border border-slate-200 p-16 text-center shadow-xs">
           <div className="w-16 h-16 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-center text-slate-400 mx-auto mb-4">
             <Users className="w-8 h-8" />
@@ -945,18 +1058,25 @@ export default function TeamsPage() {
           <h3 className="text-lg font-bold text-slate-900 font-serif">
             {searchTerm || statusFilter !== 'all'
               ? 'No matching team members found'
-              : 'No sub-administrators yet'}
+              : 'No administrators yet'}
           </h3>
           <p className="text-xs text-slate-500 max-w-md mx-auto mt-1 mb-6">
             {searchTerm || statusFilter !== 'all'
               ? 'Try adjusting your search criteria or resetting the status filter.'
-              : 'Delegate operational responsibilities by creating dedicated sub-administrator accounts for your team.'}
+              : 'Delegate operational responsibilities by creating dedicated administrator accounts for your team.'}
           </p>
           {searchTerm || statusFilter !== 'all' ? (
             <button
               onClick={() => {
                 setSearchInput('');
+                setSearchTerm('');
+                searchTermRef.current = '';
                 setStatusFilter('all');
+                statusFilterRef.current = 'all';
+                setPage(1);
+                if (session) {
+                  loadData(session, 1, 'all', '', false);
+                }
               }}
               className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition cursor-pointer"
             >
@@ -970,14 +1090,14 @@ export default function TeamsPage() {
               }}
               className="px-5 py-2.5 bg-[#10251E] hover:bg-[#18392C] text-white rounded-xl text-xs font-bold transition shadow-md cursor-pointer"
             >
-              Add First Sub-Administrator
+              Add First Administrator
             </button>
           )}
         </div>
       )}
 
       {/* Responsive Teams Grid */}
-      {!fetchError && filteredAdmins.length > 0 && (
+      {filteredAdmins.length > 0 && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
             {filteredAdmins.map((admin) => {
@@ -1075,7 +1195,7 @@ export default function TeamsPage() {
                       <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-200/60">
                         <div className="flex items-center gap-1.5 text-slate-700 font-semibold">
                           <Shield className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                          <span>Sub-Administrator</span>
+                          <span>Administrator</span>
                         </div>
                         {formattedSince && (
                           <span className="text-slate-400 font-medium text-[10px]">
@@ -1194,7 +1314,7 @@ export default function TeamsPage() {
                           ? 'opacity-40 cursor-not-allowed bg-slate-100 text-slate-400 border-slate-200'
                           : 'bg-white hover:bg-rose-50 text-rose-600 border-slate-200 hover:border-rose-200 shadow-2xs'
                         }`}
-                      title={isSelf ? 'Cannot delete your own active account' : 'Permanently Delete Sub-Admin'}
+                      title={isSelf ? 'Cannot delete your own active account' : 'Permanently Delete Administrator'}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1249,7 +1369,7 @@ export default function TeamsPage() {
                 </div>
                 <div>
                   <h3 className="font-serif font-bold text-lg text-slate-900 leading-tight">
-                    Add Sub-Administrator
+                    Add Administrator
                   </h3>
                   <p className="text-xs text-slate-500">
                     Create new staff credentials with granular sector and module access.
@@ -1536,7 +1656,7 @@ export default function TeamsPage() {
                       <span>Creating Member...</span>
                     </>
                   ) : (
-                    <span>Create Sub-Administrator</span>
+                    <span>Create Administrator</span>
                   )}
                 </button>
               </div>
@@ -1922,7 +2042,7 @@ export default function TeamsPage() {
               </div>
               <div className="flex-1 min-w-0">
                 <h3 className="font-serif font-bold text-lg text-slate-900 leading-tight">
-                  Permanently Delete Sub-Admin?
+                  Permanently Remove Administrator?
                 </h3>
                 <p className="text-xs text-slate-600 mt-1 leading-relaxed">
                   Are you sure you want to permanently delete <strong className="text-slate-800">{deleteAdmin.fullName}</strong> (<span className="text-slate-500 font-mono">@{deleteAdmin.username}</span>)?
@@ -2152,7 +2272,7 @@ export default function TeamsPage() {
             <div className="px-6 py-4 bg-emerald-50/90 border-b border-emerald-100 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2 font-bold text-slate-900 text-sm font-serif">
                 <Sparkles className="w-4 h-4 text-emerald-600" />
-                <span>Sub-Administrator Created</span>
+                <span>Administrator Created</span>
               </div>
               <button
                 onClick={() => setCreatedCredentials(null)}
@@ -2164,7 +2284,7 @@ export default function TeamsPage() {
 
             <div className="p-6 space-y-4 overflow-y-auto">
               <p className="text-slate-600 leading-relaxed">
-                New sub-administrator account created for{' '}
+                New administrator account created for{' '}
                 <strong className="text-slate-900">{createdCredentials.fullName}</strong>
                 {createdCredentials.designation ? ` (${createdCredentials.designation})` : ''}. Provide these credentials to the officer:
               </p>
@@ -2278,7 +2398,7 @@ export default function TeamsPage() {
             <div className="px-6 py-4 bg-slate-50 border-b border-slate-200/80 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2 font-bold text-slate-900 text-sm font-serif">
                 <KeyRound className="w-4 h-4 text-emerald-600" />
-                <span>Sub-Administrator Credentials</span>
+                <span>Administrator Credentials</span>
               </div>
               <button
                 onClick={() => setResetModalData(null)}
@@ -2290,7 +2410,7 @@ export default function TeamsPage() {
 
             <div className="p-6 space-y-4 overflow-y-auto">
               <p className="text-slate-600">
-                Administrative credentials generated for Sub-Administrator{' '}
+                Administrative credentials generated for Administrator{' '}
                 <strong className="text-slate-900">{resetModalData.admin.fullName}</strong>:
               </p>
 
@@ -2343,7 +2463,7 @@ export default function TeamsPage() {
               </div>
 
               <p className="text-[11px] text-slate-500 bg-amber-50 border border-amber-200 p-2.5 rounded-xl leading-relaxed">
-                This new password is shown once. Provide it securely to the sub-administrator. The previous password has been invalidated immediately.
+                This new password is shown once. Provide it securely to the administrator. The previous password has been invalidated immediately.
               </p>
             </div>
           </div>

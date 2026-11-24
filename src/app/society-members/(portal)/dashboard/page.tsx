@@ -25,9 +25,8 @@ import {
 import { MemberDashboardSkeleton } from '@/components/ui/skeleton';
 import { buildWhatsAppLink } from '@/lib/utils/whatsapp';
 import { ReceiptSubmission } from '@/lib/mock/types';
-import { getCustomerReceipts } from '@/lib/dal/receipts';
+import { getCustomerReceipts, getCachedMemberReceipts } from '@/lib/dal/receipts';
 import { runLane1, runLane2 } from '@/lib/requestLanes';
-import { warmMemberCache } from '@/lib/dal/cacheWarmer';
 import {
   getNextOutstandingObligation,
   resolveObligationDisplay,
@@ -37,7 +36,7 @@ import {
 
 export default function MemberDashboardPage() {
   const { profile, plots, schedules, fetchDashboardData, isLoading, openTermsModal, fetchError } = useMemberStore();
-  const [receipts, setReceipts] = useState<ReceiptSubmission[]>([]);
+  const [receipts, setReceipts] = useState<ReceiptSubmission[]>(() => getCachedMemberReceipts() || []);
 
   const loadReceipts = useCallback(async (isBackground = false) => {
     if (profile?.id) {
@@ -57,18 +56,21 @@ export default function MemberDashboardPage() {
 
   useEffect(() => {
     fetchDashboardData();
-    loadReceipts();
-    if (profile?.id) {
-      warmMemberCache(profile.id);
-    }
-  }, [fetchDashboardData, loadReceipts, profile?.id]);
+  }, [fetchDashboardData]);
 
-  // Real-time 30-second background refresh via Lane 2
+  useEffect(() => {
+    if (profile?.id) {
+      loadReceipts();
+    }
+  }, [loadReceipts, profile?.id]);
+
+  // Real-time 60-second background refresh via Lane 2 (only while tab is visible)
   useEffect(() => {
     const intervalId = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       fetchDashboardData(true);
       loadReceipts(true);
-    }, 30000);
+    }, 60000);
     return () => clearInterval(intervalId);
   }, [fetchDashboardData, loadReceipts]);
 
@@ -407,6 +409,23 @@ export default function MemberDashboardPage() {
             <ArrowRight className="w-4 h-4 text-[#6B7462] group-hover:text-[#43612B] group-hover:translate-x-1 transition-all shrink-0" />
           </Link>
         </div>
+
+        {/* ── Non-blocking Refresh Banner (keeps existing plots visible) ── */}
+        {fetchError && plots.length > 0 && (
+          <div className="rounded-2xl px-4 py-3 border bg-amber-50 border-amber-200 text-amber-900 flex items-center justify-between gap-3 shadow-2xs">
+            <div className="flex items-center gap-2 text-xs">
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>{fetchError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => fetchDashboardData()}
+              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors shrink-0 cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        )}
 
         {/* ── Properties Section (Directly under links, no extra blank section) ── */}
         <div className="space-y-3 sm:space-y-4 pt-0 sm:pt-2">

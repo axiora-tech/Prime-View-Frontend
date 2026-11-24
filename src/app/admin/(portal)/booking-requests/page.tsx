@@ -50,6 +50,11 @@ export default function SuperAdminBookingRequestsPage() {
 
   const reqSeqRef = useRef<number>(0);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const statusFilterRef = useRef<string>(statusFilter);
+  const pageRef = useRef<number>(page);
+
+  useEffect(() => { statusFilterRef.current = statusFilter; }, [statusFilter]);
+  useEffect(() => { pageRef.current = page; }, [page]);
 
   // Reject modal state
   const [rejectingRequest, setRejectingRequest] = useState<BookingRequestItem | null>(null);
@@ -97,8 +102,12 @@ export default function SuperAdminBookingRequestsPage() {
 
   const fetchRequests = useCallback(async (customStatus?: string, customPage?: number) => {
     if (!session) return;
-    const targetStatus = customStatus !== undefined ? customStatus : statusFilter;
-    const targetPage = customPage !== undefined ? customPage : page;
+    if (session.role !== 'super_admin') {
+      setLoading(false);
+      return;
+    }
+    const targetStatus = customStatus !== undefined ? customStatus : statusFilterRef.current;
+    const targetPage = customPage !== undefined ? customPage : pageRef.current;
 
     // Abort previous in-flight request
     if (abortControllerRef.current) {
@@ -116,7 +125,8 @@ export default function SuperAdminBookingRequestsPage() {
         pageSize,
       }, signal);
 
-      if (reqId !== reqSeqRef.current) return;
+      if (reqId !== reqSeqRef.current || signal.aborted) return;
+      if (res.error === 'REQUEST_ABORTED') return;
 
       if (res.ok) {
         setRequests(res.requests);
@@ -128,7 +138,7 @@ export default function SuperAdminBookingRequestsPage() {
         setBannerMessage({ type: 'error', text: res.message || 'Failed to load booking requests.' });
       }
     } catch (err: any) {
-      if (err?.name === 'AbortError') return;
+      if (err?.name === 'AbortError' || signal.aborted) return;
       if (reqId !== reqSeqRef.current) return;
       setBannerMessage({ type: 'error', text: 'Error connecting to the server.' });
     } finally {
@@ -137,7 +147,7 @@ export default function SuperAdminBookingRequestsPage() {
         setLoading(false);
       }
     }
-  }, [session, statusFilter, page, pageSize]);
+  }, [session, pageSize]);
 
   useEffect(() => {
     if (session) {
@@ -181,6 +191,8 @@ export default function SuperAdminBookingRequestsPage() {
 
   const handleStatusChange = (st: string) => {
     if (loading && statusFilter === st) return;
+    statusFilterRef.current = st;
+    pageRef.current = 1;
     setStatusFilter(st);
     setPage(1);
     // Keep previous rows visible while loading (no blank table)
@@ -250,6 +262,17 @@ export default function SuperAdminBookingRequestsPage() {
 
   const totalPages = Math.ceil(total / pageSize) || 1;
 
+  if (session && session.role !== 'super_admin') {
+    return (
+      <div className="max-w-2xl mx-auto mt-12 bg-white rounded-2xl border border-rose-200 p-8 shadow-xs text-center">
+        <h2 className="text-xl font-bold text-slate-900 mb-2 font-serif">Access Restricted</h2>
+        <p className="text-sm text-slate-600 leading-relaxed">
+          Booking request approvals are restricted to authorized administrators. Staff can track their own submissions under My Requests.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Page Header (Screen Only) */}
@@ -268,7 +291,7 @@ export default function SuperAdminBookingRequestsPage() {
               )}
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Review, approve, or reject plot bookings submitted by sub-administrators.
+              Review, approve, or reject plot bookings submitted by society officers.
             </p>
           </div>
         </div>
@@ -334,7 +357,7 @@ export default function SuperAdminBookingRequestsPage() {
                 <th className="py-3.5 px-4 min-w-[170px]">Plot</th>
                 <th className="py-3.5 px-4 min-w-[180px]">Applicant</th>
                 <th className="py-3.5 px-4 min-w-[180px]">Requested Price &amp; Reference</th>
-                <th className="py-3.5 px-4 min-w-[140px]">Sub-Admin</th>
+                <th className="py-3.5 px-4 min-w-[140px]">Submitted By</th>
                 <th className="py-3.5 px-4 min-w-[120px]">Submitted</th>
                 <th className="py-3.5 px-4 min-w-[110px]">Status</th>
                 <th className="py-3.5 px-4 text-right min-w-[120px]">Actions</th>
@@ -461,7 +484,7 @@ export default function SuperAdminBookingRequestsPage() {
                       <td className="py-3 px-4 print:py-2.5 print:px-3 print:border print:border-slate-300">
                         <div className="font-semibold text-slate-800 flex items-center gap-1 whitespace-nowrap">
                           <User className="w-3 h-3 text-slate-400 shrink-0 print:hidden" />
-                          <span>{req.requestedByAdminName || 'Sub-Admin'}</span>
+                          <span>{req.requestedByAdminName || 'Administrator'}</span>
                         </div>
                       </td>
 
@@ -562,7 +585,12 @@ export default function SuperAdminBookingRequestsPage() {
             <div className="flex items-center gap-2">
               <button
                 disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                onClick={() => {
+                  const next = Math.max(1, page - 1);
+                  pageRef.current = next;
+                  setPage(next);
+                  fetchRequests(statusFilterRef.current, next);
+                }}
                 className="p-1 rounded-lg border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -572,7 +600,12 @@ export default function SuperAdminBookingRequestsPage() {
               </span>
               <button
                 disabled={page >= totalPages}
-                onClick={() => setPage((p) => p + 1)}
+                onClick={() => {
+                  const next = Math.min(totalPages, page + 1);
+                  pageRef.current = next;
+                  setPage(next);
+                  fetchRequests(statusFilterRef.current, next);
+                }}
                 className="p-1 rounded-lg border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />

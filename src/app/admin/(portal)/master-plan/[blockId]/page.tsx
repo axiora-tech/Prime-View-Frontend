@@ -1388,7 +1388,7 @@ function BlockPlotsContent() {
     const isSuperAdmin = session.role === 'super_admin';
 
     const confirmMsg = !isOwner && isSuperAdmin
-      ? `SUPER ADMIN OVERRIDE:\n\nAre you sure you want to release the reservation for ${res.customerName} on Plot ${selectedPlot.plotNumber}?\n\nThis reservation was created by ${res.reservedByAdminName}. Your override will be recorded in the official audit ledger.`
+      ? `ADMIN OVERRIDE:\n\nAre you sure you want to release the reservation for ${res.customerName} on Plot ${selectedPlot.plotNumber}?\n\nThis reservation was created by ${res.reservedByAdminName}. Your override will be recorded in the official audit ledger.`
       : `Are you sure you want to release the reservation for ${res.customerName} on Plot ${selectedPlot.plotNumber}?\n\nThis will revoke the active token reservation and release the plot back to society inventory.`;
 
     if (!confirm(confirmMsg)) {
@@ -2498,7 +2498,7 @@ function BlockPlotsContent() {
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-600 leading-snug">
-                    A booking request has been submitted by sub-admin and is awaiting super-admin approval.
+                    A booking request has been submitted and is awaiting approval.
                   </p>
                   <div className="text-[10px] text-slate-500 font-mono">
                     Requested by: <strong>{selectedPlot.lockedByName || 'Sub Admin'}</strong>
@@ -2517,17 +2517,21 @@ function BlockPlotsContent() {
                   </div>
                   {session?.role === 'super_admin' && (
                     <button
+                      disabled={actionLoading}
                       onClick={async () => {
-                        if (!session) return;
+                        if (!session || actionLoading) return;
                         setActionLoading(true);
-                        await releaseLock(session, selectedPlot.id);
-                        setSelectedPlot((prev) => prev ? { ...prev, lockedBy: undefined, lockedByName: undefined, lockedAt: undefined } : null);
-                        setPlots((prev) => prev.map((p) => p.id === selectedPlot.id ? { ...p, lockedBy: undefined, lockedByName: undefined, lockedAt: undefined } : p));
-                        setActionLoading(false);
-                        clearCachePrefix(`/master-plan/${blockId}`);
-                        enqueueLane2(() => loadPlots(session, true), `block-${blockId}`, 'master-plan');
+                        try {
+                          await releaseLock(session, selectedPlot.id);
+                          setSelectedPlot((prev) => prev ? { ...prev, lockedBy: undefined, lockedByName: undefined, lockedAt: undefined } : null);
+                          setPlots((prev) => prev.map((p) => p.id === selectedPlot.id ? { ...p, lockedBy: undefined, lockedByName: undefined, lockedAt: undefined } : p));
+                          clearCachePrefix(`/master-plan/${blockId}`);
+                          enqueueLane2(() => loadPlots(session, true), `block-${blockId}`, 'master-plan');
+                        } finally {
+                          setActionLoading(false);
+                        }
                       }}
-                      className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white font-bold text-[10px] rounded-lg shadow-xs shrink-0 cursor-pointer"
+                      className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold text-[10px] rounded-lg shadow-xs shrink-0 cursor-pointer disabled:cursor-not-allowed"
                     >
                       Force Release
                     </button>
@@ -2810,7 +2814,7 @@ function BlockPlotsContent() {
                                 res.reservedByAdminId === session.adminId
                                   ? 'Release your reservation back to society inventory'
                                   : session.role === 'super_admin'
-                                  ? `Super Admin Override: Release ${res.reservedByAdminName}'s reservation`
+                                  ? `Override: Release ${res.reservedByAdminName}'s reservation`
                                   : `Only reserving admin (${res.reservedByAdminName}) can release`
                               }
                             >
@@ -2910,7 +2914,7 @@ function BlockPlotsContent() {
                           className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-lg shadow-xs transition-colors"
                         >
                           <ShieldCheck className="w-3.5 h-3.5" />
-                          <span>Complete Member Registration (Super Admin)</span>
+                          <span>Complete Member Registration</span>
                         </Link>
                       )}
                     </div>
@@ -3315,7 +3319,7 @@ function BlockPlotsContent() {
             <div className="p-6 overflow-y-auto space-y-4">
 
             <p className="text-xs text-slate-600 mb-4 leading-relaxed">
-              Flagging Plot <strong className="text-slate-900 font-mono">{selectedPlot.plotNumber}</strong> will immediately lock this plot under a Town Planning / Boundary Re-survey Freeze. All reservations, bookings, and customer allocations will be frozen until released by Super Administration.
+              Flagging Plot <strong className="text-slate-900 font-mono">{selectedPlot.plotNumber}</strong> will immediately lock this plot under a Town Planning / Boundary Re-survey Freeze. All reservations, bookings, and customer allocations will be frozen until released by Administration.
             </p>
 
             <form
@@ -3340,7 +3344,7 @@ function BlockPlotsContent() {
               </div>
 
               <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-[11px] text-blue-900">
-                ℹ️ <strong>Authority:</strong> Only Super Admins can toggle this freeze. Administrators will see this plot marked in vibrant blue and will be prohibited from creating tokens or bookings.
+                ℹ️ <strong>Authority:</strong> Only authorized administrators can toggle this freeze. Other officers will see this plot marked in vibrant blue and will be prohibited from creating tokens or bookings.
               </div>
 
               <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
@@ -3425,7 +3429,7 @@ function BlockPlotsContent() {
                 </div>
 
                 <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-900">
-                  ℹ️ <strong>Authority:</strong> Only Super Admins can apply or resolve legal disputes. Customer accounts, installment schedules, and payment ledgers remain completely intact.
+                  ℹ️ <strong>Authority:</strong> Only authorized administrators can apply or resolve legal disputes. Customer accounts, installment schedules, and payment ledgers remain completely intact.
                 </div>
 
                 <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">

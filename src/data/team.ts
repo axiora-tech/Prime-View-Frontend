@@ -193,6 +193,19 @@ export const executiveTeamProfiles: TeamMemberProfile[] = [
     photoPath: "/new assests/team/team new/Huzaifa Zahid.jpeg",
     photoDiscovered: true,
   },
+  {
+    id: "mkt-5",
+    name: "Dr. Shakeel Ahmed",
+    title: "Marketing & Sales Partner",
+    role: "Roman Builders and Developers (Pvt.) Ltd.",
+    email: "info@primeview.pk",
+    category: "Marketing Partner",
+    photoPath: "/new assests/team/team new/dr shakeel.jpeg",
+    photoDiscovered: true,
+    bioBullets: [
+      "Marketing & Sales Partner",
+    ],
+  },
 
   // 3. Legal Team (/legal-team)
   {
@@ -222,6 +235,22 @@ export const executiveTeamProfiles: TeamMemberProfile[] = [
     photoDiscovered: true,
     bioBullets: [
       "Civil Engineer",
+    ],
+  },
+  {
+    id: "eng-2",
+    name: "Engr. Salman Qamar Sandhu",
+    title: "Civil Engineer",
+    role: "Roman Builders and Developers (Pvt.) Ltd.",
+    email: "info@primeview.pk",
+    category: "Engineering & Development",
+    photoPath: "/new assests/team/team new/engr salman.jpeg",
+    photoDiscovered: true,
+    bioBullets: [
+      "Land Survey",
+      "Topographic Survey",
+      "Town Planning & Designing",
+      "2D & 3D House Plan",
     ],
   },
 ];

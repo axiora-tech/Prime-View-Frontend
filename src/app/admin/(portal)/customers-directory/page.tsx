@@ -98,8 +98,8 @@ function CustomersDirectoryContent() {
   const queryCompleteCustId = searchParams?.get('completeCustomer');
 
   const [mounted, setMounted] = useState<boolean>(false);
-  const [session, setSession] = useState<AdminSession | null>(() => (typeof window === 'undefined' ? null : getActiveAdminSession()));
-  const isSuperAdmin = (session?.role || (typeof window !== 'undefined' ? getActiveAdminSession()?.role : undefined)) === 'super_admin';
+  const [session, setSession] = useState<AdminSession | null>(null);
+  const isSuperAdmin = session?.role === 'super_admin';
   const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [customers, setCustomers] = useState<CustomerDirectoryEntry[]>([]);
@@ -120,6 +120,7 @@ function CustomersDirectoryContent() {
 
   // Modals state
   const [dossierCustomer, setDossierCustomer] = useState<CustomerDirectoryEntry | null>(null);
+  const [brokenAvatars, setBrokenAvatars] = useState<Record<string, boolean>>({});
   const [strikeCustomer, setStrikeCustomer] = useState<CustomerDirectoryEntry | null>(null);
   const [strikeReason, setStrikeReason] = useState<string>('');
   const [strikeSubmitting, setStrikeSubmitting] = useState<boolean>(false);
@@ -682,21 +683,35 @@ function CustomersDirectoryContent() {
       return;
     }
     setSession(cur);
-    loadData(cur, page, search, statusFilter, false);
-
-    const isFiltered = search !== '' || statusFilter !== 'all';
-
-    // Auto-refresh customer directory every 30 seconds (only if not filtered) using Lane 2
-    if (!isFiltered) {
-      const intervalId = setInterval(() => {
-        const latestSession = getActiveAdminSession();
-        if (latestSession && reqIdRef.current) {
-          loadData(latestSession, page, search, statusFilter, true);
-        }
-      }, 30000);
-      return () => clearInterval(intervalId);
+    const hasAccess = cur.role === 'super_admin' || Boolean(
+      cur.permissions?.can_create_customer && cur.permissions?.can_view_customers
+    );
+    if (hasAccess) {
+      loadData(cur, page, search, statusFilter, false);
+    } else {
+      setLoading(false);
     }
-  }, [router, loadData, page]);
+  }, [router, loadData]);
+
+  // Auto-refresh customer directory every 30 seconds (only when unfiltered, permitted, and tab visible) using Lane 2
+  useEffect(() => {
+    const cur = session || getActiveAdminSession();
+    if (!cur) return;
+    const hasAccess = cur.role === 'super_admin' || Boolean(
+      cur.permissions?.can_create_customer && cur.permissions?.can_view_customers
+    );
+    const isFiltered = search !== '' || statusFilter !== 'all';
+    if (!hasAccess || isFiltered) return;
+
+    const intervalId = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const latestSession = getActiveAdminSession();
+      if (latestSession && reqIdRef.current) {
+        loadData(latestSession, page, search, statusFilter, true);
+      }
+    }, 60000);
+    return () => clearInterval(intervalId);
+  }, [session, loadData, page, search, statusFilter]);
 
   // Flash feedback auto-clear (8s)
   useEffect(() => {
@@ -712,27 +727,32 @@ function CustomersDirectoryContent() {
     if (!session || !strikeCustomer) return;
     setStrikeSubmitting(true);
 
-    const res = await runLane1({
-      screen: 'customers-directory',
-      isSave: true,
-      fn: async () => assignCustomerStrike(session, {
-        customerId: strikeCustomer.id,
-        reason: strikeReason,
-      }),
-    });
-    setStrikeSubmitting(false);
-
-    if (!res.ok) {
-      setFeedback({ type: 'error', message: toSafeErrorMessage(res.message || res.error || 'Failed to assign strike.') });
-    } else {
-      setFeedback({
-        type: 'success',
-        message: `Strike assigned successfully to ${strikeCustomer.fullName}. Total strikes: ${(strikeCustomer.strikeCount || 0) + 1}`,
+    try {
+      const res = await runLane1({
+        screen: 'customers-directory',
+        isSave: true,
+        fn: async () => assignCustomerStrike(session, {
+          customerId: strikeCustomer.id,
+          reason: strikeReason,
+        }),
       });
-      setStrikeCustomer(null);
-      setStrikeReason('');
-      clearCachePrefix('GET:/customers');
-      loadData(session, page, search, statusFilter, false);
+
+      if (!res.ok) {
+        setFeedback({ type: 'error', message: toSafeErrorMessage(res.message || res.error || 'Failed to assign strike.') });
+      } else {
+        setFeedback({
+          type: 'success',
+          message: `Strike assigned successfully to ${strikeCustomer.fullName}. Total strikes: ${(strikeCustomer.strikeCount || 0) + 1}`,
+        });
+        setStrikeCustomer(null);
+        setStrikeReason('');
+        clearCachePrefix('/customers');
+        loadData(session, page, search, statusFilter, false);
+      }
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: toSafeErrorMessage(err?.message || 'Failed to assign strike.') });
+    } finally {
+      setStrikeSubmitting(false);
     }
   };
 
@@ -747,51 +767,56 @@ function CustomersDirectoryContent() {
     }
     setRevokeSubmitting(true);
 
-    const res = await runLane1({
-      screen: 'customers-directory',
-      isSave: true,
-      fn: async () => revokeCustomerStrike(session, {
-        customerId: revokingStrike.customer.id,
-        strikeId: revokingStrike.strike.id,
-        reason: reasonTrimmed,
-      }),
-    });
-    setRevokeSubmitting(false);
-
-    if (!res.ok) {
-      setFeedback({ type: 'error', message: toSafeErrorMessage(res.message || res.error || 'Failed to remove strike.') });
-    } else {
-      setFeedback({
-        type: 'success',
-        message: `Strike #${revokingStrike.strikeIndex} revoked successfully. Active strike count is now ${res.strikeCount ?? 0}.`,
+    try {
+      const res = await runLane1({
+        screen: 'customers-directory',
+        isSave: true,
+        fn: async () => revokeCustomerStrike(session, {
+          customerId: revokingStrike.customer.id,
+          strikeId: revokingStrike.strike.id,
+          reason: reasonTrimmed,
+        }),
       });
 
-      // Update dossier view customer in-place
-      if (dossierCustomer && dossierCustomer.id === revokingStrike.customer.id) {
-        const updatedStrikes = (dossierCustomer.strikeHistory || []).map((s) => {
-          if (s.id === revokingStrike.strike.id) {
-            return {
-              ...s,
-              status: 'revoked' as const,
-              revokedAt: new Date().toISOString(),
-              revokedByName: session.fullName || session.username,
-              revokedReason: reasonTrimmed,
-            };
-          }
-          return s;
+      if (!res.ok) {
+        setFeedback({ type: 'error', message: toSafeErrorMessage(res.message || res.error || 'Failed to remove strike.') });
+      } else {
+        setFeedback({
+          type: 'success',
+          message: `Strike #${revokingStrike.strikeIndex} revoked successfully. Active strike count is now ${res.strikeCount ?? 0}.`,
         });
-        const newCount = res.strikeCount ?? Math.max(0, (dossierCustomer.strikeCount || 0) - 1);
-        setDossierCustomer({
-          ...dossierCustomer,
-          strikeCount: newCount,
-          strikeHistory: updatedStrikes,
-        });
-      }
 
-      setRevokingStrike(null);
-      setRevokeReason('');
-      clearCachePrefix('GET:/customers');
-      loadData(session, page, search, statusFilter, false);
+        // Update dossier view customer in-place
+        if (dossierCustomer && dossierCustomer.id === revokingStrike.customer.id) {
+          const updatedStrikes = (dossierCustomer.strikeHistory || []).map((s) => {
+            if (s.id === revokingStrike.strike.id) {
+              return {
+                ...s,
+                status: 'revoked' as const,
+                revokedAt: new Date().toISOString(),
+                revokedByName: session.fullName || session.username,
+                revokedReason: reasonTrimmed,
+              };
+            }
+            return s;
+          });
+          const newCount = res.strikeCount ?? Math.max(0, (dossierCustomer.strikeCount || 0) - 1);
+          setDossierCustomer({
+            ...dossierCustomer,
+            strikeCount: newCount,
+            strikeHistory: updatedStrikes,
+          });
+        }
+
+        setRevokingStrike(null);
+        setRevokeReason('');
+        clearCachePrefix('/customers');
+        loadData(session, page, search, statusFilter, false);
+      }
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: toSafeErrorMessage(err?.message || 'Failed to remove strike.') });
+    } finally {
+      setRevokeSubmitting(false);
     }
   };
 
@@ -802,27 +827,32 @@ function CustomersDirectoryContent() {
     setSuspensionSubmitting(true);
 
     const targetAction = suspensionCustomer.accountStatus === 'suspended' ? 'activate' : 'suspend';
-    const res = await runLane1({
-      screen: 'customers-directory',
-      isSave: true,
-      fn: async () => toggleCustomerSuspension(session, suspensionCustomer.id, targetAction, suspensionReason),
-    });
-    setSuspensionSubmitting(false);
-
-    if (!res.ok) {
-      setFeedback({ type: 'error', message: toSafeErrorMessage(res.message || res.error || 'Failed to update suspension status.') });
-    } else {
-      setFeedback({
-        type: 'success',
-        message:
-          targetAction === 'suspend'
-            ? `Customer portal for ${suspensionCustomer.fullName} has been suspended.`
-            : `Customer portal for ${suspensionCustomer.fullName} has been reactivated.`,
+    try {
+      const res = await runLane1({
+        screen: 'customers-directory',
+        isSave: true,
+        fn: async () => toggleCustomerSuspension(session, suspensionCustomer.id, targetAction, suspensionReason),
       });
-      setSuspensionCustomer(null);
-      setSuspensionReason('');
-      clearCachePrefix('GET:/customers');
-      loadData(session, page, search, statusFilter, false);
+
+      if (!res.ok) {
+        setFeedback({ type: 'error', message: toSafeErrorMessage(res.message || res.error || 'Failed to update suspension status.') });
+      } else {
+        setFeedback({
+          type: 'success',
+          message:
+            targetAction === 'suspend'
+              ? `Customer portal for ${suspensionCustomer.fullName} has been suspended.`
+              : `Customer portal for ${suspensionCustomer.fullName} has been reactivated.`,
+        });
+        setSuspensionCustomer(null);
+        setSuspensionReason('');
+        clearCachePrefix('/customers');
+        loadData(session, page, search, statusFilter, false);
+      }
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: toSafeErrorMessage(err?.message || 'Failed to update suspension status.') });
+    } finally {
+      setSuspensionSubmitting(false);
     }
   };
 
@@ -831,27 +861,32 @@ function CustomersDirectoryContent() {
     if (!session) return;
     setResetSubmitting(true);
 
-    const res = await runLane1({
-      screen: 'customers-directory',
-      isSave: true,
-      fn: async () => resetCustomerPassword(session, cust.id),
-    });
-    setResetSubmitting(false);
+    try {
+      const res = await runLane1({
+        screen: 'customers-directory',
+        isSave: true,
+        fn: async () => resetCustomerPassword(session, cust.id),
+      });
 
-    if (!res.ok) {
-      setFeedback({ type: 'error', message: toSafeErrorMessage(res.message || res.error || 'Failed to reset password.') });
-    } else if (!res.newPassword) {
-      setFeedback({ type: 'error', message: 'Password reset returned empty credentials.' });
-    } else {
-      setCopied(false);
-      setResetModalData({
-        customer: cust,
-        newPassword: res.newPassword,
-      });
-      setFeedback({
-        type: 'success',
-        message: `Password reset successfully for ${cust.fullName}.`,
-      });
+      if (!res.ok) {
+        setFeedback({ type: 'error', message: toSafeErrorMessage(res.message || res.error || 'Failed to reset password.') });
+      } else if (!res.newPassword) {
+        setFeedback({ type: 'error', message: 'Password reset returned empty credentials.' });
+      } else {
+        setCopied(false);
+        setResetModalData({
+          customer: cust,
+          newPassword: res.newPassword,
+        });
+        setFeedback({
+          type: 'success',
+          message: `Password reset successfully for ${cust.fullName}.`,
+        });
+      }
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: toSafeErrorMessage(err?.message || 'Failed to reset password.') });
+    } finally {
+      setResetSubmitting(false);
     }
   };
 
@@ -864,31 +899,36 @@ function CustomersDirectoryContent() {
   const handleIssueCredentials = async (cust: CustomerDirectoryEntry) => {
     if (!session) return;
     setResetSubmitting(true);
-    const res = await runLane1({
-      screen: 'customers-directory',
-      isSave: true,
-      fn: async () => issuePortalCredentials(session, cust.id),
-    });
-    setResetSubmitting(false);
+    try {
+      const res = await runLane1({
+        screen: 'customers-directory',
+        isSave: true,
+        fn: async () => issuePortalCredentials(session, cust.id),
+      });
 
-    if (!res.ok) {
-      setFeedback({ type: 'error', message: res.message || res.error || 'Failed to issue portal credentials.' });
-    } else if (!res.password) {
-      setFeedback({ type: 'error', message: 'Credential issuance returned empty credentials.' });
-    } else {
-      setCopied(false);
-      setResetModalData({
-        customer: cust,
-        newPassword: res.password,
-      });
-      setFeedback({
-        type: 'success',
-        message: `Customer portal credentials issued successfully for ${cust.fullName} (${cust.membershipNo}).`,
-      });
-      await loadData(session, page, search, statusFilter, false);
-      if (dossierCustomer && dossierCustomer.id === cust.id) {
-        setDossierCustomer({ ...dossierCustomer, credentialsPending: false });
+      if (!res.ok) {
+        setFeedback({ type: 'error', message: res.message || res.error || 'Failed to issue portal credentials.' });
+      } else if (!res.password) {
+        setFeedback({ type: 'error', message: 'Credential issuance returned empty credentials.' });
+      } else {
+        setCopied(false);
+        setResetModalData({
+          customer: cust,
+          newPassword: res.password,
+        });
+        setFeedback({
+          type: 'success',
+          message: `Customer portal credentials issued successfully for ${cust.fullName} (${cust.membershipNo}).`,
+        });
+        await loadData(session, page, search, statusFilter, false);
+        if (dossierCustomer && dossierCustomer.id === cust.id) {
+          setDossierCustomer({ ...dossierCustomer, credentialsPending: false });
+        }
       }
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: toSafeErrorMessage(err?.message || 'Failed to issue portal credentials.') });
+    } finally {
+      setResetSubmitting(false);
     }
   };
 
@@ -1241,7 +1281,7 @@ function CustomersDirectoryContent() {
                 <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
                   <div className="flex items-center gap-2.5">
                     {(() => {
-                      const memberAvatar = c.applicantPhotoUrl || null;
+                      const memberAvatar = !brokenAvatars[c.id] ? (c.applicantPhotoUrl || null) : null;
                       if (memberAvatar) {
                         return (
                           <div className="w-9 h-9 rounded-xl overflow-hidden border border-slate-200/90 shadow-xs shrink-0 ring-1 ring-slate-900/5 bg-white">
@@ -1249,6 +1289,8 @@ function CustomersDirectoryContent() {
                             <img
                               src={memberAvatar}
                               alt={c.fullName}
+                              crossOrigin="anonymous"
+                              onError={() => setBrokenAvatars((prev) => ({ ...prev, [c.id]: true }))}
                               className="w-full h-full object-cover"
                             />
                           </div>
@@ -1667,7 +1709,7 @@ function CustomersDirectoryContent() {
                     <td className="py-3.5 px-4 min-w-[220px]">
                       <div className="flex items-center gap-3">
                         {(() => {
-                          const memberAvatar = c.applicantPhotoUrl || null;
+                          const memberAvatar = !brokenAvatars[c.id] ? (c.applicantPhotoUrl || null) : null;
                           if (memberAvatar) {
                             return (
                               <div className="w-10 h-10 rounded-xl overflow-hidden border border-slate-200/90 shadow-xs shrink-0 ring-1 ring-slate-900/5 bg-white">
@@ -1675,6 +1717,8 @@ function CustomersDirectoryContent() {
                                 <img
                                   src={memberAvatar}
                                   alt={c.fullName}
+                                  crossOrigin="anonymous"
+                                  onError={() => setBrokenAvatars((prev) => ({ ...prev, [c.id]: true }))}
                                   className="w-full h-full object-cover"
                                 />
                               </div>
@@ -1798,7 +1842,7 @@ function CustomersDirectoryContent() {
                                       </button>
                                     ) : (
                                       <span
-                                        title="Only Super Admin or authorized Sub-Admin can assign payment plans"
+                                        title="Only authorized administrators can assign payment plans"
                                         className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded font-medium text-[9px] border border-slate-200"
                                       >
                                         <Clock className="w-2.5 h-2.5 text-slate-400" />
@@ -1983,7 +2027,8 @@ function CustomersDirectoryContent() {
             <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
               <div className="flex items-center gap-3">
                 {(() => {
-                  const memberAvatar = (dossierCustomerDetail as any)?.applicantPhotoUrl || dossierCustomer.applicantPhotoUrl || null;
+                  const rawAvatar = (dossierCustomerDetail as any)?.applicantPhotoUrl || dossierCustomer.applicantPhotoUrl || null;
+                  const memberAvatar = !brokenAvatars[dossierCustomer.id] ? rawAvatar : null;
                   if (memberAvatar) {
                     return (
                       <div className="w-10 h-10 rounded-xl overflow-hidden border border-slate-200/90 shadow-xs shrink-0 ring-1 ring-slate-900/5 bg-white">
@@ -1991,6 +2036,8 @@ function CustomersDirectoryContent() {
                         <img
                           src={memberAvatar}
                           alt={dossierCustomer.fullName}
+                          crossOrigin="anonymous"
+                          onError={() => setBrokenAvatars((prev) => ({ ...prev, [dossierCustomer.id]: true }))}
                           className="w-full h-full object-cover"
                         />
                       </div>
@@ -3086,21 +3133,28 @@ function CustomersDirectoryContent() {
                           if (!session || !deleteCustomerTarget) return;
                           setDeleteSubmitting(true);
                           const target = deleteCustomerTarget;
-                          const res = await runLane1({
-                            screen: 'customers-directory',
-                            isSave: true,
-                            fn: async () => deleteCustomer(session, target.id),
-                          });
-                          setDeleteSubmitting(false);
-                          setDeleteCustomerTarget(null);
-                          if (!res.ok) {
-                            setFeedback({ type: 'error', message: toSafeErrorMessage(res.message || res.error || 'Failed to delete member.') });
-                          } else {
-                            setFeedback({ type: 'success', message: `Member ${target.fullName} deleted successfully.` });
-                            if (dossierCustomer?.id === target.id) {
-                              setDossierCustomer(null);
+                          try {
+                            const res = await runLane1({
+                              screen: 'customers-directory',
+                              isSave: true,
+                              fn: async () => deleteCustomer(session, target.id),
+                            });
+                            setDeleteCustomerTarget(null);
+                            if (!res.ok) {
+                              setFeedback({ type: 'error', message: toSafeErrorMessage(res.message || res.error || 'Failed to delete member.') });
+                            } else {
+                              setFeedback({ type: 'success', message: `Member ${target.fullName} deleted successfully.` });
+                              clearCachePrefix('/customers');
+                              if (dossierCustomer?.id === target.id) {
+                                setDossierCustomer(null);
+                              }
+                              loadData(session, page, search, statusFilter, false);
                             }
-                            loadData(session, page, search, statusFilter, false);
+                          } catch (err: any) {
+                            setDeleteCustomerTarget(null);
+                            setFeedback({ type: 'error', message: toSafeErrorMessage(err?.message || 'Failed to delete member.') });
+                          } finally {
+                            setDeleteSubmitting(false);
                           }
                         }}
                         className="px-4 py-1.5 rounded-xl bg-rose-600 text-white font-bold hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer min-w-[130px] flex items-center justify-center gap-1.5"

@@ -77,17 +77,21 @@ export default function ReservationsPage() {
   useEffect(() => { blockRef.current = blockFilter; }, [blockFilter]);
   useEffect(() => { tabRef.current = activeTab; }, [activeTab]);
 
+  const isFirstSearchEffectRef = React.useRef(true);
+
   const loadData = useCallback(async (
     s: AdminSession,
-    p = page,
-    srch = search,
-    block = blockFilter,
-    tab = activeTab,
+    p = pageRef.current,
+    srch = searchRef.current,
+    block = blockRef.current,
+    tab = tabRef.current,
     isBackground = false,
     signalParam?: AbortSignal
   ) => {
     const adminId = s.adminId || s.username || 'admin';
     const cacheKey = `/reservations:${adminId}:page=${p}:size=${PAGE_SIZE}:search=${srch || ''}:block=${block}:status=${tab}`;
+
+    const currentReq = ++reqIdRef.current;
 
     const cached = getCache<{ reservations: ReservationWithConflict[], total: number }>(cacheKey, true);
     if (cached && cached.reservations && cached.reservations.length > 0) {
@@ -98,7 +102,6 @@ export default function ReservationsPage() {
       setLoading(true);
     }
 
-    const currentReq = ++reqIdRef.current;
     const fetcher = async (signal?: AbortSignal) => {
       return await getReservations(s, {
         search: srch,
@@ -106,7 +109,7 @@ export default function ReservationsPage() {
         status: tab,
         page: p,
         pageSize: PAGE_SIZE,
-      }, signal);
+      }, signalParam || signal);
     };
 
     try {
@@ -127,7 +130,7 @@ export default function ReservationsPage() {
       }
 
       if (!res || currentReq !== reqIdRef.current || tab !== tabRef.current) return;
-      if (res.error === 'REQUEST_ABORTED') return;
+      if (res.error === 'REQUEST_ABORTED' || signalParam?.aborted) return;
 
       if (res.ok) {
         if (!res.reservations || res.reservations.length === 0) {
@@ -174,23 +177,28 @@ export default function ReservationsPage() {
         setLoading(false);
       }
     }
-  }, [search, blockFilter, activeTab, page]);
+  }, []);
 
   useEffect(() => {
+    if (isFirstSearchEffectRef.current) {
+      isFirstSearchEffectRef.current = false;
+      return;
+    }
     const trimmed = searchInput.trim();
     const isSingleNonDigit = trimmed.length === 1 && !/^\d$/.test(trimmed);
     if (isSingleNonDigit) return; // 2-character minimum unless single digit
     const t = setTimeout(() => {
+      if (trimmed === searchRef.current) return;
       setSearch(trimmed);
       setPage(1);
       if (session) {
         if (filterAbortRef.current) filterAbortRef.current.abort();
         filterAbortRef.current = new AbortController();
-        loadData(session, 1, trimmed, blockFilter, activeTab, false, filterAbortRef.current.signal);
+        loadData(session, 1, trimmed, blockRef.current, tabRef.current, false, filterAbortRef.current.signal);
       }
     }, 250);
     return () => clearTimeout(t);
-  }, [searchInput]);
+  }, [searchInput, session, loadData]);
 
   useEffect(() => {
     syncQueryToUrl({
@@ -250,7 +258,7 @@ export default function ReservationsPage() {
       setSession(s);
       const canAccessBox1 = s.role === 'super_admin' || Boolean(s.permissions?.can_reserve && s.permissions?.can_book && s.permissions?.can_view_master_plan);
       if (canAccessBox1) {
-        loadData(s, 1, search, blockFilter, activeTab, false);
+        loadData(s, pageRef.current, searchRef.current, blockRef.current, tabRef.current, false);
       } else {
         setLoading(false);
       }
@@ -315,14 +323,15 @@ export default function ReservationsPage() {
     };
   }, [session, loadData]);
 
-  // Auto-refresh via polling using Lane 2
+  // Auto-refresh via 60s polling using Lane 2
   useEffect(() => {
     const intervalId = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       const s = getActiveAdminSession();
       if (s && searchRef.current === '' && blockRef.current === 'all' && tabRef.current === 'active') {
         loadData(s, pageRef.current, searchRef.current, blockRef.current, tabRef.current, true);
       }
-    }, 30000);
+    }, 60000);
 
     return () => clearInterval(intervalId);
   }, [loadData]);
@@ -350,7 +359,7 @@ export default function ReservationsPage() {
     const isSuperAdmin = session.role === 'super_admin';
 
     const confirmMsg = !isOwner && isSuperAdmin
-      ? `SUPER ADMIN OVERRIDE:\n\nAre you sure you want to release the reservation for ${r.customerName} on Plot ${r.plotNumber}?\n\nThis reservation was created by ${r.reservedByAdminName}. Your override will be recorded in the official audit ledger.`
+      ? `ADMIN OVERRIDE:\n\nAre you sure you want to release the reservation for ${r.customerName} on Plot ${r.plotNumber}?\n\nThis reservation was created by ${r.reservedByAdminName}. Your override will be recorded in the official audit ledger.`
       : `Are you sure you want to release the reservation for ${r.customerName} on Plot ${r.plotNumber}?\n\nThis will revoke the active token reservation and return the plot to Available inventory.`;
 
     if (!confirm(confirmMsg)) {
@@ -366,7 +375,8 @@ export default function ReservationsPage() {
       });
       if (res.ok) {
         setReservations((prev) => prev.map((item) => item.id === r.id ? { ...item, status: 'cancelled' } : item));
-        clearCachePrefix('GET:/reservations');
+        clearCachePrefix('/reservations:');
+        clearCachePrefix('/reservations');
         enqueueLane2(
           () => loadData(session, page, search, blockFilter, activeTab, true),
           'reservations-sync',
@@ -752,7 +762,7 @@ export default function ReservationsPage() {
                           r.reservedByAdminId === session.adminId
                             ? 'Release your reservation back to society inventory'
                             : session.role === 'super_admin'
-                              ? `Super Admin Override: Release ${r.reservedByAdminName}'s reservation`
+                              ? `Override: Release ${r.reservedByAdminName}'s reservation`
                               : `Only reserving admin (${r.reservedByAdminName}) can release`
                         }
                       >

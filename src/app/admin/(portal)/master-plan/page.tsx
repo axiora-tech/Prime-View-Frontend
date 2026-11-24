@@ -33,6 +33,7 @@ export default function MasterPlanPage() {
   const [session, setSession] = useState<AdminSession | null>(null);
   const [blocks, setBlocks] = useState<BlockSummary[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'map' | 'cards'>('map');
   const [imageLoaded, setImageLoaded] = useState<boolean>(false);
   const hasPrefetchedRef = React.useRef(false);
@@ -48,12 +49,19 @@ export default function MasterPlanPage() {
       });
       if (res && res.ok) {
         setBlocks((prev) => reconcileItems(prev, res.blocks, (b) => b.id));
+        setFetchError(null);
         setCache(`/master-plan:${s.adminId}`, res.blocks);
+      } else if (res && res.error !== 'REQUEST_ABORTED' && !isBackground) {
+        setFetchError((prev) => prev || 'Could not load master plan sectors. Please try again.');
       }
     } catch {
-      // request superseded or failed; do not paint
+      if (!isBackground) {
+        setFetchError((prev) => prev || 'Could not load master plan sectors. Please try again.');
+      }
     } finally {
-      setLoading(false);
+      if (!isBackground) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -119,7 +127,7 @@ export default function MasterPlanPage() {
     const channel = new BroadcastChannel('prime-view-sync');
     channel.onmessage = () => {
       const s = getActiveAdminSession();
-      if (s && (s.role === 'super_admin' || s.permissions?.can_view_master_plan)) {
+      if (s && (s.role === 'super_admin' || s.permissions?.can_view_master_plan || (s.permissions?.can_reserve && s.permissions?.can_book))) {
         loadBlocks(s, true);
       }
     };
@@ -308,6 +316,22 @@ export default function MasterPlanPage() {
           </div>
         </div>
       </div>
+
+      {/* Error Banner */}
+      {fetchError && (
+        <div className="bg-rose-50 border border-rose-200 rounded-2xl px-5 py-3.5 flex items-center justify-between gap-4 text-rose-800">
+          <div className="flex items-center gap-2.5 text-sm font-medium">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
+            <span>{fetchError}</span>
+          </div>
+          <button
+            onClick={() => session && loadBlocks(session, false)}
+            className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shrink-0 cursor-pointer transition-colors"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Level 1 View: Interactive Traced Overview Map vs Summary Cards */}
       {viewMode === 'map' ? (

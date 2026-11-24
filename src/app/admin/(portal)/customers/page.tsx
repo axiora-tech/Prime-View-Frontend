@@ -290,7 +290,7 @@ function CustomersPageContent() {
     setMounted(true);
   }, []);
 
-  const [session, setSession] = useState<AdminSession | null>(() => (typeof window === 'undefined' ? null : getActiveAdminSession()));
+  const [session, setSession] = useState<AdminSession | null>(null);
   const sessionRef = useRef<AdminSession | null>(session);
   const [loading, setLoading] = useState(false);
   const [completeTargetCustomer, setCompleteTargetCustomer] = useState<Customer | null>(null);
@@ -1613,136 +1613,149 @@ function CustomersPageContent() {
         pathAForm.plotId ||
         queryPlotId;
 
-      const res = await runLane1({
-        screen: 'customer-booking',
-        isSave: true,
-        fn: async () => setPaymentPlanForHeldPlot(session, setPlanCustomer.id, realPlotId, {
-          paymentType: pathAForm.paymentType,
-          installmentPlan,
-          paperInstallmentRef: pathAForm.paperInstallmentRef?.trim() || undefined,
-          plotPrice: finalPriceA,
-          applicantPhotoUrl: pathAForm.applicantPhotoUrl?.includes('placeholder') ? undefined : pathAForm.applicantPhotoUrl,
-        }),
-      });
+      try {
+        const res = await runLane1({
+          screen: 'customer-booking',
+          isSave: true,
+          fn: async () => setPaymentPlanForHeldPlot(session, setPlanCustomer.id, realPlotId, {
+            paymentType: pathAForm.paymentType,
+            installmentPlan,
+            paperInstallmentRef: pathAForm.paperInstallmentRef?.trim() || undefined,
+            plotPrice: finalPriceA,
+            applicantPhotoUrl: pathAForm.applicantPhotoUrl?.includes('placeholder') ? undefined : pathAForm.applicantPhotoUrl,
+          }),
+        });
 
-      if (!res.ok) {
-        if (res.error === 'BOOKING_NOT_FOUND' || res.message?.includes('No held booking')) {
-          const attachRes = await runLane1({
-            screen: 'customer-booking',
-            isSave: true,
-            fn: async () => addBookingToCustomer(session, {
-              customerId: setPlanCustomer.id,
-              plotId: realPlotId,
-              paymentType: pathAForm.paymentType,
-              paperInstallmentRef: pathAForm.paperInstallmentRef,
-              lockToken: queryLockToken || undefined,
-              reservationId: queryReservationId || undefined,
-              installmentPlan,
-              plotPrice: finalPriceA,
-              applicantPhotoUrl: pathAForm.applicantPhotoUrl?.includes('placeholder') ? undefined : pathAForm.applicantPhotoUrl,
-            }),
-          });
+        if (!res.ok) {
+          if (res.error === 'BOOKING_NOT_FOUND' || res.message?.includes('No held booking')) {
+            const attachRes = await runLane1({
+              screen: 'customer-booking',
+              isSave: true,
+              fn: async () => addBookingToCustomer(session, {
+                customerId: setPlanCustomer.id,
+                plotId: realPlotId,
+                paymentType: pathAForm.paymentType,
+                paperInstallmentRef: pathAForm.paperInstallmentRef,
+                lockToken: queryLockToken || undefined,
+                reservationId: queryReservationId || undefined,
+                installmentPlan,
+                plotPrice: finalPriceA,
+                applicantPhotoUrl: pathAForm.applicantPhotoUrl?.includes('placeholder') ? undefined : pathAForm.applicantPhotoUrl,
+              }),
+            });
 
-          if (!attachRes.ok) {
+            if (!attachRes.ok) {
+              handleMapPathAError(
+                attachRes.message || attachRes.error || 'Failed to attach plot to member.',
+                attachRes.fieldErrors,
+                attachRes.referenceId
+              );
+              return;
+            }
+          } else {
             handleMapPathAError(
-              attachRes.message || attachRes.error || 'Failed to attach plot to member.',
-              attachRes.fieldErrors,
-              attachRes.referenceId
+              res.message || res.error || 'Failed to assign payment plan.',
+              res.fieldErrors,
+              res.referenceId
             );
             return;
           }
-        } else {
-          handleMapPathAError(
-            res.message || res.error || 'Failed to assign payment plan.',
-            res.fieldErrors,
-            res.referenceId
-          );
-          return;
         }
-      }
 
-      const resPayload = res.data || res;
-      handleUnifiedRegistrationSuccess(
-        {
-          ...resPayload,
-          customer: setPlanCustomer,
-          receipt: resPayload.receipt || (res as any).receipt,
-        },
-        plot,
-        finalPriceA,
-        pathAForm.paymentType,
-        pathAForm.paperInstallmentRef,
-        installmentPlan,
-        `Official payment plan assigned to Plot ${plot.plotNumber} for ${setPlanCustomer.fullName}!`,
-        true // Existing member: receipt preview → agreement preview → customer directory, no credentials popup
-      );
-      setTimeout(() => {
-        loadInitialData();
-      }, 50);
-      return;
+        const resPayload = res.data || res;
+        handleUnifiedRegistrationSuccess(
+          {
+            ...resPayload,
+            customer: setPlanCustomer,
+            receipt: resPayload.receipt || (res as any).receipt,
+          },
+          plot,
+          finalPriceA,
+          pathAForm.paymentType,
+          pathAForm.paperInstallmentRef,
+          installmentPlan,
+          `Official payment plan assigned to Plot ${plot.plotNumber} for ${setPlanCustomer.fullName}!`,
+          true // Existing member: receipt preview → agreement preview → customer directory, no credentials popup
+        );
+        setTimeout(() => {
+          loadInitialData();
+        }, 50);
+        return;
+      } catch (err: any) {
+        handleMapPathAError(err?.message || 'Failed to assign payment plan.');
+        return;
+      } finally {
+        setPathASubmitting(false);
+      }
     }
 
     // If completing registration for a quick-booked member (CR 07 §5):
     if (completeTargetCustomer) {
       setPathASubmitting(true);
       setPathASuccess(false);
-      const res = await runLane1({
-        screen: 'customer-booking',
-        isSave: true,
-        fn: async () => completeMemberRegistration(session, {
-          customerId: completeTargetCustomer.id,
-          cnic: pathAForm.cnic ? formatCnic(pathAForm.cnic) : undefined,
-          plotId: pathAForm.plotId || queryPlotId,
-          city: memberCity,
-          membershipNo: pathAForm.membershipNo,
-          fatherOrHusbandName: pathAForm.fatherOrHusbandName,
-          phone: pathAForm.phone,
-          email: pathAForm.email || undefined,
-          mailingAddress: pathAForm.mailingAddress,
-          nokName: pathAForm.nokName,
-          nokCnic: pathAForm.nokCnic ? formatCnic(pathAForm.nokCnic) : pathAForm.nokCnic,
-          applicantPhotoUrl: pathAForm.applicantPhotoUrl?.includes('placeholder') ? undefined : pathAForm.applicantPhotoUrl,
-          cnicCopyUrl: pathAForm.cnicCopyUrl?.includes('placeholder') ? undefined : pathAForm.cnicCopyUrl,
-          nokCnicCopyUrl: pathAForm.nokCnicCopyUrl?.includes('placeholder') ? undefined : pathAForm.nokCnicCopyUrl,
-          portalPassword: pathAForm.portalPassword,
-          paymentType: pathAForm.paymentType,
-          paperInstallmentRef: pathAForm.paperInstallmentRef,
-          installmentPlan,
-          plotPrice: finalPriceA,
-        }),
-      });
+      try {
+        const res = await runLane1({
+          screen: 'customer-booking',
+          isSave: true,
+          fn: async () => completeMemberRegistration(session, {
+            customerId: completeTargetCustomer.id,
+            cnic: pathAForm.cnic ? formatCnic(pathAForm.cnic) : undefined,
+            plotId: pathAForm.plotId || queryPlotId,
+            city: memberCity,
+            membershipNo: pathAForm.membershipNo,
+            fatherOrHusbandName: pathAForm.fatherOrHusbandName,
+            phone: pathAForm.phone,
+            email: pathAForm.email || undefined,
+            mailingAddress: pathAForm.mailingAddress,
+            nokName: pathAForm.nokName,
+            nokCnic: pathAForm.nokCnic ? formatCnic(pathAForm.nokCnic) : pathAForm.nokCnic,
+            applicantPhotoUrl: pathAForm.applicantPhotoUrl?.includes('placeholder') ? undefined : pathAForm.applicantPhotoUrl,
+            cnicCopyUrl: pathAForm.cnicCopyUrl?.includes('placeholder') ? undefined : pathAForm.cnicCopyUrl,
+            nokCnicCopyUrl: pathAForm.nokCnicCopyUrl?.includes('placeholder') ? undefined : pathAForm.nokCnicCopyUrl,
+            portalPassword: pathAForm.portalPassword,
+            paymentType: pathAForm.paymentType,
+            paperInstallmentRef: pathAForm.paperInstallmentRef,
+            installmentPlan,
+            plotPrice: finalPriceA,
+          }),
+        });
 
-      if (!res.ok) {
-        if (res.details?.error === 'CNIC_EXISTS_DIFFERENT_MEMBER' && res.existingMember) {
-          setMergeCandidateModal({
-            open: true,
-            existingMember: res.existingMember,
-            message: res.message || `This CNIC belongs to ${res.existingMember.fullName} (${res.existingMember.membershipNo || 'No membership #'}).`,
-          });
-          setPathASubmitting(false);
+        if (!res.ok) {
+          if (res.details?.error === 'CNIC_EXISTS_DIFFERENT_MEMBER' && res.existingMember) {
+            setMergeCandidateModal({
+              open: true,
+              existingMember: res.existingMember,
+              message: res.message || `This CNIC belongs to ${res.existingMember.fullName} (${res.existingMember.membershipNo || 'No membership #'}).`,
+            });
+            return;
+          }
+          handleMapPathAError(
+            res.message || res.error || 'Failed to complete registration.',
+            res.fieldErrors,
+            res.referenceId
+          );
           return;
         }
-        handleMapPathAError(
-          res.message || res.error || 'Failed to complete registration.',
-          res.fieldErrors,
-          res.referenceId
-        );
-        return;
-      }
 
-      handleUnifiedRegistrationSuccess(
-        res,
-        plot,
-        finalPriceA,
-        pathAForm.paymentType,
-        pathAForm.paperInstallmentRef,
-        installmentPlan,
-        `Member registration completed successfully for ${res.customer?.fullName} on Plot ${plot.plotNumber}!`
-      );
-      setTimeout(() => {
-        loadInitialData();
-      }, 50);
-      return;
+        handleUnifiedRegistrationSuccess(
+          res,
+          plot,
+          finalPriceA,
+          pathAForm.paymentType,
+          pathAForm.paperInstallmentRef,
+          installmentPlan,
+          `Member registration completed successfully for ${res.customer?.fullName} on Plot ${plot.plotNumber}!`
+        );
+        setTimeout(() => {
+          loadInitialData();
+        }, 50);
+        return;
+      } catch (err: any) {
+        handleMapPathAError(err?.message || 'Failed to complete registration.');
+        return;
+      } finally {
+        setPathASubmitting(false);
+      }
     }
 
     // If a saved complete member was selected from LiveMemberPicker, attach plot to that member
@@ -1757,32 +1770,81 @@ function CustomersPageContent() {
 
       setPathASubmitting(true);
       setPathASuccess(false);
+      try {
+        const res = await runLane1({
+          screen: 'customer-booking',
+          isSave: true,
+          fn: async () => addBookingToCustomer(session, {
+            customerId: pathASelectedMember.id,
+            plotId: pathAForm.plotId || queryPlotId,
+            paymentType: pathAForm.paymentType,
+            paperInstallmentRef: pathAForm.paperInstallmentRef,
+            lockToken: queryLockToken || undefined,
+            reservationId: queryReservationId || undefined,
+            installmentPlan,
+            plotPrice: finalPriceA,
+            applicantPhotoUrl: pathAForm.applicantPhotoUrl?.includes('placeholder') ? undefined : pathAForm.applicantPhotoUrl,
+            nokName: pathAForm.nokName?.trim() || undefined,
+            nokCnic: pathAForm.nokCnic?.replace(/\D/g, '') || undefined,
+            fatherOrHusbandName: pathAForm.fatherOrHusbandName?.trim() || undefined,
+            mailingAddress: pathAForm.mailingAddress?.trim() || undefined,
+            city: memberCity?.trim() || undefined,
+            phone: pathAForm.phone?.trim() || undefined,
+            email: pathAForm.email?.trim() || undefined,
+          }),
+        });
+
+        if (!res.ok) {
+          handleMapPathAError(
+            res.message || res.error || 'Failed to attach plot to member.',
+            res.fieldErrors,
+            res.referenceId
+          );
+          return;
+        }
+
+        handleUnifiedRegistrationSuccess(
+          res,
+          plot,
+          finalPriceA,
+          pathAForm.paymentType,
+          pathAForm.paperInstallmentRef,
+          installmentPlan,
+          `Plot ${plot.plotNumber} successfully added to member ${pathASelectedMember.fullName} (${pathASelectedMember.membershipNo})!`
+        );
+        loadInitialData();
+        return;
+      } catch (err: any) {
+        handleMapPathAError(err?.message || 'Failed to attach plot to member.');
+        return;
+      } finally {
+        setPathASubmitting(false);
+      }
+    }
+
+    setPathASubmitting(true);
+    setPathASuccess(false);
+    try {
       const res = await runLane1({
         screen: 'customer-booking',
         isSave: true,
-        fn: async () => addBookingToCustomer(session, {
-          customerId: pathASelectedMember.id,
-          plotId: pathAForm.plotId || queryPlotId,
-          paymentType: pathAForm.paymentType,
-          paperInstallmentRef: pathAForm.paperInstallmentRef,
+        fn: async () => createCustomerWithBooking(session, {
+          ...pathAForm,
+          customerId: undefined,
+          cnic: formatCnic(pathAForm.cnic),
+          nokCnic: formatCnic(pathAForm.nokCnic),
           lockToken: queryLockToken || undefined,
           reservationId: queryReservationId || undefined,
           installmentPlan,
+          portalPassword: canIssueCreds ? pathAForm.portalPassword : '',
           plotPrice: finalPriceA,
-          applicantPhotoUrl: pathAForm.applicantPhotoUrl?.includes('placeholder') ? undefined : pathAForm.applicantPhotoUrl,
-          nokName: pathAForm.nokName?.trim() || undefined,
-          nokCnic: pathAForm.nokCnic?.replace(/\D/g, '') || undefined,
-          fatherOrHusbandName: pathAForm.fatherOrHusbandName?.trim() || undefined,
-          mailingAddress: pathAForm.mailingAddress?.trim() || undefined,
-          city: memberCity?.trim() || undefined,
-          phone: pathAForm.phone?.trim() || undefined,
-          email: pathAForm.email?.trim() || undefined,
         }),
       });
 
       if (!res.ok) {
+        // NOTE: Form values are preserved on failure per specification!
         handleMapPathAError(
-          res.message || res.error || 'Failed to attach plot to member.',
+          res.message || res.error || 'Failed to complete booking.',
           res.fieldErrors,
           res.referenceId
         );
@@ -1796,90 +1858,55 @@ function CustomersPageContent() {
         pathAForm.paymentType,
         pathAForm.paperInstallmentRef,
         installmentPlan,
-        `Plot ${plot.plotNumber} successfully added to member ${pathASelectedMember.fullName} (${pathASelectedMember.membershipNo})!`
+        `Booking successfully created for ${res.customer?.fullName} on Plot ${plot.plotNumber}!`
       );
+
+      // Reset Form so there is no stale data in it
+      setPathAForm({
+        plotId: '',
+        paymentType: 'installment',
+        paperInstallmentRef: '',
+        membershipNo: `PV-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
+        fullName: '',
+        fatherOrHusbandName: '',
+        cnic: '',
+        phone: '',
+        email: '',
+        mailingAddress: '',
+        nokName: '',
+        nokCnic: '',
+        applicantPhotoUrl: '/media/placeholder-applicant.jpg',
+        cnicCopyUrl: '/media/placeholder-cnic.jpg',
+        nokCnicCopyUrl: '/media/placeholder-nok.jpg',
+        portalPassword: '',
+      });
+      setSelectedPlotA(null);
+      setLockedPlot(null);
+      setIsLockedFromMap(false);
+      setDocFiles({});
+      setPathASelectedMember(null);
+      setMemberCity('');
       loadInitialData();
-      return;
+    } catch (err: any) {
+      handleMapPathAError(err?.message || 'Failed to complete booking.');
+    } finally {
+      setPathASubmitting(false);
     }
-
-    setPathASubmitting(true);
-    setPathASuccess(false);
-    const res = await runLane1({
-      screen: 'customer-booking',
-      isSave: true,
-      fn: async () => createCustomerWithBooking(session, {
-        ...pathAForm,
-        customerId: undefined,
-        cnic: formatCnic(pathAForm.cnic),
-        nokCnic: formatCnic(pathAForm.nokCnic),
-        lockToken: queryLockToken || undefined,
-        reservationId: queryReservationId || undefined,
-        installmentPlan,
-        portalPassword: canIssueCreds ? pathAForm.portalPassword : '',
-        plotPrice: finalPriceA,
-      }),
-    });
-
-    if (!res.ok) {
-      // NOTE: Form values are preserved on failure per specification!
-      handleMapPathAError(
-        res.message || res.error || 'Failed to complete booking.',
-        res.fieldErrors,
-        res.referenceId
-      );
-      return;
-    }
-
-    handleUnifiedRegistrationSuccess(
-      res,
-      plot,
-      finalPriceA,
-      pathAForm.paymentType,
-      pathAForm.paperInstallmentRef,
-      installmentPlan,
-      `Booking successfully created for ${res.customer?.fullName} on Plot ${plot.plotNumber}!`
-    );
-
-    // Reset Form so there is no stale data in it
-    setPathAForm({
-      plotId: '',
-      paymentType: 'installment',
-      paperInstallmentRef: '',
-      membershipNo: `PV-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
-      fullName: '',
-      fatherOrHusbandName: '',
-      cnic: '',
-      phone: '',
-      email: '',
-      mailingAddress: '',
-      nokName: '',
-      nokCnic: '',
-      applicantPhotoUrl: '/media/placeholder-applicant.jpg',
-      cnicCopyUrl: '/media/placeholder-cnic.jpg',
-      nokCnicCopyUrl: '/media/placeholder-nok.jpg',
-      portalPassword: '',
-    });
-    setSelectedPlotA(null);
-    setLockedPlot(null);
-    setIsLockedFromMap(false);
-    setDocFiles({});
-    setPathASelectedMember(null);
-    setMemberCity('');
-    loadInitialData();
   };
 
   const handleConfirmMerge = async () => {
     const targetPlot = selectedPlotA || lockedPlot || initialPlot;
     if (!mergeCandidateModal || !completeTargetCustomer || !session || !targetPlot) return;
-    setPathASubmitting(true);
-    const existingMember = mergeCandidateModal.existingMember;
-    setMergeCandidateModal(null);
 
     const finalPrice = toPlainNumber(totalPaymentA) || toPlainNumber(targetPlot.price) || 0;
     if (pathAForm.paymentType === 'installment' && isInvalidA) {
       setFeedback({ type: 'error', message: 'Please correct the installment plan percentages before saving. Down payment cannot be negative and monthly pool must be greater than 0%.' });
       return;
     }
+
+    setPathASubmitting(true);
+    const existingMember = mergeCandidateModal.existingMember;
+    setMergeCandidateModal(null);
 
     let planConfig: any = undefined;
     if (pathAForm.paymentType === 'installment') {
@@ -1891,57 +1918,62 @@ function CustomersPageContent() {
       };
     }
 
-    const res = await runLane1({
-      screen: 'customer-booking',
-      isSave: true,
-      fn: async () => completeMemberRegistration(session, {
-        customerId: completeTargetCustomer.id,
-        cnic: pathAForm.cnic ? formatCnic(pathAForm.cnic) : undefined,
-        plotId: pathAForm.plotId || queryPlotId,
-        city: memberCity,
-        membershipNo: existingMember.membershipNo || pathAForm.membershipNo,
-        fatherOrHusbandName: pathAForm.fatherOrHusbandName,
-        phone: pathAForm.phone,
-        email: pathAForm.email || undefined,
-        mailingAddress: pathAForm.mailingAddress,
-        nokName: pathAForm.nokName,
-        nokCnic: pathAForm.nokCnic ? formatCnic(pathAForm.nokCnic) : pathAForm.nokCnic,
-        applicantPhotoUrl: pathAForm.applicantPhotoUrl?.includes('placeholder') ? undefined : pathAForm.applicantPhotoUrl,
-        cnicCopyUrl: pathAForm.cnicCopyUrl?.includes('placeholder') ? undefined : pathAForm.cnicCopyUrl,
-        nokCnicCopyUrl: pathAForm.nokCnicCopyUrl?.includes('placeholder') ? undefined : pathAForm.nokCnicCopyUrl,
-        portalPassword: pathAForm.portalPassword,
-        paymentType: pathAForm.paymentType,
-        paperInstallmentRef: pathAForm.paperInstallmentRef,
-        installmentPlan: planConfig,
-        plotPrice: finalPrice,
-        linkToCustomerId: existingMember.id,
-        confirmMerge: true,
-      }),
-    });
+    try {
+      const res = await runLane1({
+        screen: 'customer-booking',
+        isSave: true,
+        fn: async () => completeMemberRegistration(session, {
+          customerId: completeTargetCustomer.id,
+          cnic: pathAForm.cnic ? formatCnic(pathAForm.cnic) : undefined,
+          plotId: pathAForm.plotId || queryPlotId,
+          city: memberCity,
+          membershipNo: existingMember.membershipNo || pathAForm.membershipNo,
+          fatherOrHusbandName: pathAForm.fatherOrHusbandName,
+          phone: pathAForm.phone,
+          email: pathAForm.email || undefined,
+          mailingAddress: pathAForm.mailingAddress,
+          nokName: pathAForm.nokName,
+          nokCnic: pathAForm.nokCnic ? formatCnic(pathAForm.nokCnic) : pathAForm.nokCnic,
+          applicantPhotoUrl: pathAForm.applicantPhotoUrl?.includes('placeholder') ? undefined : pathAForm.applicantPhotoUrl,
+          cnicCopyUrl: pathAForm.cnicCopyUrl?.includes('placeholder') ? undefined : pathAForm.cnicCopyUrl,
+          nokCnicCopyUrl: pathAForm.nokCnicCopyUrl?.includes('placeholder') ? undefined : pathAForm.nokCnicCopyUrl,
+          portalPassword: pathAForm.portalPassword,
+          paymentType: pathAForm.paymentType,
+          paperInstallmentRef: pathAForm.paperInstallmentRef,
+          installmentPlan: planConfig,
+          plotPrice: finalPrice,
+          linkToCustomerId: existingMember.id,
+          confirmMerge: true,
+        }),
+      });
 
-    if (!res.ok) {
-      handleMapPathAError(
-        res.message || res.error || 'Failed to complete registration.',
-        res.fieldErrors,
-        res.referenceId
+      if (!res.ok) {
+        handleMapPathAError(
+          res.message || res.error || 'Failed to complete registration.',
+          res.fieldErrors,
+          res.referenceId
+        );
+        return;
+      }
+
+      handleUnifiedRegistrationSuccess(
+        res,
+        targetPlot,
+        finalPrice,
+        pathAForm.paymentType,
+        pathAForm.paperInstallmentRef,
+        planConfig,
+        `Booking successfully merged and registered under ${res.customer?.fullName} (${res.customer?.membershipNo})!`
       );
+
+      setTimeout(() => {
+        loadInitialData();
+      }, 50);
+    } catch (err: any) {
+      handleMapPathAError(err?.message || 'Failed to complete registration.');
+    } finally {
       setPathASubmitting(false);
-      return;
     }
-
-    handleUnifiedRegistrationSuccess(
-      res,
-      targetPlot,
-      finalPrice,
-      pathAForm.paymentType,
-      pathAForm.paperInstallmentRef,
-      planConfig,
-      `Booking successfully merged and registered under ${res.customer?.fullName} (${res.customer?.membershipNo})!`
-    );
-
-    setTimeout(() => {
-      loadInitialData();
-    }, 50);
   };
 
   // ----------------------------------------------------
@@ -2147,25 +2179,42 @@ function CustomersPageContent() {
 
     setPathBSubmitting(true);
     setPathBSuccess(false);
-    let res: any;
-    if (querySetPlanCustomer || setPlanCustomer) {
-      const targetCustId = selectedCustomer.id || querySetPlanCustomer;
-      res = await runLane1({
-        screen: 'customer-booking',
-        isSave: true,
-        fn: async () => setPaymentPlanForHeldPlot(session, targetCustId, pathBPlotId, {
-          paymentType: pathBPaymentType,
-          installmentPlan,
-          paperInstallmentRef: pathBPaperRef?.trim() || undefined,
-          plotPrice: finalPriceB,
-        }),
-      });
-      if (!res.ok && (res.error === 'BOOKING_NOT_FOUND' || res.message?.includes('No held booking'))) {
+    try {
+      let res: any;
+      if (querySetPlanCustomer || setPlanCustomer) {
+        const targetCustId = selectedCustomer.id || querySetPlanCustomer;
+        res = await runLane1({
+          screen: 'customer-booking',
+          isSave: true,
+          fn: async () => setPaymentPlanForHeldPlot(session, targetCustId, pathBPlotId, {
+            paymentType: pathBPaymentType,
+            installmentPlan,
+            paperInstallmentRef: pathBPaperRef?.trim() || undefined,
+            plotPrice: finalPriceB,
+          }),
+        });
+        if (!res.ok && (res.error === 'BOOKING_NOT_FOUND' || res.message?.includes('No held booking'))) {
+          res = await runLane1({
+            screen: 'customer-booking',
+            isSave: true,
+            fn: async () => addBookingToCustomer(session, {
+              customerId: targetCustId,
+              plotId: pathBPlotId,
+              paymentType: pathBPaymentType,
+              paperInstallmentRef: pathBPaperRef,
+              lockToken: queryLockToken || undefined,
+              reservationId: queryReservationId || undefined,
+              installmentPlan,
+              plotPrice: finalPriceB,
+            }),
+          });
+        }
+      } else {
         res = await runLane1({
           screen: 'customer-booking',
           isSave: true,
           fn: async () => addBookingToCustomer(session, {
-            customerId: targetCustId,
+            customerId: selectedCustomer.id,
             plotId: pathBPlotId,
             paymentType: pathBPaymentType,
             paperInstallmentRef: pathBPaperRef,
@@ -2176,70 +2225,56 @@ function CustomersPageContent() {
           }),
         });
       }
-    } else {
-      res = await runLane1({
-        screen: 'customer-booking',
-        isSave: true,
-        fn: async () => addBookingToCustomer(session, {
-          customerId: selectedCustomer.id,
-          plotId: pathBPlotId,
-          paymentType: pathBPaymentType,
-          paperInstallmentRef: pathBPaperRef,
-          lockToken: queryLockToken || undefined,
-          reservationId: queryReservationId || undefined,
-          installmentPlan,
-          plotPrice: finalPriceB,
-        }),
+
+      if (!res.ok) {
+        // NOTE: Form values are preserved on failure per specification!
+        handleMapPathBError(
+          res.message || res.error || 'Failed to attach booking.',
+          res.fieldErrors,
+          res.referenceId
+        );
+        return;
+      }
+
+      // Mark committed to avoid unmount lock release
+      setPathBSuccess(true);
+      isCommittedRef.current = true;
+
+      setFeedback({
+        type: 'success',
+        message: `Additional plot ${plot.plotNumber} successfully booked for ${selectedCustomer.fullName}!`,
       });
+
+      if (res.receipt) {
+        setDownPaymentReceiptModal(res.receipt);
+      } else {
+        setDownPaymentReceiptModal(null);
+      }
+
+      // Open Printable Agreement Modal
+      setAgreementModal({
+        open: true,
+        customer: selectedCustomer as any,
+        plot: res.plot || { ...plot, price: finalPriceB },
+        paymentType: pathBPaymentType,
+        paperRef: pathBPaperRef,
+        bookingDate: new Date().toLocaleDateString('en-GB'),
+        installmentPlan,
+      });
+
+      // Reset Path B selection if not query mode
+      if (!queryPlotId) {
+        setSelectedCustomer(null);
+        setIsCustomerConfirmed(false);
+        setPathBPlotId('');
+        setSelectedPlotB(null);
+      }
+      loadInitialData();
+    } catch (err: any) {
+      handleMapPathBError(err?.message || 'Failed to attach booking.');
+    } finally {
+      setPathBSubmitting(false);
     }
-
-    if (!res.ok) {
-      // NOTE: Form values are preserved on failure per specification!
-      handleMapPathBError(
-        res.message || res.error || 'Failed to attach booking.',
-        res.fieldErrors,
-        res.referenceId
-      );
-      return;
-    }
-
-    // Mark committed to avoid unmount lock release
-    setPathBSubmitting(false);
-    setPathBSuccess(true);
-    isCommittedRef.current = true;
-
-    setFeedback({
-      type: 'success',
-      message: `Additional plot ${plot.plotNumber} successfully booked for ${selectedCustomer.fullName}!`,
-    });
-
-
-
-    if (res.receipt) {
-      setDownPaymentReceiptModal(res.receipt);
-    } else {
-      setDownPaymentReceiptModal(null);
-    }
-
-    // Open Printable Agreement Modal
-    setAgreementModal({
-      open: true,
-      customer: selectedCustomer as any,
-      plot: res.plot || { ...plot, price: finalPriceB },
-      paymentType: pathBPaymentType,
-      paperRef: pathBPaperRef,
-      bookingDate: new Date().toLocaleDateString('en-GB'),
-      installmentPlan,
-    });
-
-    // Reset Path B selection if not query mode
-    if (!queryPlotId) {
-      setSelectedCustomer(null);
-      setIsCustomerConfirmed(false);
-      setPathBPlotId('');
-      setSelectedPlotB(null);
-    }
-    loadInitialData();
   };
 
   // ----------------------------------------------------
@@ -2318,67 +2353,72 @@ function CustomersPageContent() {
     if (!plot) return;
 
     setSubAdminSubmitting(true);
-    const res = await runLane1({
-      screen: 'customer-booking',
-      isSave: true,
-      fn: async () => createMinimalBooking(session, {
-        plotId: plot!.id,
-        customerName: subAdminForm.customerName,
-        cnic: subAdminForm.cnic,
-        city: effectiveCity,
-        nokCnic: effectiveNokCnic,
-        lockToken: queryLockToken || undefined,
-        reservationId: queryReservationId || undefined,
-        customerId: subAdminSelectedMember?.id || subAdminForm.customerId || undefined,
-        plotPrice: parsedSubAdminPrice,
-      }),
-    });
-    setSubAdminSubmitting(false);
+    try {
+      const res = await runLane1({
+        screen: 'customer-booking',
+        isSave: true,
+        fn: async () => createMinimalBooking(session, {
+          plotId: plot!.id,
+          customerName: subAdminForm.customerName,
+          cnic: subAdminForm.cnic,
+          city: effectiveCity,
+          nokCnic: effectiveNokCnic,
+          lockToken: queryLockToken || undefined,
+          reservationId: queryReservationId || undefined,
+          customerId: subAdminSelectedMember?.id || subAdminForm.customerId || undefined,
+          plotPrice: parsedSubAdminPrice,
+        }),
+      });
 
-    if (!res.ok) {
-      const msg = res.message || res.error || 'Failed to complete quick booking.';
-      const lower = msg.toLowerCase();
-      let failedField = '';
-      if (lower.includes('cnic') && (lower.includes('nok') || lower.includes('kin') || lower.includes('nominee'))) {
-        setSubAdminFieldErrors((prev) => ({ ...prev, nokCnic: msg }));
-        failedField = 'subAdmin_nokCnic';
-      } else if (lower.includes('cnic')) {
-        setSubAdminFieldErrors((prev) => ({ ...prev, cnic: msg }));
-        failedField = 'subAdmin_cnic';
-      } else if (lower.includes('price')) {
-        setSubAdminFieldErrors((prev) => ({ ...prev, price: msg }));
-        failedField = 'subAdmin_price';
-      } else if (lower.includes('city')) {
-        setSubAdminFieldErrors((prev) => ({ ...prev, city: msg }));
-        failedField = 'subAdmin_city';
-      } else if (lower.includes('applicant') || (lower.includes('name') && !lower.includes('went wrong'))) {
-        setSubAdminFieldErrors((prev) => ({ ...prev, customerName: msg }));
-        failedField = 'subAdmin_customerName';
-      } else if (lower.includes('plot') || lower.includes('lock') || lower.includes('block')) {
-        setSubAdminFieldErrors((prev) => ({ ...prev, plot: msg }));
-        setSubAdminPlotError(msg);
-        failedField = 'subAdmin_plot';
-      } else {
-        setFeedback({ type: 'error', message: msg });
+      if (!res.ok) {
+        const msg = res.message || res.error || 'Failed to complete quick booking.';
+        const lower = msg.toLowerCase();
+        let failedField = '';
+        if (lower.includes('cnic') && (lower.includes('nok') || lower.includes('kin') || lower.includes('nominee'))) {
+          setSubAdminFieldErrors((prev) => ({ ...prev, nokCnic: msg }));
+          failedField = 'subAdmin_nokCnic';
+        } else if (lower.includes('cnic')) {
+          setSubAdminFieldErrors((prev) => ({ ...prev, cnic: msg }));
+          failedField = 'subAdmin_cnic';
+        } else if (lower.includes('price')) {
+          setSubAdminFieldErrors((prev) => ({ ...prev, price: msg }));
+          failedField = 'subAdmin_price';
+        } else if (lower.includes('city')) {
+          setSubAdminFieldErrors((prev) => ({ ...prev, city: msg }));
+          failedField = 'subAdmin_city';
+        } else if (lower.includes('applicant') || (lower.includes('name') && !lower.includes('went wrong'))) {
+          setSubAdminFieldErrors((prev) => ({ ...prev, customerName: msg }));
+          failedField = 'subAdmin_customerName';
+        } else if (lower.includes('plot') || lower.includes('lock') || lower.includes('block')) {
+          setSubAdminFieldErrors((prev) => ({ ...prev, plot: msg }));
+          setSubAdminPlotError(msg);
+          failedField = 'subAdmin_plot';
+        } else {
+          setFeedback({ type: 'error', message: msg });
+        }
+        if (failedField) {
+          setTimeout(() => scrollToField(failedField), 50);
+        }
+        return;
       }
-      if (failedField) {
-        setTimeout(() => scrollToField(failedField), 50);
+
+      isCommittedRef.current = true;
+      setFeedback({
+        type: 'success',
+        message: `Quick booking successfully created for ${res.customer?.fullName} on Plot ${plot.plotNumber} (Booked - Pending Formalities)!`,
+      });
+
+      setSubAdminForm({ customerName: '', cnic: '', city: '', nokCnic: '', customerId: '', price: '' });
+      setSubAdminSelectedMember(null);
+      if (!queryPlotId) {
+        setSubAdminPlotId('');
       }
-      return;
+      loadInitialData();
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: toSafeErrorMessage(err?.message || 'Failed to complete quick booking.') });
+    } finally {
+      setSubAdminSubmitting(false);
     }
-
-    isCommittedRef.current = true;
-    setFeedback({
-      type: 'success',
-      message: `Quick booking successfully created for ${res.customer?.fullName} on Plot ${plot.plotNumber} (Booked - Pending Formalities)!`,
-    });
-
-    setSubAdminForm({ customerName: '', cnic: '', city: '', nokCnic: '', customerId: '', price: '' });
-    setSubAdminSelectedMember(null);
-    if (!queryPlotId) {
-      setSubAdminPlotId('');
-    }
-    loadInitialData();
   };
 
   // ----------------------------------------------------
@@ -3576,7 +3616,7 @@ function CustomersPageContent() {
                     </label>
                     {session?.role === 'super_admin' ? (
                       <span className="text-[9px] text-indigo-700 font-bold bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200">
-                        Super Admin Configurable
+                        Administrator Configurable
                       </span>
                     ) : (
                       <span className="text-[9px] text-slate-400 font-medium flex items-center gap-0.5">
@@ -4587,7 +4627,7 @@ function CustomersPageContent() {
                       <span className="text-xs font-bold text-slate-700">Payment Breakdown Percentages</span>
                       {session?.role === 'super_admin' ? (
                         <span className="text-[9px] text-indigo-700 font-bold bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200">
-                          Super Admin Configurable
+                          Administrator Configurable
                         </span>
                       ) : (
                         <span className="text-[9px] text-slate-400 font-medium flex items-center gap-0.5">
@@ -5181,7 +5221,7 @@ function CustomersPageContent() {
                     })!`
                   : `Booking request successfully submitted for Plot ${
                       (lockedPlot || selectedPlotA || selectedPlotB || initialPlot)?.plotNumber
-                    }! Pending Super Admin approval.`,
+                    }! Pending Administrator approval.`,
             });
             setTimeout(() => {
               router.push('/admin/customers');

@@ -104,8 +104,9 @@ export const MemberSidebar: React.FC<MemberSidebarProps> = ({ isOpen, onClose })
     };
 
     const intervalId = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       refreshUnreadCount();
-    }, 30000);
+    }, 60000);
 
     return () => {
       channel.close();

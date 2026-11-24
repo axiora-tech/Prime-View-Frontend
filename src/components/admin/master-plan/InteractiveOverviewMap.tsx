@@ -183,7 +183,7 @@ export default function InteractiveOverviewMap({ session, blocks, onImageLoad }:
                       {hoveredRegion.name}
                     </div>
                     <p className="mt-1 text-[11px] text-slate-400 leading-relaxed">
-                      Outside your assigned administrative jurisdiction. Contact Super Admin for authorization.
+                      Outside your assigned administrative jurisdiction. Contact an Administrator for authorization.
                     </p>
                   </div>
                 );

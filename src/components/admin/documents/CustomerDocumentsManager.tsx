@@ -76,32 +76,42 @@ export default function CustomerDocumentsManager({
     return list;
   }, [documents, applicantPhotoUrl, customerId]);
 
+  const documentsLengthRef = React.useRef(documents.length);
+  documentsLengthRef.current = documents.length;
+
   const canUpload = !readOnly && (session.role === 'super_admin' || Boolean(session.permissions?.can_create_customer));
 
-  const loadDocs = useCallback(async () => {
+  const loadDocs = useCallback(async (isBackground = false) => {
     if (!customerId) return;
-    setLoading(true);
+    if (!isBackground && documentsLengthRef.current === 0) {
+      setLoading(true);
+    }
     try {
       const res = await getCustomerDocuments(session, customerId);
       if (res.ok) {
         setDocuments(res.documents);
-      } else {
+      } else if (!isBackground) {
         setActionError(res.message || 'Failed to load customer documents.');
       }
     } catch {
-      setActionError('An error occurred while loading documents.');
+      if (!isBackground) {
+        setActionError('An error occurred while loading documents.');
+      }
     } finally {
-      setLoading(false);
+      if (!isBackground) {
+        setLoading(false);
+      }
     }
   }, [customerId, session]);
 
   useEffect(() => {
-    loadDocs();
+    loadDocs(false);
 
-    // Auto-refresh via polling
+    // Auto-refresh via 60s polling (only when tab visible, preserving loaded docs on failure)
     const intervalId = setInterval(() => {
-      loadDocs();
-    }, 30000);
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      loadDocs(true);
+    }, 60000);
 
     return () => clearInterval(intervalId);
   }, [loadDocs]);

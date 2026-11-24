@@ -68,39 +68,83 @@ const inFlightRequests = new Map<string, Promise<any>>();
 
 export async function fetchWith60sCache<T>(
   key: string,
-  fetcher: () => Promise<T>
+  fetcher: () => Promise<T>,
+  signal?: AbortSignal
 ): Promise<T> {
+  if (signal?.aborted) {
+    throw new Error('REQUEST_ABORTED');
+  }
+
   const cached = getCache<T>(key);
   if (cached !== null) {
     return cached;
   }
 
-  if (inFlightRequests.has(key)) {
-    return inFlightRequests.get(key) as Promise<T>;
+  let promise = inFlightRequests.get(key) as Promise<T> | undefined;
+  if (!promise) {
+    promise = (async () => {
+      try {
+        const data = await fetcher();
+        if (
+          data !== undefined &&
+          data !== null &&
+          (data as any)?.error !== 'REQUEST_ABORTED' &&
+          (data as any)?.ok !== false
+        ) {
+          setCache(key, data);
+        }
+        return data;
+      } catch (err: any) {
+        if (
+          err?.message === 'MEMBER_SESSION_EXPIRED' ||
+          err?.message === 'UNAUTHORIZED' ||
+          err?.message === 'REQUEST_ABORTED'
+        ) {
+          throw err;
+        }
+        // Keep existing data in cache on background/transient failure
+        const existing = cache.get(key);
+        if (existing) {
+          return existing.data as T;
+        }
+        throw err;
+      } finally {
+        inFlightRequests.delete(key);
+      }
+    })();
+
+    inFlightRequests.set(key, promise);
+    requestLanes.registerLane2InFlight(key, promise);
   }
 
-  const promise = (async () => {
-    try {
-      const data = await fetcher();
-      if (data !== undefined && data !== null && (data as any)?.error !== 'REQUEST_ABORTED') {
-        setCache(key, data);
-      }
-      return data;
-    } catch (err) {
-      // Keep existing data in cache on background failure
-      const existing = cache.get(key);
-      if (existing) {
-        return existing.data as T;
-      }
-      throw err;
-    } finally {
-      inFlightRequests.delete(key);
-    }
-  })();
+  if (!signal) {
+    return promise;
+  }
 
-  inFlightRequests.set(key, promise);
-  requestLanes.registerLane2InFlight(key, promise);
-  return promise;
+  return await new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(new Error('REQUEST_ABORTED'));
+    };
+    if (signal.aborted) {
+      reject(new Error('REQUEST_ABORTED'));
+      return;
+    }
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise!.then(
+      (val) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(val);
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort);
+        if (err?.message === 'REQUEST_ABORTED' && !signal.aborted) {
+          fetchWith60sCache(key, fetcher, signal).then(resolve, reject);
+          return;
+        }
+        reject(err);
+      }
+    );
+  });
 }
 
 export function generateCacheKey(method: string, path: string, subject: string) {

@@ -13,12 +13,12 @@ import {
   getCustomerReceipts,
   getCachedMemberReceipts,
   submitPaymentReceipt,
+  uploadReceiptFileToStorage,
   isExecutableReceiptFile,
   DISALLOWED_EXECUTABLE_MESSAGE,
 } from '@/lib/dal/receipts';
 import { getActiveSession } from '@/lib/dal/auth';
 import { runLane1, runLane2 } from '@/lib/requestLanes';
-import { compressAndEncodeReceipt } from '@/lib/utils/imageCompression';
 import { toSafeErrorMessage } from '@/lib/safeError';
 import {
   OfficialA4PaymentSlip,
@@ -133,11 +133,12 @@ function SubmittedReceiptsContent() {
   }, [bottomNotice]);
 
   const loadReceiptsData = useCallback(async (isBackground = false) => {
+    let fgSignal: AbortSignal | undefined;
     if (!isBackground) {
       if (abortRef.current) abortRef.current.abort();
       abortRef.current = new AbortController();
+      fgSignal = abortRef.current.signal;
     }
-    const currentSignal = abortRef.current?.signal;
     const session = getActiveSession();
     const customerId = session?.customerId || profile?.id;
     if (!customerId) return;
@@ -155,13 +156,13 @@ function SubmittedReceiptsContent() {
       const runner = isBackground
         ? (fn: (signal?: AbortSignal) => Promise<any>) => runLane2({ screen: 'member-submitted-receipts', isRefresh: true, fn })
         : (fn: (signal?: AbortSignal) => Promise<any>) => runLane1({ screen: 'member-submitted-receipts', fn });
-      const data = await runner(async (signal) => getCustomerReceipts(customerId, currentSignal || signal));
+      const data = await runner(async (signal) => getCustomerReceipts(customerId, isBackground ? signal : (fgSignal || signal)));
       if (Array.isArray(data)) {
         setReceipts(data);
         setFetchError(null);
       }
     } catch (err: any) {
-      if (err?.message !== 'REQUEST_SUPERSEDED') {
+      if (err?.message !== 'REQUEST_SUPERSEDED' && err?.message !== 'REQUEST_ABORTED' && err?.name !== 'AbortError') {
         const msg = toSafeErrorMessage(err?.message || 'Failed to load receipts.');
         setFetchError(msg);
       }
@@ -181,11 +182,12 @@ function SubmittedReceiptsContent() {
     loadReceiptsData(false);
   }, [fetchProfile, fetchPlots, fetchPayments, loadReceiptsData]);
 
-  // Real-time 30-second background refresh via Lane 2
+  // Real-time 60-second background refresh via Lane 2 (tab-visible only)
   useEffect(() => {
     const intervalId = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       loadReceiptsData(true);
-    }, 30000);
+    }, 60000);
     return () => clearInterval(intervalId);
   }, [loadReceiptsData]);
 
@@ -557,19 +559,27 @@ function SubmittedReceiptsContent() {
             : `Installment #${replacesReceipt.installmentNumber || 1}`)
       : (formFeeType === 'plot_biannual' ? `Bi-Annual #${formInstallmentNo}` : `Installment #${formInstallmentNo}`);
 
-    let compressedDataUrl = formFileUrl;
+    let storageKey = replacesReceipt?.receiptFileUrl || '';
     if (selectedReceiptFile) {
       try {
         setIsCompressing(true);
-        compressedDataUrl = await compressAndEncodeReceipt(selectedReceiptFile, 1200, 0.8);
+        const uploadRes = await uploadReceiptFileToStorage(selectedReceiptFile);
+        if (!uploadRes.ok || !uploadRes.storageKey) {
+          throw new Error(uploadRes.error || 'Failed to upload receipt file to storage.');
+        }
+        storageKey = uploadRes.storageKey;
       } catch (err: any) {
-        setUploadError('Failed to process image. Please try a different photo.');
+        setUploadError(err?.message || 'Failed to process and upload image. Please try a different photo.');
         setIsSubmittingReceipt(false);
         setIsCompressing(false);
         return;
       } finally {
         setIsCompressing(false);
       }
+    } else if (!storageKey || storageKey.startsWith('data:') || storageKey.startsWith('blob:')) {
+      setUploadError('Receipt file is required. Please select a photo or scan of your deposit slip.');
+      setIsSubmittingReceipt(false);
+      return;
     }
 
     // Optimistic addition
@@ -590,7 +600,7 @@ function SubmittedReceiptsContent() {
       transactionRef: tempTxnRef,
       paymentDate: formDate,
       uploadedAt: new Date().toISOString(),
-      receiptFileUrl: compressedDataUrl,
+      receiptFileUrl: formFileUrl || storageKey,
       receiptFileName: formFileName || 'deposit_receipt.jpg',
       status: 'pending',
       paymentKind: formPaymentKind,
@@ -617,7 +627,7 @@ function SubmittedReceiptsContent() {
             depositoryBank: formBankName,
             transactionRef: tempTxnRef,
             paymentDate: formDate,
-            receiptFileUrl: compressedDataUrl,
+            receiptFileUrl: storageKey,
             receiptFileName: formFileName || 'deposit_receipt.jpg',
             paymentKind: formPaymentKind,
             replacesReceiptId: replacesReceipt ? replacesReceipt.id : undefined,

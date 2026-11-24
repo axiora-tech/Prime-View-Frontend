@@ -33,23 +33,27 @@ export interface EnrichedPlot extends Plot {
 
 export async function getMemberRawPlots(token: string, customerId: string, signal?: AbortSignal): Promise<any[]> {
   const cacheKey = `/me/plots:${customerId}`;
-  return fetchWith60sCache(cacheKey, async () => {
-    const apiRes = await apiGet<any[]>('/me/plots', token, signal);
+  return fetchWith60sCache(
+    cacheKey,
+    async () => {
+      const apiRes = await apiGet<any[]>('/me/plots', token);
 
-    if (!apiRes.ok) {
-      if (apiRes.error === 'REQUEST_ABORTED') {
-        throw new Error('REQUEST_ABORTED');
+      if (!apiRes.ok) {
+        if (apiRes.error === 'REQUEST_ABORTED') {
+          throw new Error('REQUEST_ABORTED');
+        }
+        if (apiRes.status === 401) {
+          handleMemberSessionExpired();
+          throw new Error('MEMBER_SESSION_EXPIRED');
+        }
+        // Other failure (network, 5xx): throw so caller keeps existing data
+        throw new Error(apiRes.error || 'FETCH_FAILED');
       }
-      if (apiRes.status === 401) {
-        handleMemberSessionExpired();
-        throw new Error('MEMBER_SESSION_EXPIRED');
-      }
-      // Other failure (network, 5xx): throw so caller keeps existing data
-      throw new Error(apiRes.error || 'FETCH_FAILED');
-    }
 
-    return Array.isArray(apiRes.data) ? apiRes.data : [];
-  });
+      return Array.isArray(apiRes.data) ? apiRes.data : [];
+    },
+    signal
+  );
 }
 
 export async function getMyPlots(signal?: AbortSignal): Promise<{ ok: boolean; data: EnrichedPlot[]; error?: string }> {

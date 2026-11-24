@@ -39,33 +39,14 @@ const InventoryOverviewChart = dynamic(
 );
 
 export default function AdminDashboardPage() {
-  const getInit = () => {
-    if (typeof window === 'undefined') return null;
-    const s = getActiveAdminSession();
-    if (!s) return null;
-    return getCache<any>(`/dashboard:${s.adminId}`, true);
-  };
-  const init = getInit();
-
   const getChartCacheKey = (adminId: string, range: TimeRange) => `/dashboard/chart:${adminId}:${range}`;
 
-  const getInitChart = () => {
-    if (typeof window === 'undefined') return [];
-    const s = getActiveAdminSession();
-    if (!s) return [];
-    const adminId = s.adminId || 'admin';
-    return getCache<MonthlyHistoryPoint[]>(getChartCacheKey(adminId, '6_months'), true) || [];
-  };
-
-  const [session, setSession] = useState<AdminSession | null>(() => {
-    if (typeof window === 'undefined') return null;
-    return getActiveAdminSession();
-  });
-  const [blocks, setBlocks] = useState<BlockSummary[]>(init?.blocks || []);
-  const [reservations, setReservations] = useState<ReservationWithConflict[]>(init?.reservations || []);
-  const [loading, setLoading] = useState<boolean>(!init);
+  const [session, setSession] = useState<AdminSession | null>(null);
+  const [blocks, setBlocks] = useState<BlockSummary[]>([]);
+  const [reservations, setReservations] = useState<ReservationWithConflict[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
   const [chartRange, setChartRange] = useState<TimeRange>('6_months');
-  const [monthlyPoints, setMonthlyPoints] = useState<MonthlyHistoryPoint[]>(getInitChart);
+  const [monthlyPoints, setMonthlyPoints] = useState<MonthlyHistoryPoint[]>([]);
   const [chartLoading, setChartLoading] = useState<boolean>(false);
   const [pendingRequestsCount, setPendingRequestsCount] = useState<number>(0);
   const chartReqIdRef = useRef(0);
@@ -141,10 +122,14 @@ export default function AdminDashboardPage() {
       if (blockRes.ok) setBlocks((prev) => reconcileItems(prev, blockRes.blocks, (b) => b.id));
       if (resRes.ok) setReservations((prev) => reconcileItems(prev, resRes.reservations, (r) => r.id));
 
-      setCache(`/dashboard:${activeSession.adminId}`, {
-        blocks: blockRes.ok ? blockRes.blocks : [],
-        reservations: resRes.ok ? resRes.reservations : [],
-      });
+      if (blockRes.ok) {
+        const cacheKey = `/dashboard:${activeSession.adminId}`;
+        const existingCache = getCache<any>(cacheKey, true);
+        setCache(cacheKey, {
+          blocks: blockRes.blocks,
+          reservations: resRes.ok ? resRes.reservations : (existingCache?.reservations || []),
+        });
+      }
     } catch {
       // request superseded or failed; do not paint
     } finally {
@@ -153,43 +138,61 @@ export default function AdminDashboardPage() {
   }, []);
 
   useEffect(() => {
+    let active = true;
     const s = getActiveAdminSession();
     if (s) {
       setSession(s);
-      loadData(s, false);
+      const cached = getCache<any>(`/dashboard:${s.adminId}`, true);
+      if (cached?.blocks) {
+        setBlocks(cached.blocks);
+        if (cached.reservations) setReservations(cached.reservations);
+        setLoading(false);
+      }
+      const hasMasterAccess = s.role === 'super_admin' || Boolean(s.permissions?.can_view_master_plan);
+      if (hasMasterAccess) {
+        loadData(s, false);
+      } else {
+        setLoading(false);
+      }
       warmAdminCache(s);
       if (s.role === 'super_admin') {
         loadChartData(s, chartRange, false);
         getAllBookingRequests(s, { status: 'pending', pageSize: 1 })
           .then((res) => {
-            if (res.ok && res.pendingCount !== undefined) {
+            if (active && res.ok && res.pendingCount !== undefined) {
               setPendingRequestsCount(res.pendingCount);
             }
           })
           .catch(() => { });
-      } else {
+      } else if (s.permissions?.can_book) {
         getMyBookingRequests(s, { status: 'pending', pageSize: 1 })
           .then((res) => {
-            if (res.ok && res.pendingCount !== undefined) {
+            if (active && res.ok && res.pendingCount !== undefined) {
               setPendingRequestsCount(res.pendingCount);
             }
           })
           .catch(() => { });
       }
     }
+    return () => {
+      active = false;
+    };
   }, [loadData, loadChartData]);
 
-  // Real-time sync via Lane 2 30-second interval
+  // Real-time sync via Lane 2 60-second interval
   useEffect(() => {
     const intervalId = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       const s = getActiveAdminSession();
       if (s) {
-        loadData(s, true);
+        if (s.role === 'super_admin' || s.permissions?.can_view_master_plan) {
+          loadData(s, true);
+        }
         if (s.role === 'super_admin') {
           loadChartData(s, chartRange, true);
         }
       }
-    }, 30000);
+    }, 60000);
 
     return () => clearInterval(intervalId);
   }, [loadData, loadChartData, chartRange]);

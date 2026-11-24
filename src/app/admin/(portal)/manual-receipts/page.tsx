@@ -201,11 +201,14 @@ export default function ManualReceiptsPage() {
       session?.permissions?.can_verify_receipts
     );
 
+  const listReqSeqRef = React.useRef(0);
+
   // ─────────────────────────────────────────────────────────────
   // FETCH MANUAL RECEIPTS FOR FILTER
   // ─────────────────────────────────────────────────────────────
   const loadReceipts = useCallback(async () => {
     if (!session || !hasAuthority) return;
+    const reqId = ++listReqSeqRef.current;
     setLoadingList(true);
     setListError(null);
     try {
@@ -220,6 +223,7 @@ export default function ManualReceiptsPage() {
           pageSize: 100,
           status: 'all',
         });
+        if (reqId !== listReqSeqRef.current) return;
         if (!res.ok || !res.data) {
           setListError(res.message || 'Unable to load manual receipts.');
           return;
@@ -230,11 +234,17 @@ export default function ManualReceiptsPage() {
         page += 1;
       } while (page <= totalPages);
 
-      setIssuedList(collected);
+      if (reqId === listReqSeqRef.current) {
+        setIssuedList(collected);
+      }
     } catch (err: any) {
-      setListError(err?.message || 'Unable to load manual receipts.');
+      if (reqId === listReqSeqRef.current) {
+        setListError(err?.message || 'Unable to load manual receipts.');
+      }
     } finally {
-      setLoadingList(false);
+      if (reqId === listReqSeqRef.current) {
+        setLoadingList(false);
+      }
     }
   }, [session, hasAuthority]);
 
@@ -308,6 +318,7 @@ export default function ManualReceiptsPage() {
   // ─────────────────────────────────────────────────────────────
   const handleIssueAndPrint = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setFormError(null);
     setSuccessToast(null);
 
@@ -474,7 +485,7 @@ export default function ManualReceiptsPage() {
         </div>
         <h2 className="text-xl font-bold text-slate-900 mb-2">Access Restricted</h2>
         <p className="text-sm text-slate-600 mb-6">
-          You do not have the <strong>Manual Receipts Authority</strong> module permission. Please contact your Super Administrator.
+          You do not have the <strong>Manual Receipts Authority</strong> module permission. Please contact your Administrator.
         </p>
         <Link
           href="/admin/dashboard"

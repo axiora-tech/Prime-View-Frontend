@@ -32,6 +32,11 @@ export default function MemberLoginPage() {
       if (expiredReason) {
         setErrorMessage(expiredReason);
         sessionStorage.removeItem('pv_member_expired_reason');
+        return;
+      }
+      const queryMessage = new URLSearchParams(window.location.search).get('message');
+      if (queryMessage) {
+        setErrorMessage(queryMessage);
       }
     }
   }, []);

@@ -351,7 +351,15 @@ export async function changeAdminPassword(
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      return { ok: false, error: 'Something went wrong. Please try again.' };
+      const rawErr =
+        (typeof data?.message === 'string' && data.message) ||
+        (Array.isArray(data?.message) ? data.message.join(', ') : '') ||
+        (typeof data?.error === 'string' && data.error) ||
+        '';
+      return {
+        ok: false,
+        error: rawErr ? toSafeErrorMessage(rawErr) : 'Something went wrong. Please try again.',
+      };
     }
 
     return { ok: true, message: data.message || 'Password updated successfully.' };

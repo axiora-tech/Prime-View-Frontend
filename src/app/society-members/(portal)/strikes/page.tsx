@@ -17,16 +17,20 @@ import {
   ShieldAlert,
   Info,
   Ban,
+  XCircle,
+  RefreshCw,
 } from 'lucide-react';
 
 export default function MemberStrikesPage() {
-  const { profile, fetchProfile, isLoading } = useMemberStore();
+  const { profile, fetchProfile, profileLoading, profileError } = useMemberStore();
 
   useEffect(() => {
-    fetchProfile();
-  }, [fetchProfile]);
+    if (!profile && !profileLoading && !profileError) {
+      fetchProfile();
+    }
+  }, [profile, profileLoading, profileError, fetchProfile]);
 
-  if (!profile && isLoading) {
+  if (!profile && profileLoading) {
     return (
       <div className="flex-1 flex flex-col min-h-screen">
         <MemberHeader
@@ -38,6 +42,40 @@ export default function MemberStrikesPage() {
             <div className="h-6 w-64 bg-slate-200/80 rounded-lg" />
             <div className="h-4 w-96 bg-slate-200/80 rounded-md" />
             <div className="h-24 bg-slate-100 rounded-2xl" />
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (!profile && profileError && !profileLoading) {
+    return (
+      <div className="flex-1 flex flex-col min-h-screen">
+        <MemberHeader
+          title="Compliance & Strikes"
+          subtitle="Society Compliance & Standing Record"
+        />
+        <main className="p-4 sm:p-8 max-w-4xl w-full mx-auto">
+          <div className="bg-white rounded-3xl border border-red-200 p-8 text-center space-y-4 shadow-xs">
+            <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto">
+              <XCircle className="w-6 h-6" />
+            </div>
+            <div className="space-y-1">
+              <h4 className="font-display font-bold text-base text-[#151914]">
+                Could Not Load Compliance Record
+              </h4>
+              <p className="text-xs text-[#6B7462] max-w-md mx-auto leading-relaxed">
+                {profileError}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => fetchProfile()}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#43612B] text-white text-xs font-bold hover:bg-[#344c22] transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Retry</span>
+            </button>
           </div>
         </main>
       </div>
@@ -69,7 +107,7 @@ export default function MemberStrikesPage() {
       revokedByName: s.revokedByName || s.revokedBy,
       revokedReason: s.revokedReason,
       issuedAt: s.assignedAt || s.issuedAt || s.date,
-      issuedByName: s.assignedBy || s.issuedByName || 'Super Administrator',
+      issuedByName: s.assignedBy || s.issuedByName || 'Administrator',
       receiptId: (s as any).receiptId as string | undefined,
     }));
 
@@ -280,7 +318,7 @@ export default function MemberStrikesPage() {
                               </span>
                             </div>
                             <div className="text-[11px] text-slate-600 font-mono">
-                              Assigned by: <strong className="text-slate-700">{s.issuedByName || 'Super Administrator'}</strong>
+                              Assigned by: <strong className="text-slate-700">{s.issuedByName || 'Administrator'}</strong>
                               {s.receiptId && (
                                 <span className="ml-2 text-slate-500">
                                   • Receipt Ref: {s.receiptId}

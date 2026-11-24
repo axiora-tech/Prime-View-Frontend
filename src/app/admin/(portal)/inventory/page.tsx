@@ -86,7 +86,7 @@ function RollingCounter({
     };
   }, [value, hasLoaded]);
 
-  if ((!hasLoaded && loading) || (loading && value === 0)) {
+  if (!hasLoaded && loading) {
     return <span className="inline-block h-8 w-24 bg-slate-200/60 animate-pulse rounded-lg align-middle" />;
   }
 
@@ -102,32 +102,14 @@ export default function InventoryOverviewPage() {
   const [session, setSession] = useState<AdminSession | null>(null);
 
   // Live Inventory State
-  const [livePage, setLivePage] = useState<number>(() => {
-    if (typeof window === 'undefined') return 1;
-    const s = getActiveAdminSession();
-    const adminId = s?.adminId || s?.username || 'admin';
-    const saved = sessionStorage.getItem(`pv_inv_page_${adminId}`);
-    const p = Number(saved);
-    return !isNaN(p) && p > 0 ? p : 1;
-  });
-
-  const getCachedInventory = (p: number) => {
-    if (typeof window === 'undefined') return null;
-    const s = getActiveAdminSession();
-    const adminId = s?.adminId || s?.username || 'admin';
-    const cacheKey = `/inventory:${adminId}:page=${p}:size=${PAGE_SIZE}`;
-    return getCache<{ stats: InventoryStats[], totals: InventoryTotals | null, total: number }>(cacheKey, true);
-  };
-
-  const initialCached = getCachedInventory(livePage);
-
-  const [loadingLive, setLoadingLive] = useState<boolean>(!initialCached);
-  const [hasLoadedLiveOnce, setHasLoadedLiveOnce] = useState<boolean>(Boolean(initialCached));
-  const [liveStats, setLiveStats] = useState<InventoryStats[]>(initialCached?.stats || []);
-  const [liveTotals, setLiveTotals] = useState<InventoryTotals | null>(initialCached?.totals || null);
-  const [totalRecords, setTotalRecords] = useState<number>(initialCached?.total || 0);
+  const [livePage, setLivePage] = useState<number>(1);
+  const [loadingLive, setLoadingLive] = useState<boolean>(true);
+  const [hasLoadedLiveOnce, setHasLoadedLiveOnce] = useState<boolean>(false);
+  const [liveStats, setLiveStats] = useState<InventoryStats[]>([]);
+  const [liveTotals, setLiveTotals] = useState<InventoryTotals | null>(null);
+  const [totalRecords, setTotalRecords] = useState<number>(0);
   const [liveError, setLiveError] = useState<string>('');
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(initialCached ? new Date() : null);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   // History View State (separate section)
   const [fromDate, setFromDate] = useState<string>('');
@@ -141,12 +123,29 @@ export default function InventoryOverviewPage() {
   const [historyHasQueried, setHistoryHasQueried] = useState<boolean>(false);
 
   const reqIdRef = React.useRef(0);
+  const livePageRef = React.useRef(livePage);
+  useEffect(() => { livePageRef.current = livePage; }, [livePage]);
 
   useEffect(() => {
     setMounted(true);
     const s = getActiveAdminSession();
     if (s) {
       setSession(s);
+      const adminId = s.adminId || s.username || 'admin';
+      const saved = sessionStorage.getItem(`pv_inv_page_${adminId}`);
+      const p = Number(saved);
+      const targetPage = !isNaN(p) && p > 0 ? p : 1;
+      setLivePage(targetPage);
+      const cacheKey = `/inventory:${adminId}:page=${targetPage}:size=${PAGE_SIZE}`;
+      const cached = getCache<{ stats: InventoryStats[], totals: InventoryTotals | null, total: number }>(cacheKey, true);
+      if (cached) {
+        setLiveStats(cached.stats);
+        setLiveTotals(cached.totals || null);
+        setTotalRecords(cached.total || 0);
+        setHasLoadedLiveOnce(true);
+        setLoadingLive(false);
+        setLastUpdated(new Date());
+      }
     }
   }, []);
 
@@ -154,7 +153,7 @@ export default function InventoryOverviewPage() {
   const canAccess = isSuper || Boolean(session?.permissions?.can_view_inventory);
 
   // 1. Live Stats Loader: queries directly from Plot table at moment of request
-  const loadLive = useCallback(async (p = livePage, isBackground = false) => {
+  const loadLive = useCallback(async (p = livePageRef.current, isBackground = false) => {
     const adminId = session?.adminId || session?.username || 'admin';
     const cacheKey = `/inventory:${adminId}:page=${p}:size=${PAGE_SIZE}`;
 
@@ -170,7 +169,9 @@ export default function InventoryOverviewPage() {
     }
 
     const currentReq = ++reqIdRef.current;
-    setLiveError('');
+    if (!isBackground) {
+      setLiveError('');
+    }
 
     const fetcher = async (signal?: AbortSignal) => {
       const data = await getLiveInventoryStats(undefined, session?.token, p, PAGE_SIZE, signal);
@@ -232,7 +233,7 @@ export default function InventoryOverviewPage() {
         setLoadingLive(false);
       }
     }
-  }, [session, canAccess, livePage]);
+  }, [session, canAccess]);
 
   // 2. History Loader: counts status transitions between the two dates
   const loadHistory = useCallback(async (from: string, to: string) => {
@@ -262,38 +263,39 @@ export default function InventoryOverviewPage() {
   // Initial load when session is ready
   useEffect(() => {
     if (session && canAccess) {
-      loadLive(livePage, false);
+      loadLive(livePageRef.current, false);
     }
-  }, [session, canAccess, loadLive, livePage]);
+  }, [session, canAccess, loadLive]);
 
-  // 3. Tab return & 30-second polling interval while page is open (Lane 2)
+  // 3. Tab return & 60-second polling interval while page is open (Lane 2)
   useEffect(() => {
     if (!session || !canAccess) return;
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
-        loadLive(livePage, true);
+        loadLive(livePageRef.current, true);
       }
     };
 
     const handleFocus = () => {
-      loadLive(livePage, true);
+      loadLive(livePageRef.current, true);
     };
 
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('focus', handleFocus);
 
-    // Refresh every 30 seconds while open
+    // Refresh every 60 seconds while open (only when tab is visible)
     const intervalId = setInterval(() => {
-      loadLive(livePage, true);
-    }, 30000);
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      loadLive(livePageRef.current, true);
+    }, 60000);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('focus', handleFocus);
       clearInterval(intervalId);
     };
-  }, [session, canAccess, loadLive, livePage]);
+  }, [session, canAccess, loadLive]);
 
   // Refresh button handler (loads immediately)
   const handleRefreshClick = () => {

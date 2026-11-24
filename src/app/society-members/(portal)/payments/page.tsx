@@ -107,6 +107,7 @@ function PaymentsContent() {
   const installmentParam = searchParams.get('installment');
 
   const initialPlotHandledRef = React.useRef(false);
+  const defaultTabAppliedRef = React.useRef(false);
   const lastInitialPlotParamRef = React.useRef<string | null>(null);
 
   useEffect(() => {
@@ -118,16 +119,16 @@ function PaymentsContent() {
     }
   }, [initialPlotParam]);
 
-  const { schedules, plots, profile, heldPlots = [], fetchPayments, fetchPlots, fetchProfile, fetchDashboardData, isLoading, fetchError } = useMemberStore();
+  const { schedules, plots, profile, heldPlots = [], fetchPayments, fetchPlots, fetchProfile, fetchDashboardData, isLoading, paymentsLoading, fetchError } = useMemberStore();
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [activeTab, setActiveTab] = useState<'installment' | 'one_time'>('installment');
   const [selectedPlotId, setSelectedPlotId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isLoading) {
+    if (!isLoading && !paymentsLoading) {
       setHasLoadedOnce(true);
     }
-  }, [isLoading]);
+  }, [isLoading, paymentsLoading]);
 
   // Receipts and Verification Slip state
   const [receipts, setReceipts] = useState<ReceiptSubmission[]>([]);
@@ -191,7 +192,7 @@ function PaymentsContent() {
           paymentType: s.paymentType,
         };
       });
-  }, [plots, schedules, receipts]);
+  }, [plots, schedules, receipts, activeTab]);
 
   // Debounced preview fetch for balloon payments
   useEffect(() => {
@@ -282,24 +283,25 @@ function PaymentsContent() {
     loadReceipts();
   }, [loadReceipts]);
 
-  // Real-time 30-second background refresh via Lane 2
+  // Real-time 60-second background refresh via Lane 2 (tab-visible only)
   useEffect(() => {
     const intervalId = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       fetchPayments(undefined, true);
       fetchPlots(true);
       loadReceipts(true);
-    }, 30000);
+    }, 60000);
     return () => clearInterval(intervalId);
   }, [fetchPayments, fetchPlots, loadReceipts]);
 
-  // Visibilitychange listener for instant sync with 30s throttle
+  // Visibilitychange listener for instant sync with 60s throttle
   useEffect(() => {
     let lastRefreshTime = Date.now();
 
     const handleSyncRefresh = () => {
       if (document.visibilityState === 'visible') {
         const now = Date.now();
-        if (now - lastRefreshTime > 30000) {
+        if (now - lastRefreshTime > 60000) {
           lastRefreshTime = now;
           fetchPayments(undefined, true);
           loadReceipts(true);
@@ -338,10 +340,13 @@ function PaymentsContent() {
           return;
         }
       }
-      // If no initial plot requested, determine default tab:
-      const hasInstallments = schedules.some((s) => s.paymentType === 'installment');
-      if (!hasInstallments) {
-        setActiveTab('one_time');
+      // If no initial plot requested, apply initial default tab once:
+      if (!defaultTabAppliedRef.current) {
+        defaultTabAppliedRef.current = true;
+        const hasInstallments = schedules.some((s) => s.paymentType === 'installment');
+        if (!hasInstallments) {
+          setActiveTab('one_time');
+        }
       }
     }
     if (availablePlotOptions.length > 0 && !formPlotId) {
@@ -858,7 +863,7 @@ function PaymentsContent() {
       />
 
       <main className="px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+5.5rem)] sm:p-8 max-w-7xl w-full mx-auto space-y-3 sm:space-y-8">
-        {isLoading && schedules.length === 0 ? (
+        {(isLoading || paymentsLoading) && schedules.length === 0 ? (
           <div className="space-y-6">
             {/* ── Top-Level Payment Type Tabs (Equal buttons in 1 row) ── */}
             <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-3 border-b border-black/[0.08] pb-3">
@@ -905,7 +910,7 @@ function PaymentsContent() {
               </div>
             </div>
           </div>
-        ) : fetchError && schedules.length === 0 && plots.length === 0 ? (
+        ) : fetchError && schedules.length === 0 ? (
           /* Network / server error on first load — show retry, not empty state */
           <div className="bg-white rounded-2xl sm:rounded-3xl border border-black/[0.08] p-6 sm:p-12 text-center space-y-3 sm:space-y-4 shadow-xs">
             <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-red-50 text-red-400 flex items-center justify-center mx-auto">

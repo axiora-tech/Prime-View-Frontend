@@ -315,7 +315,7 @@ function SalesHistoryContent() {
             const list = [
               {
                 id: cur.adminId || cur.username || 'superadmin',
-                name: `${cur.fullName || 'Super Administrator'} (Super Admin)`,
+                name: cur.fullName || 'Administrator',
                 username: cur.username,
               },
               ...res.subAdmins.map((sub: any) => ({
@@ -339,14 +339,15 @@ function SalesHistoryContent() {
 
     loadData(cur, filtersRef.current.page || 1, false);
 
-    // 30-second refresh in background Lane 2
+    // 60-second refresh in background Lane 2
     const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       if (filterLoadingRef.current) return;
       const s = sessionRef.current || getActiveAdminSession();
       if (s) {
         loadData(s, filtersRef.current.page, true);
       }
-    }, 30000);
+    }, 60000);
 
     return () => clearInterval(interval);
   }, [router, loadData]);
@@ -1194,7 +1195,7 @@ function SalesHistoryContent() {
                 <span className="text-[9px] font-mono text-slate-400 uppercase tracking-widest">[ Official Seal ]</span>
               </div>
               <div className="font-bold text-slate-900 uppercase text-[10px] tracking-wider">
-                Approved By (Super Administrator)
+                Approved By (Administrator)
               </div>
               <div className="text-[9px] text-slate-500">Prime View Executive Board</div>
             </div>

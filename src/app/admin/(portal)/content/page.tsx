@@ -263,13 +263,14 @@ export default function ContentCMSPage() {
     setSession(cur);
     loadData(cur, activeSectionRef.current, 1, false, false);
 
-    // Auto-refresh content list every 30 seconds in Lane 2
+    // Auto-refresh content list every 60 seconds in Lane 2
     const intervalId = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       const latestSession = getActiveAdminSession();
       if (latestSession) {
         loadData(latestSession, activeSectionRef.current, pageRef.current, false, true);
       }
-    }, 30000);
+    }, 60000);
 
     return () => clearInterval(intervalId);
   }, [router, loadData]);
@@ -867,100 +868,102 @@ export default function ContentCMSPage() {
       ? undefined
       : (editForm.subtitle.trim() || undefined);
 
-    if (isCreating) {
-      const res = await runLane1({
-        screen: 'content-cms',
-        isSave: true,
-        fn: async () => createContentBlock(session, {
-          section: activeSection,
-          title: editForm.title.trim(),
-          subtitle: payloadSubtitle,
-          category: primaryCategory,
-          content: payloadContent,
-          metadata,
-        }),
-      });
+    try {
+      if (isCreating) {
+        const res = await runLane1({
+          screen: 'content-cms',
+          isSave: true,
+          fn: async () => createContentBlock(session, {
+            section: activeSection,
+            title: editForm.title.trim(),
+            subtitle: payloadSubtitle,
+            category: primaryCategory,
+            content: payloadContent,
+            metadata,
+          }),
+        });
 
-      if (!res.ok) {
-        setSaving(false);
-        setEditError(toSafeErrorMessage(res.error || 'Failed to create content block.'));
-        return;
-      }
-
-      if (res.block) {
-        setBlocks((prev) => [res.block as ContentBlock, ...prev]);
-      }
-      setIsCreating(false);
-      setSaving(false);
-      setFeedback({
-        type: 'success',
-        message: `${activeSection === 'plans' ? 'Plan card' : 'Event'} "${editForm.title}" published successfully.`,
-      });
-
-      // Broadcast update for automatic real-time UI refresh across tabs and pages
-      window.dispatchEvent(new CustomEvent('cms-content-updated', { detail: { section: activeSection } }));
-      try {
-        const ch = new BroadcastChannel('cms_updates');
-        ch.postMessage({ type: 'CONTENT_UPDATED', section: activeSection });
-        ch.close();
-      } catch { }
-      try {
-        localStorage.setItem('cms_last_update', Date.now().toString());
-      } catch { }
-
-      loadData(session, activeSection);
-      return;
-    }
-
-    if (editingBlock) {
-      const blockId = editingBlock.id;
-      const res = await runLane1({
-        screen: 'content-cms',
-        isSave: true,
-        fn: async () => saveContentBlock(session, blockId, {
-          version: editingBlock.version,
-          title: editForm.title.trim(),
-          subtitle: payloadSubtitle,
-          category: primaryCategory,
-          content: payloadContent,
-          metadata,
-        }),
-      });
-
-      if (!res.ok) {
-        setSaving(false);
-        if (res.error === 'CONTENT_VERSION_CONFLICT') {
-          setConflictError(
-            'This content was modified by another administrator while you were editing. Your unsaved changes are preserved below. Review them and click "Reload Latest Version" to update.'
-          );
-        } else {
-          setEditError(toSafeErrorMessage(res.error || 'Failed to save content block.'));
+        if (!res.ok) {
+          setEditError(toSafeErrorMessage(res.error || 'Failed to create content block.'));
+          return;
         }
+
+        if (res.block) {
+          setBlocks((prev) => [res.block as ContentBlock, ...prev]);
+        }
+        setIsCreating(false);
+        setFeedback({
+          type: 'success',
+          message: `${activeSection === 'plans' ? 'Plan card' : 'Event'} "${editForm.title}" published successfully.`,
+        });
+
+        // Broadcast update for automatic real-time UI refresh across tabs and pages
+        window.dispatchEvent(new CustomEvent('cms-content-updated', { detail: { section: activeSection } }));
+        try {
+          const ch = new BroadcastChannel('cms_updates');
+          ch.postMessage({ type: 'CONTENT_UPDATED', section: activeSection });
+          ch.close();
+        } catch { }
+        try {
+          localStorage.setItem('cms_last_update', Date.now().toString());
+        } catch { }
+
+        loadData(session, activeSection);
         return;
       }
 
-      if (res.block) {
-        setBlocks((prev) => prev.map((b) => (b.id === blockId ? (res.block as ContentBlock) : b)));
+      if (editingBlock) {
+        const blockId = editingBlock.id;
+        const res = await runLane1({
+          screen: 'content-cms',
+          isSave: true,
+          fn: async () => saveContentBlock(session, blockId, {
+            version: editingBlock.version,
+            title: editForm.title.trim(),
+            subtitle: payloadSubtitle,
+            category: primaryCategory,
+            content: payloadContent,
+            metadata,
+          }),
+        });
+
+        if (!res.ok) {
+          if (res.error === 'CONTENT_VERSION_CONFLICT') {
+            setConflictError(
+              'This content was modified by another administrator while you were editing. Your unsaved changes are preserved below. Review them and click "Reload Latest Version" to update.'
+            );
+          } else {
+            setEditError(toSafeErrorMessage(res.error || 'Failed to save content block.'));
+          }
+          return;
+        }
+
+        if (res.block) {
+          setBlocks((prev) => prev.map((b) => (b.id === blockId ? (res.block as ContentBlock) : b)));
+        }
+        setEditingBlock(null);
+        setFeedback({
+          type: 'success',
+          message: `Content block "${editForm.title}" updated and published successfully.`,
+        });
+
+        // Broadcast update for automatic real-time UI refresh across tabs and pages
+        window.dispatchEvent(new CustomEvent('cms-content-updated', { detail: { section: activeSection, blockId } }));
+        try {
+          const ch = new BroadcastChannel('cms_updates');
+          ch.postMessage({ type: 'CONTENT_UPDATED', section: activeSection, blockId });
+          ch.close();
+        } catch { }
+        try {
+          localStorage.setItem('cms_last_update', Date.now().toString());
+        } catch { }
+
+        loadData(session, activeSection);
       }
-      setEditingBlock(null);
+    } catch (err: any) {
+      setEditError(toSafeErrorMessage(err?.message || 'Failed to save content block.'));
+    } finally {
       setSaving(false);
-      setFeedback({
-        type: 'success',
-        message: `Content block "${editForm.title}" updated and published successfully.`,
-      });
-
-      // Broadcast update for automatic real-time UI refresh across tabs and pages
-      window.dispatchEvent(new CustomEvent('cms-content-updated', { detail: { section: activeSection, blockId } }));
-      try {
-        const ch = new BroadcastChannel('cms_updates');
-        ch.postMessage({ type: 'CONTENT_UPDATED', section: activeSection, blockId });
-        ch.close();
-      } catch { }
-      try {
-        localStorage.setItem('cms_last_update', Date.now().toString());
-      } catch { }
-
-      loadData(session, activeSection);
     }
   };
 
@@ -971,24 +974,31 @@ export default function ContentCMSPage() {
       return;
     }
 
-    const res = await runLane1({
-      screen: 'content-cms',
-      isSave: true,
-      fn: async () => deleteContentBlock(session, block.id),
-    });
-    if (!res.ok) {
+    try {
+      const res = await runLane1({
+        screen: 'content-cms',
+        isSave: true,
+        fn: async () => deleteContentBlock(session, block.id),
+      });
+      if (!res.ok) {
+        setFeedback({
+          type: 'error',
+          message: toSafeErrorMessage(res.error || 'Failed to delete content block.'),
+        });
+        return;
+      }
+
+      setFeedback({
+        type: 'success',
+        message: `Content block "${block.title}" deleted.`,
+      });
+      loadData(session, activeSection);
+    } catch (err: any) {
       setFeedback({
         type: 'error',
-        message: toSafeErrorMessage(res.error || 'Failed to delete content block.'),
+        message: toSafeErrorMessage(err?.message || 'Failed to delete content block.'),
       });
-      return;
     }
-
-    setFeedback({
-      type: 'success',
-      message: `Content block "${block.title}" deleted.`,
-    });
-    loadData(session, activeSection);
   };
 
   // Format countdown seconds into mm:ss
@@ -1263,7 +1273,7 @@ export default function ContentCMSPage() {
                 {/* Card Footer */}
                 <div className="p-4 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between text-xs">
                   <span className="text-[11px] text-slate-400">
-                    Modified by {block.lastModifiedBy || 'Super Admin'}
+                    Modified by {block.lastModifiedBy || 'Administrator'}
                   </span>
 
                   <div className="flex items-center gap-2">

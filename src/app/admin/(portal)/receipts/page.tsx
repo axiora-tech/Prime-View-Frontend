@@ -202,10 +202,21 @@ export default function AdminReceiptsPage() {
               );
             }
           }
+        } else if (!isBackground) {
+          setFeedback({
+            type: 'error',
+            message: toSafeErrorMessage(res.message || res.error || 'Failed to load receipts.'),
+          });
         }
       } catch (err: any) {
         if (err?.name === 'AbortError' || err?.message === 'REQUEST_SUPERSEDED') return;
         if (currentReq !== reqIdRef.current || st !== statusRef.current) return;
+        if (!isBackground) {
+          setFeedback({
+            type: 'error',
+            message: toSafeErrorMessage(err?.message || 'Failed to load receipts.'),
+          });
+        }
       } finally {
         if (currentReq === reqIdRef.current && !isBackground) {
           setHasLoadedOnce(true);
@@ -232,7 +243,8 @@ export default function AdminReceiptsPage() {
     const s = session || getActiveAdminSession();
     if (s) {
       const adminId = s.adminId || 'admin';
-      const cacheKey = `/receipts:${adminId}:page=1:size=${PAGE_SIZE}:status=${newStatus}:search=${searchInput || ''}`;
+      const committedSearch = searchRef.current || '';
+      const cacheKey = `/receipts:${adminId}:page=1:size=${PAGE_SIZE}:status=${newStatus}:search=${committedSearch}`;
       const cached = getCache<{ receipts: ReceiptSubmission[], totalCount: number }>(cacheKey, true);
       if (cached) {
         setReceipts(cached.receipts);
@@ -242,7 +254,7 @@ export default function AdminReceiptsPage() {
         // Keep previous rows visible while loading (no blank table)
         setLoading(true);
       }
-      loadData(s, 1, newStatus, searchInput, false, signal);
+      loadData(s, 1, newStatus, committedSearch, false, signal);
     }
   };
 
@@ -283,7 +295,7 @@ export default function AdminReceiptsPage() {
       return;
     }
     setSession(cur);
-    loadData(cur, 1, 'pending', '', false);
+    loadData(cur, page, statusFilter, searchQuery, false);
 
     // Auto-refresh via polling using Lane 2 with jitter & visibility awareness
     let timer: any = null;
@@ -310,7 +322,7 @@ export default function AdminReceiptsPage() {
       timer = setTimeout(async () => {
         await runPoll();
         schedule();
-      }, 30000 + jitter);
+      }, 60000 + jitter);
     };
 
     schedule();
@@ -651,7 +663,7 @@ export default function AdminReceiptsPage() {
   const handlePageChange = (newPage: number) => {
     setPage(newPage);
     if (session) {
-      loadData(session, newPage, statusFilter);
+      loadData(session, newPage, statusFilter, searchQuery, false);
     }
   };
 

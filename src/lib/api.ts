@@ -181,35 +181,83 @@ export async function apiGet<T>(path: string, token?: string, signal?: AbortSign
   return { ok: true, data: (body?.data !== undefined ? body.data : body) as T, status: rawRes.status };
 }
 
+const TRANSIENT_GET_RETRY_DELAYS_MS = [250, 600];
+
+function isTransientGetStatus(status: number): boolean {
+  return status === 502 || status === 503 || status === 504;
+}
+
+async function waitWithAbort(ms: number, signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return false;
+  return new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve(true);
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 /**
  * Raw API GET helper that preserves top-level envelope metadata (e.g. `{ data, total, totalPages }`).
+ * Includes bounded retry for transient network / gateway failures on idempotent GETs while
+ * immediately respecting caller AbortSignal cancellations.
  */
 export async function apiGetRaw<T>(path: string, token?: string, signal?: AbortSignal): Promise<ApiResponse<T>> {
-  try {
-    const res = await fetch(`${API_BASE_URL}${path}`, {
-      headers: { 'Content-Type': 'application/json', ...authHeader(token) },
-      signal,
-    });
-    const body = await res.json().catch(() => null);
-    if (!res.ok) {
-      const errInfo = resolveHttpErrorMessage(res, body);
-      return {
-        ok: false,
-        error: errInfo.message,
-        message: errInfo.message,
-        status: res.status,
-        details: body,
-        fieldErrors: errInfo.fieldErrors,
-        referenceId: errInfo.referenceId,
-      };
-    }
-    return { ok: true, data: body as T, status: res.status };
-  } catch (err: any) {
-    if (err?.name === 'AbortError') {
-      return { ok: false, error: TIMEOUT_ERROR_MESSAGE, message: TIMEOUT_ERROR_MESSAGE, status: 0 };
-    }
-    return { ok: false, error: NETWORK_ERROR_MESSAGE, message: NETWORK_ERROR_MESSAGE, status: 0 };
+  if (signal?.aborted) {
+    return { ok: false, error: 'REQUEST_ABORTED', message: 'REQUEST_ABORTED', status: 0 };
   }
+
+  for (let attempt = 0; attempt <= TRANSIENT_GET_RETRY_DELAYS_MS.length; attempt++) {
+    try {
+      const res = await fetch(`${API_BASE_URL}${path}`, {
+        headers: { 'Content-Type': 'application/json', ...authHeader(token) },
+        signal,
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        if (isTransientGetStatus(res.status) && attempt < TRANSIENT_GET_RETRY_DELAYS_MS.length) {
+          const canContinue = await waitWithAbort(TRANSIENT_GET_RETRY_DELAYS_MS[attempt], signal);
+          if (!canContinue) {
+            return { ok: false, error: 'REQUEST_ABORTED', message: 'REQUEST_ABORTED', status: 0 };
+          }
+          continue;
+        }
+        const errInfo = resolveHttpErrorMessage(res, body);
+        return {
+          ok: false,
+          error: errInfo.message,
+          message: errInfo.message,
+          status: res.status,
+          details: body,
+          fieldErrors: errInfo.fieldErrors,
+          referenceId: errInfo.referenceId,
+        };
+      }
+      return { ok: true, data: body as T, status: res.status };
+    } catch (err: any) {
+      if (err?.name === 'AbortError' || signal?.aborted) {
+        if (signal?.aborted) {
+          return { ok: false, error: 'REQUEST_ABORTED', message: 'REQUEST_ABORTED', status: 0 };
+        }
+        return { ok: false, error: TIMEOUT_ERROR_MESSAGE, message: TIMEOUT_ERROR_MESSAGE, status: 0 };
+      }
+      if (attempt < TRANSIENT_GET_RETRY_DELAYS_MS.length) {
+        const canContinue = await waitWithAbort(TRANSIENT_GET_RETRY_DELAYS_MS[attempt], signal);
+        if (!canContinue) {
+          return { ok: false, error: 'REQUEST_ABORTED', message: 'REQUEST_ABORTED', status: 0 };
+        }
+        continue;
+      }
+      return { ok: false, error: NETWORK_ERROR_MESSAGE, message: NETWORK_ERROR_MESSAGE, status: 0 };
+    }
+  }
+
+  return { ok: false, error: NETWORK_ERROR_MESSAGE, message: NETWORK_ERROR_MESSAGE, status: 0 };
 }
 
 /**

@@ -24,14 +24,16 @@ export function warmAdminCache(session: AdminSession) {
   const isSuper = session.role === 'super_admin';
   const perms = session.permissions || {};
 
-  // 1. Dashboard Cache
+  // 1. Dashboard Cache (only warm endpoints this admin is permitted to access)
   const dashboardKey = `/dashboard:${adminId}`;
-  if (!getCache(dashboardKey, false)) {
+  const canWarmBlocks = isSuper || Boolean(perms.can_view_master_plan);
+  const canWarmRes = isSuper || Boolean(perms.can_reserve);
+  if (!getCache(dashboardKey, false) && (canWarmBlocks || canWarmRes)) {
     enqueueLane2(async (sig) => {
       try {
         const [blockRes, resRes] = await Promise.all([
-          getAdminMasterPlanBlocks(session, sig),
-          getReservations(session, undefined, sig),
+          canWarmBlocks ? getAdminMasterPlanBlocks(session, sig) : Promise.resolve({ ok: false, blocks: [] }),
+          canWarmRes ? getReservations(session, undefined, sig) : Promise.resolve({ ok: false, reservations: [] }),
         ]);
         if (blockRes.ok) {
           setCache(dashboardKey, {

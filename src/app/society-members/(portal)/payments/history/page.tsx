@@ -13,22 +13,23 @@ import {
   ArrowLeft,
   FileSpreadsheet,
   Loader2,
+  XCircle,
+  RefreshCw,
 } from 'lucide-react';
 import { MemberHistorySkeleton } from '@/components/ui/skeleton';
 import { OfficialInstallmentStatementModal } from '@/components/receipts/OfficialInstallmentStatementModal';
 
 export default function PaymentHistoryPage() {
-  const { transactions, plots, schedules, fetchPaymentHistory, fetchPlots, fetchPayments, profile, isLoading } = useMemberStore();
+  const { transactions, plots, schedules, fetchPaymentHistory, fetchPlots, fetchPayments, profile, isLoading, historyLoading, historyError, fetchError } = useMemberStore();
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
-  const filterAbortRef = useRef<AbortController | null>(null);
   const [selectedFilter, setSelectedFilter] = useState('all');
   const [showStatementModal, setShowStatementModal] = useState(false);
 
   useEffect(() => {
-    if (!isLoading) {
+    if (!isLoading && !historyLoading) {
       setHasLoadedOnce(true);
     }
-  }, [isLoading]);
+  }, [isLoading, historyLoading]);
 
   // Load plot options and schedules on initial page entry
   useEffect(() => {
@@ -38,16 +39,15 @@ export default function PaymentHistoryPage() {
 
   // When selected filter changes: refresh payment history only
   useEffect(() => {
-    if (filterAbortRef.current) filterAbortRef.current.abort();
-    filterAbortRef.current = new AbortController();
     fetchPaymentHistory(selectedFilter);
   }, [fetchPaymentHistory, selectedFilter]);
 
-  // Real-time 30-second background refresh via Lane 2 (respects active filter)
+  // Real-time 60-second background refresh via Lane 2 (respects active filter and tab visibility)
   useEffect(() => {
     const intervalId = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       fetchPaymentHistory(selectedFilter, true);
-    }, 30000);
+    }, 60000);
     return () => clearInterval(intervalId);
   }, [fetchPaymentHistory, selectedFilter]);
 
@@ -152,7 +152,7 @@ export default function PaymentHistoryPage() {
         </div>
 
         {/* Transactions Table / List */}
-        {isLoading && !hasLoadedOnce && transactions.length === 0 ? (
+        {(historyLoading || isLoading) && !hasLoadedOnce && transactions.length === 0 ? (
           <div className="md:bg-white md:rounded-2xl md:border md:border-black/[0.08] md:overflow-hidden md:shadow-xs">
             {/* Mobile Stacked Cards (< 768px) */}
             <div className="md:hidden space-y-3">
@@ -200,6 +200,28 @@ export default function PaymentHistoryPage() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          </div>
+        ) : (historyError || fetchError) && transactions.length === 0 ? (
+          <div className="bg-white rounded-2xl sm:rounded-3xl border border-red-200/80 p-8 sm:p-12 text-center space-y-3 shadow-xs">
+            <div className="w-14 h-14 rounded-2xl bg-red-50 text-red-500 flex items-center justify-center mx-auto">
+              <XCircle className="w-7 h-7" />
+            </div>
+            <h4 className="font-display font-bold text-base text-[#151914]">
+              Could Not Load Payment History
+            </h4>
+            <p className="text-xs text-[#6B7462] max-w-md mx-auto leading-relaxed">
+              {historyError || fetchError}
+            </p>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => fetchPaymentHistory(selectedFilter)}
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#43612B] text-white text-xs font-bold hover:bg-[#344c22] transition-colors cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Retry</span>
+              </button>
             </div>
           </div>
         ) : transactions.length === 0 ? (
