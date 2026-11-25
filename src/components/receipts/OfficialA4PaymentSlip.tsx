@@ -491,27 +491,42 @@ const FormUnderlineField: React.FC<{
   labelWidth?: string;
   className?: string;
   rightSuffix?: React.ReactNode;
-}> = ({ label, value, labelWidth = 'auto', className = '', rightSuffix }) => (
-  <div className={`flex items-baseline min-h-[22px] text-[11px] leading-tight ${className}`}>
-    <span
-      className="shrink-0 text-slate-800 font-medium"
-      style={labelWidth !== 'auto' ? { width: labelWidth } : undefined}
-    >
-      {label}
-    </span>
-    <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
-    <div className="grow border-b border-slate-500 flex items-baseline px-1 pb-0.5 min-h-[17px]">
-      <span className="font-bold text-slate-900 truncate">
-        {value || ''}
+  allowWrap?: boolean;
+}> = ({ label, value, labelWidth = 'auto', className = '', rightSuffix, allowWrap = false }) => {
+  const strVal = typeof value === 'string' ? value : '';
+  const isLong = strVal.length > 70;
+  return (
+    <div className={`flex ${allowWrap ? 'items-start' : 'items-baseline'} min-h-[22px] text-[11px] leading-tight ${className}`}>
+      <span
+        className={`shrink-0 text-slate-800 font-medium ${allowWrap ? 'pt-0.5' : ''}`}
+        style={labelWidth !== 'auto' ? { width: labelWidth } : undefined}
+      >
+        {label}
       </span>
+      <span className={`shrink-0 text-slate-500 font-normal px-1 ${allowWrap ? 'pt-0.5' : ''}`}>:</span>
+      <div className="grow min-w-0 border-b border-slate-500 flex items-baseline px-1 pb-0.5 min-h-[17px]">
+        {allowWrap ? (
+          <span
+            className={`font-bold text-slate-900 break-words leading-tight block w-full ${
+              isLong ? 'text-[9.5px] leading-[12px]' : 'text-[10.5px] leading-[13.5px]'
+            }`}
+          >
+            {value || ''}
+          </span>
+        ) : (
+          <span className="font-bold text-slate-900 truncate">
+            {value || ''}
+          </span>
+        )}
+      </div>
+      {rightSuffix && (
+        <span className="shrink-0 text-slate-600 text-[10px] pl-1.5 self-center">
+          {rightSuffix}
+        </span>
+      )}
     </div>
-    {rightSuffix && (
-      <span className="shrink-0 text-slate-600 text-[10px] pl-1.5 self-center">
-        {rightSuffix}
-      </span>
-    )}
-  </div>
-);
+  );
+};
 
 /**
  * Official Form Checkbox Component matching client sheet aesthetics.
@@ -852,7 +867,7 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
             </div>
 
             {/* Right: Membership Plan Boxes (Full Payment, Installment, Half Year Payment) & On Account Of */}
-            <div className="col-span-6 border-l border-dashed border-slate-300 pl-3 flex flex-col justify-between">
+            <div className="col-span-6 border-l border-dashed border-slate-300 pl-3 flex flex-col justify-between min-w-0">
               <div>
                 <div className="text-[10px] font-black uppercase tracking-wider text-slate-800 mb-1.5">
                   MEMBERSHIP PLAN
@@ -869,6 +884,7 @@ export const OfficialReceiptCopy: React.FC<OfficialReceiptCopyProps> = ({
                   label="On Account Of"
                   value={slip.onAccountOf}
                   labelWidth="90px"
+                  allowWrap={true}
                 />
               </div>
             </div>

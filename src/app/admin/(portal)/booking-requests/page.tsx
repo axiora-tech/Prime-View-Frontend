@@ -591,9 +591,10 @@ export default function SuperAdminBookingRequestsPage() {
                   setPage(next);
                   fetchRequests(statusFilterRef.current, next);
                 }}
-                className="p-1 rounded-lg border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                aria-label="Previous page"
+                className="p-1.5 rounded-lg border border-slate-900 bg-slate-900 text-white disabled:bg-slate-700 disabled:border-slate-700 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-black transition shadow-xs cursor-pointer flex items-center justify-center"
               >
-                <ChevronLeft className="w-4 h-4" />
+                <ChevronLeft className="w-4 h-4 stroke-[2.5]" />
               </button>
               <span className="font-semibold text-slate-800">
                 Page {page} of {totalPages}
@@ -606,9 +607,10 @@ export default function SuperAdminBookingRequestsPage() {
                   setPage(next);
                   fetchRequests(statusFilterRef.current, next);
                 }}
-                className="p-1 rounded-lg border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                aria-label="Next page"
+                className="p-1.5 rounded-lg border border-slate-900 bg-slate-900 text-white disabled:bg-slate-700 disabled:border-slate-700 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-black transition shadow-xs cursor-pointer flex items-center justify-center"
               >
-                <ChevronRight className="w-4 h-4" />
+                <ChevronRight className="w-4 h-4 stroke-[2.5]" />
               </button>
             </div>
           </div>

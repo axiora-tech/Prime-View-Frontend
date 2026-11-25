@@ -503,6 +503,15 @@ export default function AdminReceiptsPage() {
             setDriftReceipt(rec);
             setDriftNewPreview(res.newPreview);
           }
+        } else if (res.error === 'ALREADY_PROCESSED' || res.message?.includes('already been')) {
+          setBottomNotice({
+            id: receiptId,
+            type: 'success',
+            message: 'Receipt has already been approved by another officer action.',
+          });
+          setReceipts((prev) => prev.filter((r) => r.id !== receiptId));
+          setTotalCount((prev) => Math.max(0, prev - 1));
+          clearCachePrefix('/receipts:');
         } else {
           const errMessage = toSafeErrorMessage(res.message || res.error || 'Failed to verify receipt.');
           setBottomNotice({
@@ -514,11 +523,26 @@ export default function AdminReceiptsPage() {
       }
     } catch (err: any) {
       if (err?.message !== 'REQUEST_SUPERSEDED') {
-        setBottomNotice({
-          id: receiptId,
-          type: 'error',
-          message: err?.message || 'An unexpected error occurred during verification.',
-        });
+        const isAlreadyProcessed =
+          err?.error === 'ALREADY_PROCESSED' ||
+          err?.message?.includes('already been approved') ||
+          err?.message?.includes('already been processed');
+        if (isAlreadyProcessed) {
+          setBottomNotice({
+            id: receiptId,
+            type: 'success',
+            message: 'Receipt has already been approved by another officer action.',
+          });
+          setReceipts((prev) => prev.filter((r) => r.id !== receiptId));
+          setTotalCount((prev) => Math.max(0, prev - 1));
+          clearCachePrefix('/receipts:');
+        } else {
+          setBottomNotice({
+            id: receiptId,
+            type: 'error',
+            message: err?.message || 'An unexpected error occurred during verification.',
+          });
+        }
       }
     } finally {
       setApprovingReceiptId(null);

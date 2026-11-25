@@ -1529,15 +1529,23 @@ export default function ManualReceiptsPage() {
                   </div>
 
                   <div className="mt-1">
-                    <div className="flex items-baseline min-h-[22px] text-[11px] leading-tight">
-                      <span className="shrink-0 text-slate-800 font-medium w-[90px]">On Account Of</span>
-                      <span className="shrink-0 text-slate-500 font-normal px-1">:</span>
+                    <div className="flex items-start min-h-[22px] text-[11px] leading-tight">
+                      <span className="shrink-0 text-slate-800 font-medium w-[90px] pt-0.5">On Account Of</span>
+                      <span className="shrink-0 text-slate-500 font-normal px-1 pt-0.5">:</span>
                       <div className="grow min-w-0 border-b border-slate-500 flex items-baseline px-1 pb-0.5">
                         {isViewingIssued ? (
-                          <span className="font-bold text-slate-900 break-words">{activeRecord?.onAccountOf}</span>
+                          <span
+                            className={`font-bold text-slate-900 break-words leading-tight block w-full ${
+                              (activeRecord?.onAccountOf?.length || 0) > 70
+                                ? 'text-[9.5px] leading-[12px]'
+                                : 'text-[10.5px] leading-[13.5px]'
+                            }`}
+                          >
+                            {activeRecord?.onAccountOf}
+                          </span>
                         ) : (
-                          <input
-                            type="text"
+                          <textarea
+                            rows={2}
                             value={onAccountOf}
                             onChange={(e) => {
                               userHasEditedRef.current = true;
@@ -1545,7 +1553,11 @@ export default function ManualReceiptsPage() {
                             }}
                             placeholder="On Account Of"
                             required
-                            className="w-full min-w-0 bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden text-[11px]"
+                            className={`w-full min-w-0 bg-transparent border-0 font-bold text-slate-900 focus:outline-hidden resize-none p-0 m-0 overflow-hidden block break-words ${
+                              onAccountOf.length > 70
+                                ? 'text-[9.5px] leading-[12px]'
+                                : 'text-[10.5px] leading-[13.5px]'
+                            }`}
                           />
                         )}
                       </div>
