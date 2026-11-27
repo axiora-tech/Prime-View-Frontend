@@ -26,6 +26,8 @@ import {
   Home,
   Coins,
   Receipt,
+  Sparkles,
+  Hash,
 } from 'lucide-react';
 import { getActiveAdminSession } from '@/lib/dal/adminAuth';
 import { AdminSession } from '@/lib/mock/types';
@@ -108,6 +110,7 @@ export default function ManualReceiptsPage() {
   // ─────────────────────────────────────────────────────────────
   // EDITABLE SLIP FORM STATE (CLEAN EMPTY INITIAL VALUES)
   // ─────────────────────────────────────────────────────────────
+  const [receiptNumberMode, setReceiptNumberMode] = useState<'CUSTOM' | 'AUTO'>('CUSTOM');
   const [customSlipNumber, setCustomSlipNumber] = useState<string>('');
   const [receiptDate, setReceiptDate] = useState<string>(getPktDateString());
   const [paymentMode, setPaymentMode] = useState<'Cash' | 'Bank' | 'Cheque'>('Bank');
@@ -286,6 +289,7 @@ export default function ManualReceiptsPage() {
   const handleStartNewSlip = () => {
     setStatusFilter('new');
     setSelectedReceiptId(null);
+    setReceiptNumberMode('CUSTOM');
     setCustomSlipNumber('');
     setReceiptDate(getPktDateString());
     setPaymentMode('Bank');
@@ -367,9 +371,28 @@ export default function ManualReceiptsPage() {
       return;
     }
 
+    if (receiptNumberMode === 'CUSTOM') {
+      const cleanCustom = customSlipNumber.trim();
+      if (!cleanCustom) {
+        setFormError('Please enter a custom receipt number, or choose "Generate Automatically".');
+        return;
+      }
+      if (cleanCustom.length > 60) {
+        setFormError('Custom receipt number cannot exceed 60 characters.');
+        return;
+      }
+      const VALID_SLIP_REGEX = /^[A-Za-z0-9\-_./# ]+$/;
+      if (!VALID_SLIP_REGEX.test(cleanCustom)) {
+        setFormError('Receipt number contains invalid characters. Only letters, numbers, hyphens, underscores, slashes, hashes, dots, and spaces are allowed.');
+        return;
+      }
+    }
+
     setIsSubmitting(true);
 
     const payload: CreateManualReceiptInput = {
+      receiptNumberMode,
+      slipNumber: receiptNumberMode === 'CUSTOM' ? customSlipNumber.trim() : undefined,
       receiptDate,
       paymentMode,
       bankName: bankName.trim() || undefined,
@@ -1014,33 +1037,91 @@ export default function ManualReceiptsPage() {
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-[1.25fr_1fr] print:grid-cols-[1.25fr_1fr] gap-2.5 sm:gap-3 px-1">
+              <div className="grid grid-cols-1 md:grid-cols-[1.35fr_1fr] print:grid-cols-[1.35fr_1fr] gap-2.5 sm:gap-3 px-1 items-start">
                 {/* Receipt No */}
-                <div className="flex items-center gap-2 min-w-0">
-                  <Receipt className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                  <span className="text-[11px] font-semibold text-slate-700 shrink-0">Receipt No.</span>
+                <div className="flex flex-col gap-1.5 min-w-0">
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="flex items-center gap-1.5">
+                      <Receipt className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                      <span className="text-[11px] font-semibold text-slate-700 shrink-0">Receipt No.</span>
+                    </div>
+
+                    {!isViewingIssued && (
+                      <div className="print:hidden inline-flex items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200">
+                        <button
+                          type="button"
+                          onClick={() => setReceiptNumberMode('CUSTOM')}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold transition-all ${
+                            receiptNumberMode === 'CUSTOM'
+                              ? 'bg-[#1c3829] text-white shadow-2xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          <Hash className="w-2.5 h-2.5" />
+                          Custom
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setReceiptNumberMode('AUTO')}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold transition-all ${
+                            receiptNumberMode === 'AUTO'
+                              ? 'bg-[#1c3829] text-white shadow-2xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          <Sparkles className="w-2.5 h-2.5" />
+                          Auto
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
                   {isViewingIssued ? (
-                    <div className="grow min-w-0 border border-slate-400 rounded-md bg-white px-2 py-0.5 font-mono font-bold text-[11px] sm:text-[12px] text-slate-900 tracking-normal truncate shadow-2xs">
+                    <div className="border border-slate-400 rounded-md bg-white px-2.5 py-1 font-mono font-bold text-[12px] text-slate-900 tracking-normal truncate shadow-2xs">
                       {activeRecord?.slipNumber}
                     </div>
+                  ) : receiptNumberMode === 'CUSTOM' ? (
+                    <div className="space-y-1">
+                      <div className="hidden print:block border border-slate-400 rounded-md bg-white px-2.5 py-1 font-mono font-bold text-[12px] text-slate-900">
+                        {customSlipNumber.trim() || '[Custom Number Pending]'}
+                      </div>
+                      <input
+                        type="text"
+                        value={customSlipNumber}
+                        onChange={(e) => setCustomSlipNumber(e.target.value)}
+                        placeholder="e.g. 1025, REC-786, 2026-00145"
+                        maxLength={60}
+                        className="print:hidden w-full border border-slate-400 rounded-md bg-white px-2.5 py-1 font-mono font-bold text-[12px] text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden focus:border-[#1c3829] focus:ring-1 focus:ring-[#1c3829] shadow-2xs"
+                      />
+                      <p className="print:hidden text-[9.5px] text-slate-500 font-sans leading-tight">
+                        Preserves exact casing and leading zeros (e.g. 00145). Checked globally across all receipts.
+                      </p>
+                    </div>
                   ) : (
-                    <div className="grow min-w-0 border border-slate-300 rounded-md bg-slate-50 px-2.5 py-0.5 font-mono italic text-[11px] sm:text-[12px] text-slate-500 shadow-2xs select-none">
-                      [Auto-generated upon issuance]
+                    <div className="space-y-1">
+                      <div className="border border-slate-300 rounded-md bg-slate-50 px-2.5 py-1 font-mono italic text-[11px] sm:text-[12px] text-slate-500 shadow-2xs select-none">
+                        [Auto-generated upon issuance &bull; PV-SLIP-YYYY-XXXXXXXXXX]
+                      </div>
+                      <p className="print:hidden text-[9.5px] text-slate-500 font-sans leading-tight">
+                        Guaranteed unique official slip number assigned by backend upon issuance.
+                      </p>
                     </div>
                   )}
                 </div>
 
                 {/* Receipt Date */}
-                <div className="flex items-center gap-2 min-w-0">
-                  <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                  <span className="text-[11px] font-semibold text-slate-700 shrink-0">Receipt Date</span>
+                <div className="flex flex-col gap-1.5 min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                    <span className="text-[11px] font-semibold text-slate-700 shrink-0">Receipt Date</span>
+                  </div>
                   {isViewingIssued ? (
-                    <div className="grow min-w-0 border border-slate-400 rounded-md bg-white px-2.5 py-0.5 font-mono font-bold text-[11.5px] text-slate-900 tracking-wider shadow-2xs">
+                    <div className="border border-slate-400 rounded-md bg-white px-2.5 py-1 font-mono font-bold text-[11.5px] text-slate-900 tracking-wider shadow-2xs">
                       {formatDateDDMMYYYY(activeRecord?.receiptDate)}
                     </div>
                   ) : (
                     <>
-                      <div className="hidden print:block grow min-w-0 border border-slate-400 rounded-md bg-white px-2.5 py-0.5 font-mono font-bold text-[11.5px] text-slate-900 tracking-wider shadow-2xs">
+                      <div className="hidden print:block border border-slate-400 rounded-md bg-white px-2.5 py-1 font-mono font-bold text-[11.5px] text-slate-900 tracking-wider shadow-2xs">
                         {formatDateDDMMYYYY(receiptDate)}
                       </div>
                       <input
@@ -1049,7 +1130,7 @@ export default function ManualReceiptsPage() {
                         value={receiptDate}
                         onChange={(e) => setReceiptDate(e.target.value)}
                         required
-                        className="print:hidden grow min-w-0 border border-slate-400 rounded-md bg-white px-2 py-0.5 font-mono font-bold text-[11px] sm:text-[12px] text-slate-900 focus:outline-hidden focus:border-[#1c3829] focus:ring-1 focus:ring-[#1c3829] shadow-2xs"
+                        className="print:hidden w-full border border-slate-400 rounded-md bg-white px-2 py-1 font-mono font-bold text-[11px] sm:text-[12px] text-slate-900 focus:outline-hidden focus:border-[#1c3829] focus:ring-1 focus:ring-[#1c3829] shadow-2xs"
                       />
                     </>
                   )}

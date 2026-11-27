@@ -745,6 +745,7 @@ export interface ManualReceiptRecord {
 }
 
 export interface CreateManualReceiptInput {
+  receiptNumberMode?: 'CUSTOM' | 'AUTO';
   slipNumber?: string;
   receiptDate: string;
   paymentMode: 'Cash' | 'Bank' | 'Cheque';
