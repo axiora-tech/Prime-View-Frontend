@@ -201,7 +201,7 @@ export default function VerifySlipPage() {
             if (isSigned) {
               return (
                 <div className="w-full max-w-xl mx-auto space-y-4 print:space-y-0">
-                  {/* Verified Header & Controls */}
+                  {/* Verified Header */}
                   <div className="no-print bg-emerald-950/85 border border-emerald-500/40 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4 backdrop-blur-md shadow-2xl">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0 shadow-inner">
@@ -225,24 +225,6 @@ export default function VerifySlipPage() {
                           Protected Official Receipt &bull; {submission.slipNumber || slipNumber}
                         </h1>
                       </div>
-                    </div>
-
-                    <div className="flex items-center gap-2.5 w-full sm:w-auto">
-                      <button
-                        type="button"
-                        onClick={() => window.print()}
-                        className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/50 cursor-pointer transition-all"
-                      >
-                        <Printer className="w-4 h-4" />
-                        <span>Print</span>
-                      </button>
-                      <Link
-                        href="/"
-                        className="px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 font-medium text-xs flex items-center justify-center gap-1.5 transition-all"
-                      >
-                        <ArrowLeft className="w-3.5 h-3.5" />
-                        <span>Home</span>
-                      </Link>
                     </div>
                   </div>
 
@@ -328,6 +310,58 @@ export default function VerifySlipPage() {
                         </div>
                       )}
 
+                      {/* Payment Mode */}
+                      {submission.paymentMode && (
+                        <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                          <span className="text-xs font-medium text-slate-400 flex items-center gap-1.5">
+                            <CreditCard className="w-4 h-4 text-emerald-400" />
+                            Payment Mode
+                          </span>
+                          <span className="font-semibold text-xs text-slate-200">
+                            {submission.paymentMode}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Depository Bank */}
+                      {(submission.bankName || submission.depositoryBank) && (
+                        <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                          <span className="text-xs font-medium text-slate-400 flex items-center gap-1.5">
+                            <Building2 className="w-4 h-4 text-emerald-400" />
+                            Depository Bank
+                          </span>
+                          <span className="font-semibold text-xs text-slate-200">
+                            {submission.bankName || submission.depositoryBank}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Transaction Reference */}
+                      {(submission.transactionReference || submission.transactionRef) && (
+                        <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                          <span className="text-xs font-medium text-slate-400 flex items-center gap-1.5">
+                            <Hash className="w-4 h-4 text-emerald-400" />
+                            Transaction Reference
+                          </span>
+                          <span className="font-mono text-xs text-slate-200">
+                            {submission.transactionReference || submission.transactionRef}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Deposit Date */}
+                      {submission.depositDate && (
+                        <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                          <span className="text-xs font-medium text-slate-400 flex items-center gap-1.5">
+                            <Calendar className="w-4 h-4 text-emerald-400" />
+                            Deposit Date
+                          </span>
+                          <span className="font-mono text-xs text-slate-200">
+                            {formatDateDDMMYYYY(submission.depositDate)}
+                          </span>
+                        </div>
+                      )}
+
                       {/* Issuer */}
                       {submission.issuer && (
                         <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
@@ -353,16 +387,6 @@ export default function VerifySlipPage() {
                           </span>
                         </div>
                       )}
-                    </div>
-
-                    <div className="pt-2 flex flex-col sm:flex-row gap-3">
-                      <Link
-                        href="/"
-                        className="flex-1 py-2.5 px-4 rounded-xl border border-slate-700 bg-slate-800/80 hover:bg-slate-800 text-slate-300 text-xs font-medium transition-colors flex items-center justify-center gap-1.5"
-                      >
-                        <ArrowLeft className="w-3.5 h-3.5" />
-                        Return to Home
-                      </Link>
                     </div>
                   </div>
                 </div>
@@ -391,7 +415,7 @@ export default function VerifySlipPage() {
 
             return (
               <div className="w-full max-w-4xl mx-auto space-y-4 print:space-y-0">
-                {/* Verified Header & Controls */}
+                {/* Verified Header */}
                 <div className="no-print bg-emerald-950/85 border border-emerald-500/40 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4 backdrop-blur-md shadow-2xl">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0 shadow-inner">
@@ -415,24 +439,6 @@ export default function VerifySlipPage() {
                         Society Official Payment Receipt &bull; {slipModel.slipNumber}
                       </h1>
                     </div>
-                  </div>
-
-                  <div className="flex items-center gap-2.5 w-full sm:w-auto">
-                    <button
-                      type="button"
-                      onClick={() => window.print()}
-                      className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/50 cursor-pointer transition-all"
-                    >
-                      <Printer className="w-4 h-4" />
-                      <span>Print Receipt</span>
-                    </button>
-                    <Link
-                      href="/"
-                      className="px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 font-medium text-xs flex items-center justify-center gap-1.5 transition-all"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                      <span>Home</span>
-                    </Link>
                   </div>
                 </div>
 

@@ -475,7 +475,10 @@ export interface PublicSlipVerification {
   hashKeyVersion?: number | null;
   depositoryBank?: string | null;
   bankName?: string | null;
+  paymentMode?: 'Cash' | 'Bank' | 'Cheque' | string | null;
   transactionRef?: string | null;
+  transactionReference?: string | null;
+  depositDate?: string | null;
   verifiedAt?: string | null;
   issuer?: string | null;
   receiptType?: 'manual' | string | null;

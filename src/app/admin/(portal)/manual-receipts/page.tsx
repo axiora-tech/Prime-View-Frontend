@@ -370,7 +370,6 @@ export default function ManualReceiptsPage() {
     setIsSubmitting(true);
 
     const payload: CreateManualReceiptInput = {
-      slipNumber: customSlipNumber.trim() || undefined,
       receiptDate,
       paymentMode,
       bankName: bankName.trim() || undefined,
@@ -1025,14 +1024,9 @@ export default function ManualReceiptsPage() {
                       {activeRecord?.slipNumber}
                     </div>
                   ) : (
-                    <input
-                      type="text"
-                      value={customSlipNumber}
-                      onChange={(e) => setCustomSlipNumber(e.target.value)}
-                      placeholder="PV-SLIP-2026-5370"
-                      title="Leave blank to auto-generate or type custom receipt number"
-                      className="grow min-w-0 border border-slate-400 rounded-md bg-white px-2 py-0.5 font-mono font-bold text-[11px] sm:text-[12px] text-slate-900 focus:outline-hidden focus:border-[#1c3829] focus:ring-1 focus:ring-[#1c3829] shadow-2xs"
-                    />
+                    <div className="grow min-w-0 border border-slate-300 rounded-md bg-slate-50 px-2.5 py-0.5 font-mono italic text-[11px] sm:text-[12px] text-slate-500 shadow-2xs select-none">
+                      [Auto-generated upon issuance]
+                    </div>
                   )}
                 </div>
 

@@ -421,6 +421,10 @@ export function buildSlipDataFromSubmission(
   }
 
   const amount = Number(sub.amount) || 0;
+  const rawMode = (sub.paymentMode || (sub as any).payment_mode || (sub as any).paymentMethod || '').trim().toLowerCase();
+  const isCash = rawMode === 'cash';
+  const isCheque = rawMode === 'cheque';
+  const isBank = rawMode === 'bank' || (!isCash && !isCheque);
 
   return {
     slipNumber,
@@ -442,7 +446,7 @@ export function buildSlipDataFromSubmission(
     fatherOrHusbandName,
     cnic,
     membershipNo,
-    bookingFileNo: membershipNo,
+    bookingFileNo: '',
     blockName,
     plotNumber,
     plotSize,
@@ -467,12 +471,12 @@ export function buildSlipDataFromSubmission(
     isInstallmentPlan,
     isInstallmentsPlan,
     isHalfYearPlan,
-    isCash: false,
-    isBank: true, // "These receipts are bank deposits, so Bank is checked and Cash and Cheque are empty."
-    isCheque: false,
-    bankName: (sub.depositoryBank || sub.bankName || (sub as any).depository_bank || '').trim(),
-    transactionRef: (sub.transactionRef || (sub as any).transaction_ref || '').trim(),
-    depositDate: formatDateDDMMYYYY(sub.paymentDate),
+    isCash,
+    isBank,
+    isCheque,
+    bankName: (sub.bankName || sub.depositoryBank || (sub as any).depository_bank || '').trim(),
+    transactionRef: (sub.transactionRef || sub.transactionReference || (sub as any).transaction_ref || '').trim(),
+    depositDate: (sub.depositDate || sub.paymentDate) ? formatDateDDMMYYYY(sub.depositDate || sub.paymentDate) : '',
     verifiedDate: formatDateDDMMYYYY(sub.verifiedAt || sub.paymentDate || new Date()),
     verifiedBy: stripRoleFromOfficerName(sub.verifiedByAdminName || (sub as any).verifiedBy || (sub as any).issuedByNameSnapshot || 'Society Secretariat / Treasurer'),
     amount,
@@ -1310,14 +1314,6 @@ export const OfficialA4PaymentSlip: React.FC<OfficialA4PaymentSlipProps> = ({
           </div>
 
           <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="px-4 py-2 rounded-xl bg-[#2D4F37] hover:bg-[#233f2c] text-white font-bold text-xs flex items-center gap-2 shadow-sm transition-all cursor-pointer"
-            >
-              <Printer className="w-4 h-4" />
-              <span>{isCustomerView ? 'Print Member Slip' : 'Print A4 Slip'}</span>
-            </button>
             {onClose && (
               <button
                 type="button"
