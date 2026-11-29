@@ -89,6 +89,11 @@ export function QuickBookingModal({
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // F-21: Sub-admin price proposal confirmation states
+  const [priceChangeReason, setPriceChangeReason] = useState<string>('');
+  const [showPriceConfirmModal, setShowPriceConfirmModal] = useState<boolean>(false);
+  const [priceReasonError, setPriceReasonError] = useState<string | null>(null);
+
   // Candidate matching states
   const [matchData, setMatchData] = useState<CustomerMatchResponse | null>(null);
   const [matchingLoading, setMatchingLoading] = useState(false);
@@ -116,6 +121,9 @@ export function QuickBookingModal({
       setReceiptUploadError(null);
       setFieldErrors({});
       setGeneralError(null);
+      setPriceChangeReason('');
+      setShowPriceConfirmModal(false);
+      setPriceReasonError(null);
       setMatchData(null);
       setMatchedCandidate(null);
       setSuggestionDismissed(false);
@@ -248,16 +256,33 @@ export function QuickBookingModal({
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.FormEvent, confirmedReason?: string) => {
+    if (e) e.preventDefault();
     if (submitting) return;
     setGeneralError(null);
 
     if (!validate()) return;
+    if (!session) return;
+
+    const priceNum = toPlainNumber(formData.price);
+
+    // F-20: Super Admin direct booking must adhere to authoritative master plot price
+    if (isSuperAdmin && plot.price > 0 && priceNum !== plot.price) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        price: `Direct booking must use authoritative master plot price (PKR ${plot.price.toLocaleString()}). Use Plot Price Management to adjust master pricing.`,
+      }));
+      return;
+    }
+
+    // F-21: Sub-admin proposing a different price (lower or higher) must acknowledge via double-confirmation modal
+    if (!isSuperAdmin && plot.price > 0 && priceNum !== plot.price && !confirmedReason) {
+      setShowPriceConfirmModal(true);
+      return;
+    }
 
     setSubmitting(true);
     try {
-      const priceNum = toPlainNumber(formData.price);
       const cleanCnic = formData.cnic.replace(/\D/g, '') || undefined;
       const cleanPhone = formData.phone.replace(/\D/g, '');
 
@@ -297,6 +322,26 @@ export function QuickBookingModal({
           });
           onClose();
         } else {
+          // F-22: Propagate plot status conflict event to synchronize parent Master Plan canvas
+          if (
+            res.status === 409 ||
+            res.error === 'PLOT_ALREADY_BOOKED' ||
+            res.error === 'PLOT_STATUS_CONFLICT' ||
+            res.message?.includes('already booked') ||
+            res.message?.includes('already reserved')
+          ) {
+            if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+              try {
+                const channel = new BroadcastChannel('prime-view-sync');
+                channel.postMessage({
+                  type: 'PLOT_STATUS_CONFLICT',
+                  plotId: plot.id,
+                  blockId: plot.blockId,
+                });
+                channel.close();
+              } catch {}
+            }
+          }
           const msg = toSafeErrorMessage(res.message || res.error || 'Failed to complete quick booking.');
           handleServerError(msg, res.fieldErrors, res.referenceId);
         }
@@ -314,6 +359,7 @@ export function QuickBookingModal({
           initialPaymentType,
           receiptStorageKey: receiptStorageKey || undefined,
           price: priceNum,
+          priceChangeReason: confirmedReason || (priceChangeReason.trim() ? priceChangeReason.trim() : undefined),
           lockToken,
           reservationId,
           matchedCustomerId: effectiveCustomerId,
@@ -810,6 +856,101 @@ export function QuickBookingModal({
           </form>
         </div>
       </div>
+
+      {/* F-21: Price Proposal Double-Confirmation Modal (Handles Lower and Higher) */}
+      {showPriceConfirmModal && (() => {
+        const currentPrice = toPlainNumber(formData.price);
+        const isReduction = currentPrice < plot.price;
+        const diff = currentPrice - plot.price;
+        const pct = plot.price > 0 ? ((Math.abs(diff) / plot.price) * 100).toFixed(1) : '0';
+
+        return (
+          <div className="fixed inset-0 z-60 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white border border-amber-300 rounded-3xl w-full max-w-md shadow-2xl p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+              <div className="flex items-center gap-2 text-amber-800 font-bold text-sm">
+                <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
+                <span>{isReduction ? 'Lower Plot Price Confirmation' : 'Plot Price Adjustment Confirmation'}</span>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                {isReduction
+                  ? 'You are proposing a price lower than the society master price. If approved by the Super Admin, this will atomically create the booking and permanently update the master plot price.'
+                  : 'You are proposing a price different from the society master price. If approved by the Super Admin, this will atomically create the booking and permanently update the master plot price.'}
+              </p>
+              <div className="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-3 space-y-1.5 text-xs">
+                <div className="flex justify-between text-slate-600">
+                  <span>Master Plot Price:</span>
+                  <span className="font-mono font-semibold text-slate-900">PKR {plot.price.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between text-amber-900 font-semibold">
+                  <span>Proposed Price:</span>
+                  <span className="font-mono font-bold text-amber-900">PKR {currentPrice.toLocaleString()}</span>
+                </div>
+                <div className={`flex justify-between font-medium text-[11px] pt-1 border-t border-amber-200/60 ${isReduction ? 'text-rose-700' : 'text-emerald-700'}`}>
+                  <span>Difference:</span>
+                  <span className="font-mono font-bold">
+                    {diff < 0 ? `- PKR ${Math.abs(diff).toLocaleString()}` : `+ PKR ${diff.toLocaleString()}`} ({pct}% {isReduction ? 'reduction' : 'increase'})
+                  </span>
+                </div>
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-slate-700">
+                  {isReduction ? 'Reason for Price Reduction' : 'Reason for Price Adjustment'} <span className="text-rose-500">*</span>
+                </label>
+                <textarea
+                  value={priceChangeReason}
+                  onChange={(e) => {
+                    setPriceChangeReason(e.target.value);
+                    if (priceReasonError) setPriceReasonError(null);
+                  }}
+                  rows={2}
+                  placeholder={
+                    isReduction
+                      ? 'Explain why this price is reduced (e.g. promotional discount, committee concession)...'
+                      : 'Explain why this price is adjusted...'
+                  }
+                  className={`w-full px-3 py-2 border rounded-xl text-xs text-slate-900 transition-all ${
+                    priceReasonError
+                      ? 'border-rose-400 bg-rose-50/20 ring-1 ring-rose-400/20'
+                      : 'border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-amber-500'
+                  }`}
+                />
+                {priceReasonError && (
+                  <p className="text-[11px] text-rose-600 font-medium flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                    <span>{priceReasonError}</span>
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPriceConfirmModal(false);
+                    setPriceReasonError(null);
+                  }}
+                  className="px-3.5 py-1.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition cursor-pointer"
+                >
+                  Go Back
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!priceChangeReason.trim()) {
+                      setPriceReasonError('Please provide a justification reason for the price adjustment.');
+                      return;
+                    }
+                    setShowPriceConfirmModal(false);
+                    handleSubmit(undefined, priceChangeReason.trim());
+                  }}
+                  className="px-4 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition shadow-sm cursor-pointer"
+                >
+                  Confirm & Submit Request
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

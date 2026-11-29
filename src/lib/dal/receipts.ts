@@ -491,7 +491,8 @@ export interface PublicSlipVerification {
 export async function verifySlipPublic(
   slipNumber: string
 ): Promise<PublicSlipVerification> {
-  const res = await apiGet<PublicSlipVerification>(`/receipts/verify/${slipNumber}`);
+  const cleanParam = encodeURIComponent((slipNumber || '').trim());
+  const res = await apiGet<PublicSlipVerification>(`/receipts/verify/${cleanParam}`);
   if (!res.ok) {
     if (res.status === 404) {
       return { exists: false, status: 'not_found' };

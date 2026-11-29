@@ -7,6 +7,7 @@ import {
   XCircle,
   Clock,
   AlertTriangle,
+  Info,
   Search,
   Filter,
   Check,
@@ -60,8 +61,13 @@ export default function SuperAdminBookingRequestsPage() {
   const [rejectingRequest, setRejectingRequest] = useState<BookingRequestItem | null>(null);
   const [rejectionReason, setRejectionReason] = useState<string>('');
   const [rejectError, setRejectError] = useState<string | null>(null);
+
+  // Approval modal state (F-21 Combined Super Admin Approval)
+  const [approvingRequest, setApprovingRequest] = useState<BookingRequestItem | null>(null);
+  const [approvalError, setApprovalError] = useState<string | null>(null);
+
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
-  const [bannerMessage, setBannerMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [bannerMessage, setBannerMessage] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
 
   // Receipt preview modal state
   const [previewReceiptUrl, setPreviewReceiptUrl] = useState<string | null>(null);
@@ -199,26 +205,47 @@ export default function SuperAdminBookingRequestsPage() {
     fetchRequests(st, 1);
   };
 
-  const handleApprove = async (req: BookingRequestItem) => {
-    if (!session) return;
-    if (!window.confirm(`Approve booking request for Plot ${req.plotNumber} to ${req.customerName}?`)) {
-      return;
-    }
-    setActionLoadingId(req.id);
-    setBannerMessage(null);
+  const handleOpenApproveModal = (req: BookingRequestItem) => {
+    setApprovingRequest(req);
+    setApprovalError(null);
+  };
+
+  const handleConfirmApprove = async () => {
+    if (!session || !approvingRequest) return;
+    setActionLoadingId(approvingRequest.id);
+    setApprovalError(null);
     try {
-      const res = await approveBookingRequest(session, req.id);
+      const res = await approveBookingRequest(session, approvingRequest.id);
       if (res.ok) {
-        setBannerMessage({
-          type: 'success',
-          text: `Booking request for Plot ${req.plotNumber} approved! Booking record created.`,
-        });
+        if (res.alreadyApproved) {
+          setBannerMessage({
+            type: 'info',
+            text: `This request was already approved. Displaying existing booking (${res.bookingId || 'Confirmed'}).`,
+          });
+        } else {
+          setBannerMessage({
+            type: 'success',
+            text: `Booking request for Plot ${approvingRequest.plotNumber} approved! Booking record created.`,
+          });
+        }
+        setApprovingRequest(null);
         await fetchRequests();
       } else {
-        setBannerMessage({ type: 'error', text: res.message || 'Approval failed.' });
+        // F-22: Atomic Plot Concurrency & Conflict Handling
+        // On HTTP 409 Conflict (e.g. PLOT_ALREADY_BOOKED), display clear banner, close modal, and refresh background requests
+        if (res.status === 409 || res.error === 'PLOT_ALREADY_BOOKED' || res.message?.includes('already booked')) {
+          setBannerMessage({
+            type: 'error',
+            text: `Plot ${approvingRequest.plotNumber} is already booked or unavailable. Competing request remains pending.`,
+          });
+          setApprovingRequest(null);
+          await fetchRequests();
+        } else {
+          setApprovalError(res.message || 'Approval failed.');
+        }
       }
     } catch {
-      setBannerMessage({ type: 'error', text: 'Network error approving request.' });
+      setApprovalError('Network error approving request.');
     } finally {
       setActionLoadingId(null);
     }
@@ -328,12 +355,16 @@ export default function SuperAdminBookingRequestsPage() {
           className={`p-4 rounded-xl text-xs font-medium flex items-center justify-between border print:hidden ${
             bannerMessage.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : bannerMessage.type === 'info'
+              ? 'bg-blue-50 border-blue-200 text-blue-900'
               : 'bg-rose-50 border-rose-200 text-rose-900'
           }`}
         >
           <div className="flex items-center gap-2">
             {bannerMessage.type === 'success' ? (
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            ) : bannerMessage.type === 'info' ? (
+              <Info className="w-4 h-4 text-blue-600 shrink-0" />
             ) : (
               <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
             )}
@@ -386,7 +417,9 @@ export default function SuperAdminBookingRequestsPage() {
                 </tr>
               ) : (
                 requests.map((req) => {
-                  const hasPriceChange = req.plotPrice && req.plotPrice !== req.price;
+                  const hasBaseline = req.officialPriceAtSubmission !== undefined && req.officialPriceAtSubmission !== null;
+                  const officialBase = hasBaseline ? Number(req.officialPriceAtSubmission) : null;
+                  const hasPriceChange = hasBaseline && officialBase !== req.price;
                   const isPending = req.status === 'pending';
                   const waitingOverdue = isPending && isOlderThan48Hours(req.createdAt);
 
@@ -428,8 +461,19 @@ export default function SuperAdminBookingRequestsPage() {
                           <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold font-mono bg-amber-50 text-amber-800 border border-amber-300 print:bg-white">
                             <TrendingUp className="w-2.5 h-2.5 shrink-0 print:hidden" />
                             <span>
-                              Price changed: Rs {req.plotPrice?.toLocaleString()} → Rs {req.price.toLocaleString()}
+                              Price changed: Rs {officialBase?.toLocaleString()} → Rs {req.price.toLocaleString()}
                             </span>
+                          </div>
+                        )}
+                        {!hasBaseline && (
+                          <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold font-mono bg-slate-100 text-slate-700 border border-slate-300 print:bg-white" title="Historical baseline was not recorded at submission">
+                            <AlertTriangle className="w-2.5 h-2.5 text-slate-500 shrink-0 print:hidden" />
+                            <span>Unrecorded Baseline</span>
+                          </div>
+                        )}
+                        {req.priceChangeReason && (
+                          <div className="mt-1 text-[10px] text-amber-900 bg-amber-50/70 border border-amber-200/80 px-1.5 py-0.5 rounded font-medium truncate max-w-[200px]" title={req.priceChangeReason}>
+                            Reason: {req.priceChangeReason}
                           </div>
                         )}
                         <div className="text-[11px] text-slate-500 font-mono mt-0.5 flex items-center gap-1">
@@ -542,9 +586,9 @@ export default function SuperAdminBookingRequestsPage() {
                             <button
                               type="button"
                               disabled={actionLoadingId === req.id}
-                              onClick={() => handleApprove(req)}
+                              onClick={() => handleOpenApproveModal(req)}
                               className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs shadow-xs transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                              title="Approve booking and create official record"
+                              title="Review and approve booking request"
                             >
                               <Check className="w-3 h-3" />
                               <span>Approve</span>
@@ -616,6 +660,159 @@ export default function SuperAdminBookingRequestsPage() {
           </div>
         )}
       </div>
+
+      {/* Combined Super Admin Approval Modal (F-21) */}
+      {approvingRequest && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 print:hidden">
+          <div className="bg-white border border-slate-200 rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            {/* Header */}
+            <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="font-serif font-bold text-base text-slate-900 flex items-center gap-2">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                <span>Confirm Booking Approval: Plot {approvingRequest.plotNumber}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setApprovingRequest(null)}
+                disabled={actionLoadingId === approvingRequest.id}
+                className="text-slate-400 hover:text-slate-700 p-1 rounded-lg cursor-pointer transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              {approvalError && (
+                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{approvalError}</span>
+                </div>
+              )}
+
+              {/* Plot & Applicant Snapshot */}
+              <div className="grid grid-cols-2 gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-200/80 text-xs">
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Applicant</span>
+                  <span className="font-bold text-slate-800">{approvingRequest.customerName}</span>
+                  <span className="text-[11px] text-slate-500 block font-mono">{formatPhone(approvingRequest.customerPhone)}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Submitted By</span>
+                  <span className="font-bold text-slate-800">{approvingRequest.requestedByAdminName || 'Society Officer'}</span>
+                  <span className="text-[11px] text-slate-500 block">
+                    {new Date(approvingRequest.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                  </span>
+                </div>
+              </div>
+
+              {/* Price Details */}
+              {(() => {
+                const hasBaseline = approvingRequest.officialPriceAtSubmission !== undefined && approvingRequest.officialPriceAtSubmission !== null;
+                const officialBase = hasBaseline ? Number(approvingRequest.officialPriceAtSubmission) : null;
+                const isDifferent = hasBaseline && officialBase !== approvingRequest.price;
+                const diff = hasBaseline ? approvingRequest.price - officialBase! : 0;
+                const pct = hasBaseline && officialBase! > 0 ? ((Math.abs(diff) / officialBase!) * 100).toFixed(1) : '0';
+
+                return (
+                  <div className="space-y-3">
+                    <div className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2 text-xs">
+                      <div className="flex justify-between text-slate-600">
+                        <span>Official Society Price at Submission:</span>
+                        <span className="font-mono font-semibold text-slate-900">
+                          {hasBaseline ? `PKR ${officialBase!.toLocaleString()}` : 'Unrecorded / Legacy Baseline'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-slate-900 font-bold">
+                        <span>Proposed Booking Price:</span>
+                        <span className="font-mono font-bold text-emerald-800">
+                          PKR {approvingRequest.price.toLocaleString()}
+                        </span>
+                      </div>
+
+                      {hasBaseline && isDifferent && (
+                        <div className={`flex justify-between font-bold text-[11px] pt-1.5 border-t border-slate-100 ${diff < 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
+                          <span>Price Adjustment:</span>
+                          <span className="font-mono">
+                            {diff < 0 ? `- PKR ${Math.abs(diff).toLocaleString()}` : `+ PKR ${diff.toLocaleString()}`} ({pct}% {diff < 0 ? 'reduction' : 'increase'})
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Justification reason if provided */}
+                    {approvingRequest.priceChangeReason && (
+                      <div className="p-3 bg-amber-50/60 border border-amber-200/80 rounded-2xl text-xs space-y-1">
+                        <span className="text-[10px] uppercase font-bold text-amber-800 block">Officer Justification:</span>
+                        <p className="text-amber-900 italic font-medium">"{approvingRequest.priceChangeReason}"</p>
+                      </div>
+                    )}
+
+                    {/* Unverifiable Baseline Warning */}
+                    {!hasBaseline ? (
+                      <div className="p-3.5 bg-rose-50 border border-rose-300 rounded-2xl text-xs text-rose-900 flex items-start gap-2.5">
+                        <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                        <div>
+                          <p className="font-bold">Unverifiable Historical Baseline</p>
+                          <p className="text-[11px] mt-0.5 text-rose-800 leading-relaxed">
+                            Historical submission price was not recorded for this legacy request. Per security policy, approval is blocked to prevent approving against an unverifiable baseline. Please review with the applicant and resubmit or reject.
+                          </p>
+                        </div>
+                      </div>
+                    ) : isDifferent ? (
+                      <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-2xl text-xs text-amber-900 flex items-start gap-2.5">
+                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <div>
+                          <p className="font-bold">Combined Approval Notice (F-21)</p>
+                          <p className="text-[11px] mt-0.5 text-amber-800 leading-relaxed">
+                            Approving this request will atomically <strong>create the official customer booking</strong> AND <strong>update the society master inventory plot price</strong> to PKR {approvingRequest.price.toLocaleString()}.
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl text-xs text-emerald-900 flex items-center gap-2">
+                        <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>Price matches authoritative inventory. Approving will create the official booking.</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* Action Buttons */}
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setApprovingRequest(null)}
+                  disabled={actionLoadingId === approvingRequest.id}
+                  className="px-4 py-2 border border-slate-300 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-50 cursor-pointer transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmApprove}
+                  disabled={actionLoadingId === approvingRequest.id || approvingRequest.officialPriceAtSubmission === null || approvingRequest.officialPriceAtSubmission === undefined}
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {actionLoadingId === approvingRequest.id ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Approving...</span>
+                    </>
+                  ) : approvingRequest.officialPriceAtSubmission === null || approvingRequest.officialPriceAtSubmission === undefined ? (
+                    <span>Cannot Approve (Unverified Baseline)</span>
+                  ) : (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Confirm Combined Approval</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Reject Modal */}
       {rejectingRequest && (

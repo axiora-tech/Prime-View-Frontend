@@ -860,6 +860,7 @@ export async function createMinimalBooking(
   input: CreateMinimalBookingInput
 ): Promise<{
   ok: boolean;
+  status?: number;
   customer?: Customer;
   booking?: Booking;
   error?: string;
@@ -877,6 +878,7 @@ export async function createMinimalBooking(
   if (!res.ok || !res.data) {
     return {
       ok: false,
+      status: res.status,
       error: res.error,
       reason: res.error,
       message: res.message || res.error || 'Failed to create minimal booking.',

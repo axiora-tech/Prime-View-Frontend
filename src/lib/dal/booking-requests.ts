@@ -8,6 +8,8 @@ export interface BookingRequestItem {
   blockName?: string;
   plotSize?: string;
   plotPrice?: number;
+  officialPriceAtSubmission?: number;
+  priceChangeReason?: string | null;
   customerName: string;
   customerPhone: string;
   customerEmail?: string | null;
@@ -45,6 +47,7 @@ export interface CreateBookingRequestInput {
   receiptFileUrl?: string;
   receiptStorageKey?: string;
   price: number;
+  priceChangeReason?: string;
   matchedCustomerId?: string;
   lockToken?: string;
   reservationId?: string;
@@ -212,14 +215,24 @@ export async function cancelBookingRequest(
 export async function approveBookingRequest(
   session: AdminSession,
   requestId: string
-): Promise<{ ok: boolean; bookingId?: string; customerId?: string; error?: string; message?: string }> {
-  const res = await apiPost<{ ok: boolean; bookingId?: string; customerId?: string; message?: string }>(
+): Promise<{ ok: boolean; bookingId?: string; customerId?: string; alreadyApproved?: boolean; status?: number; error?: string; message?: string }> {
+  const res = await apiPost<{ ok: boolean; bookingId?: string; customerId?: string; alreadyApproved?: boolean; message?: string }>(
     `/booking-requests/${requestId}/approve`,
     {},
     session?.token
   );
   if (!res.ok) {
-    return { ok: false, error: res.error, message: res.error || 'Failed to approve request.' };
+    const errorMsg =
+      (res.details && typeof res.details === 'object' && ((res.details as any).message || (res.details as any).error)) ||
+      res.message ||
+      res.error ||
+      'Failed to approve request.';
+    return {
+      ok: false,
+      status: res.status,
+      error: (res.details as any)?.error || res.error,
+      message: errorMsg,
+    };
   }
 
   if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
@@ -238,6 +251,7 @@ export async function approveBookingRequest(
     ok: true,
     bookingId: res.data?.bookingId,
     customerId: res.data?.customerId,
+    alreadyApproved: Boolean(res.data?.alreadyApproved),
     message: res.data?.message,
   };
 }

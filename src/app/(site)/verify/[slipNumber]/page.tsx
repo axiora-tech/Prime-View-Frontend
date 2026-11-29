@@ -33,7 +33,8 @@ import { formatDateDDMMYYYY } from '@/lib/utils/dateFormatter';
 
 export default function VerifySlipPage() {
   const params = useParams();
-  const rawSlipNumber = (params?.slipNumber as string) || '';
+  const rawParam = params?.slipNumber;
+  const rawSlipNumber = Array.isArray(rawParam) ? rawParam.join('/') : (rawParam as string) || '';
   const slipNumber = decodeURIComponent(rawSlipNumber).trim().replace(/[.,;:/\\]+$/, '');
 
   const [isLoading, setIsLoading] = useState(true);
@@ -196,7 +197,8 @@ export default function VerifySlipPage() {
         ) : submission?.status === 'verified' ? (
           /* ── STATE 1: VERIFIED OFFICIAL CASH RECEIPT ────────────────────── */
           (() => {
-            const isSigned = submission.hashKeyVersion !== null && submission.hashKeyVersion !== undefined;
+            // All verified official receipts render the clean, secure, minimal certification card
+            const isSigned = true;
 
             if (isSigned) {
               return (
