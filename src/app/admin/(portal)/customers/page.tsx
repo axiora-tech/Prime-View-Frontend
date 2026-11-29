@@ -34,6 +34,8 @@ import {
   ArrowLeft,
   Loader2,
   AlertCircle,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { AdminSession, PaymentType, Plot, Customer, InstallmentPlanConfig } from '@/lib/mock/types';
 import { generateFrontendSchedule, FrontendScheduleRow, STANDARD_INSTALLMENT_PLAN } from '@/lib/utils/installmentSchedule';
@@ -508,6 +510,10 @@ function CustomersPageContent() {
   const [isResettingPassword, setIsResettingPassword] = useState(false);
   const [resetPasswordError, setResetPasswordError] = useState<string | null>(null);
   const [selectingCustomerId, setSelectingCustomerId] = useState<string | null>(null);
+
+  // Password visibility toggles
+  const [showPortalPassword, setShowPortalPassword] = useState(false);
+  const [showResetCustomerPassword, setShowResetCustomerPassword] = useState(false);
 
   // Drop sensitive parameters from address bar on first paint so member CNIC is not retained in browser history
   // Drop query parameters from address bar on first paint after fields are populated
@@ -3177,23 +3183,38 @@ function CustomersPageContent() {
                           Generate Secure
                         </button>
                       </div>
-                      <input
-                        id="pathA_portalPassword"
-                        type="text"
-                        required
-                        minLength={8}
-                        placeholder="Enter member portal password"
-                        value={pathAForm.portalPassword || ''}
-                        onChange={(e) => {
-                          setPathAForm({ ...pathAForm, portalPassword: e.target.value });
-                          setPathAFieldErrors((prev) => ({ ...prev, portalPassword: undefined }));
-                        }}
-                        className={`w-full px-3 py-2 text-xs font-mono rounded-xl border transition-all ${
-                          pathAFieldErrors.portalPassword
-                            ? 'border-rose-400 focus:border-rose-600 ring-1 ring-rose-400/20'
-                            : 'border-slate-300 focus:outline-hidden focus:border-emerald-600'
-                        }`}
-                      />
+                      <div className="relative">
+                        <input
+                          id="pathA_portalPassword"
+                          type={showPortalPassword ? 'text' : 'password'}
+                          required
+                          minLength={8}
+                          placeholder="Enter member portal password"
+                          value={pathAForm.portalPassword || ''}
+                          onChange={(e) => {
+                            setPathAForm({ ...pathAForm, portalPassword: e.target.value });
+                            setPathAFieldErrors((prev) => ({ ...prev, portalPassword: undefined }));
+                          }}
+                          className={`w-full pl-3 pr-10 py-2 text-xs font-mono rounded-xl border transition-all ${
+                            pathAFieldErrors.portalPassword
+                              ? 'border-rose-400 focus:border-rose-600 ring-1 ring-rose-400/20'
+                              : 'border-slate-300 focus:outline-hidden focus:border-emerald-600'
+                          }`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPortalPassword((prev) => !prev)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition p-0.5 rounded cursor-pointer"
+                          title={showPortalPassword ? 'Hide password' : 'Show password'}
+                          tabIndex={-1}
+                        >
+                          {showPortalPassword ? (
+                            <EyeOff className="w-4 h-4 text-slate-500" />
+                          ) : (
+                            <Eye className="w-4 h-4 text-slate-400" />
+                          )}
+                        </button>
+                      </div>
                       {pathAFieldErrors.portalPassword ? (
                         <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
                           <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
@@ -4899,13 +4920,28 @@ function CustomersPageContent() {
                     Generate Random Secure
                   </button>
                 </div>
-                <input
-                  type="text"
-                  value={resetNewPassword}
-                  onChange={(e) => setResetNewPassword(e.target.value)}
-                  placeholder="Leave blank to auto-generate, or enter min 8 chars"
-                  className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-300 focus:outline-hidden focus:border-emerald-600"
-                />
+                <div className="relative">
+                  <input
+                    type={showResetCustomerPassword ? 'text' : 'password'}
+                    value={resetNewPassword}
+                    onChange={(e) => setResetNewPassword(e.target.value)}
+                    placeholder="Leave blank to auto-generate, or enter min 8 chars"
+                    className="w-full pl-3 pr-10 py-2 text-xs font-mono rounded-xl border border-slate-300 focus:outline-hidden focus:border-emerald-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowResetCustomerPassword((prev) => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition p-0.5 rounded cursor-pointer"
+                    title={showResetCustomerPassword ? 'Hide password' : 'Show password'}
+                    tabIndex={-1}
+                  >
+                    {showResetCustomerPassword ? (
+                      <EyeOff className="w-4 h-4 text-slate-500" />
+                    ) : (
+                      <Eye className="w-4 h-4 text-slate-400" />
+                    )}
+                  </button>
+                </div>
                 <p className="text-[10px] text-slate-400">
                   If left blank, a secure random 8-character password will be created automatically.
                 </p>

@@ -17,8 +17,10 @@ import {
   MapPin,
   Lock,
   Clock,
-  Loader2
+  Loader2,
+  Send,
 } from 'lucide-react';
+import { QuickBookingModal } from '@/components/admin/booking/QuickBookingModal';
 import { getActiveAdminSession } from '@/lib/dal/adminAuth';
 import { getReservations, updateReservationNote, confirmReservation, releaseReservation, ReservationWithConflict } from '@/lib/dal/reservations';
 import { bookPlot } from '@/lib/dal/adminPlots';
@@ -63,6 +65,7 @@ export default function ReservationsPage() {
   const [noteText, setNoteText] = useState<string>('');
   const [savingNote, setSavingNote] = useState<boolean>(false);
   const [actingResId, setActingResId] = useState<string | null>(null);
+  const [requestBookingModalRes, setRequestBookingModalRes] = useState<ReservationWithConflict | null>(null);
 
   const reqIdRef = React.useRef(0);
   const filterAbortRef = React.useRef<AbortController | null>(null);
@@ -256,7 +259,7 @@ export default function ReservationsPage() {
     const s = getActiveAdminSession();
     if (s) {
       setSession(s);
-      const canAccessBox1 = s.role === 'super_admin' || Boolean(s.permissions?.can_reserve && s.permissions?.can_book && s.permissions?.can_view_master_plan);
+      const canAccessBox1 = s.role === 'super_admin' || Boolean(s.permissions?.can_reserve || (s.permissions?.can_book && s.permissions?.can_view_master_plan));
       if (canAccessBox1) {
         loadData(s, pageRef.current, searchRef.current, blockRef.current, tabRef.current, false);
       } else {
@@ -353,6 +356,14 @@ export default function ReservationsPage() {
     router.push(`/admin/customers?${params.toString()}`);
   };
 
+  const handleOpenRequestBooking = (r: ReservationWithConflict) => {
+    if (r.status === 'expired' || new Date(r.validUntil) <= new Date()) {
+      alert('This reservation has expired and cannot be moved to booking.');
+      return;
+    }
+    setRequestBookingModalRes(r);
+  };
+
   const handleReleaseReservation = async (r: Reservation) => {
     if (!session) return;
     const isOwner = r.reservedByAdminId === session.adminId;
@@ -428,7 +439,7 @@ export default function ReservationsPage() {
   }
 
   // Permission Guard - Box 1: Reserve, Book, Sort Reservations, and Master Plan
-  const canAccess = session.role === 'super_admin' || Boolean(session.permissions?.can_reserve && session.permissions?.can_book && session.permissions?.can_view_master_plan);
+  const canAccess = session.role === 'super_admin' || Boolean(session.permissions?.can_reserve || (session.permissions?.can_book && session.permissions?.can_view_master_plan));
   if (!canAccess) {
     return (
       <div className="max-w-2xl mx-auto mt-12 bg-white rounded-2xl border border-rose-200 p-8 shadow-sm text-center">
@@ -732,20 +743,32 @@ export default function ReservationsPage() {
                       <span>Note</span>
                     </button>
 
-                    {r.status === 'active' && new Date(r.validUntil) > new Date() && (session.role === 'super_admin' || Boolean(session.permissions?.can_book)) && (
-                      <button
-                        onClick={() => handleConfirmBooking(r)}
-                        disabled={actingResId === r.id}
-                        className="px-3 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
-                        title="Move this reservation to official Booked status"
-                      >
-                        {actingResId === r.id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-purple-200" />
-                        )}
-                        <span>Move to Booked</span>
-                      </button>
+                    {r.status === 'active' && new Date(r.validUntil) > new Date() && (
+                      session.role === 'super_admin' ? (
+                        <button
+                          onClick={() => handleConfirmBooking(r)}
+                          disabled={actingResId === r.id}
+                          className="px-3 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                          title="Move this reservation to official Booked status"
+                        >
+                          {actingResId === r.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-purple-200" />
+                          )}
+                          <span>Move to Booked</span>
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleOpenRequestBooking(r)}
+                          disabled={actingResId === r.id}
+                          className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                          title="Request booking approval from administrator for this reserved plot"
+                        >
+                          <Send className="w-3.5 h-3.5 text-emerald-100" />
+                          <span>Request Booking</span>
+                        </button>
+                      )
                     )}
 
                     {(r.status === 'active' || r.status === 'expired') && (session.role === 'super_admin' || Boolean(session.permissions?.can_reserve)) && (
@@ -856,6 +879,34 @@ export default function ReservationsPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {requestBookingModalRes && session && (
+        <QuickBookingModal
+          isOpen={Boolean(requestBookingModalRes)}
+          onClose={() => setRequestBookingModalRes(null)}
+          plot={{
+            id: requestBookingModalRes.plotId,
+            plotNumber: requestBookingModalRes.plotNumber,
+            size: requestBookingModalRes.plot?.size || (requestBookingModalRes as any).plotSize || '1 Kanal',
+            price: Number(requestBookingModalRes.plot?.price) || (requestBookingModalRes as any).plotPrice || 0,
+            blockId: typeof requestBookingModalRes.blockId === 'string' ? requestBookingModalRes.blockId : undefined,
+            sectorName: getBlockDisplayName(requestBookingModalRes.blockId as string),
+          }}
+          session={session}
+          reservationId={requestBookingModalRes.id}
+          initialData={{
+            customerName: requestBookingModalRes.customerName,
+            customerPhone: requestBookingModalRes.customerPhone,
+            customerEmail: requestBookingModalRes.customerEmail,
+          }}
+          onSuccess={(result) => {
+            alert(`Booking request for Plot ${requestBookingModalRes.plotNumber} submitted successfully! It has been routed to the administrator for review and approval.`);
+            setRequestBookingModalRes(null);
+            clearCachePrefix(`/reservations:${session.adminId || session.username || 'admin'}`);
+            loadData(session, pageRef.current, searchRef.current, blockRef.current, tabRef.current, true);
+          }}
+        />
       )}
     </div>
   );

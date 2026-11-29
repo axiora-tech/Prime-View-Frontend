@@ -66,9 +66,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
     currentSession?.permissions?.can_book
   );
   const canViewMasterPlan = isSessionLoading || isSuper || Boolean(
-    currentSession?.permissions?.can_view_master_plan || canReserveBookSort
+    currentSession?.permissions?.can_view_master_plan || currentSession?.permissions?.can_reserve || canReserveBookSort
   );
-  const canSortReservations = isSessionLoading || isSuper || canReserveBookSort;
+  const canSortReservations = isSessionLoading || isSuper || Boolean(
+    currentSession?.permissions?.can_reserve || canReserveBookSort
+  );
 
   // Box 2: Create Customer Account and View Customer Directory (keys: can_create_customer, can_view_customers)
   const canCustomerBox = isSessionLoading || isSuper || Boolean(
@@ -95,7 +97,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
   const canViewInventory = isSessionLoading || isSuper || Boolean(currentSession?.permissions?.can_view_inventory);
 
   // Booking access includes My Booking Requests
-  const canViewMyBookingRequests = mounted && (isSuper || canReserveBookSort);
+  const canViewMyBookingRequests = mounted && (isSuper || Boolean(currentSession?.permissions?.can_reserve || canReserveBookSort));
 
   const refreshCounts = React.useCallback(() => {
     if (!currentSession) return;
@@ -246,7 +248,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
       activeColor: 'bg-indigo-50 text-indigo-950 border-indigo-600',
       active: pathname === '/admin/my-booking-requests',
       badge: pendingRequestsCount,
-      visible: !isSuper && canReserveBookSort,
+      visible: !isSuper && canViewMyBookingRequests,
     },
     {
       label: 'Sales History',
