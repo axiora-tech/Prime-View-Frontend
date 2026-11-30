@@ -1,4 +1,5 @@
 import { MemberSession } from '../mock/types';
+import { API_BASE_URL } from '../api';
 
 const SESSION_STORAGE_KEY = 'prime_view_member_session';
 
@@ -20,10 +21,6 @@ export interface LoginResult {
   isSuspended?: boolean;
   suspensionReason?: string;
 }
-
-
-
-import { API_BASE_URL } from '../api';
 
 /**
  * Authenticate member by CNIC, Phone, Email, or Membership Number via real NestJS backend.

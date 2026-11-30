@@ -74,11 +74,15 @@ export default function ReservationsPage() {
   const searchRef = React.useRef(search);
   const blockRef = React.useRef(blockFilter);
   const tabRef = React.useRef(activeTab);
+  const requestBookingModalResRef = React.useRef(requestBookingModalRes);
+  const editingResRef = React.useRef(editingRes);
 
   useEffect(() => { pageRef.current = page; }, [page]);
   useEffect(() => { searchRef.current = search; }, [search]);
   useEffect(() => { blockRef.current = blockFilter; }, [blockFilter]);
   useEffect(() => { tabRef.current = activeTab; }, [activeTab]);
+  useEffect(() => { requestBookingModalResRef.current = requestBookingModalRes; }, [requestBookingModalRes]);
+  useEffect(() => { editingResRef.current = editingRes; }, [editingRes]);
 
   const isFirstSearchEffectRef = React.useRef(true);
 
@@ -305,6 +309,10 @@ export default function ReservationsPage() {
     }
 
     const handleFocus = () => {
+      // Do not refresh or trigger parent state updates if user is actively interacting with an open modal
+      if (requestBookingModalResRef.current || editingResRef.current) {
+        return;
+      }
       const s = session || getActiveAdminSession();
       if (s) {
         loadData(s, pageRef.current, searchRef.current, blockRef.current, tabRef.current, true);
@@ -361,7 +369,18 @@ export default function ReservationsPage() {
       alert('This reservation has expired and cannot be moved to booking.');
       return;
     }
-    setRequestBookingModalRes(r);
+    const targetBlockId = typeof r.blockId === 'string' && r.blockId.trim() ? r.blockId : 'abbott';
+    const params = new URLSearchParams();
+    params.set('focusPlot', r.plotId);
+    params.set('requestBooking', 'true');
+    params.set('reservationId', r.id);
+    if (r.customerName) params.set('customerName', r.customerName);
+    if (r.customerPhone) params.set('customerPhone', r.customerPhone);
+    if (r.customerEmail) params.set('customerEmail', r.customerEmail);
+    if (r.customerId) params.set('customerId', r.customerId);
+    const recordedPrice = r.plot?.price || (r as any).plotPrice || (r as any).price || 0;
+    if (recordedPrice > 0) params.set('reservedPrice', String(recordedPrice));
+    router.push(`/admin/master-plan/${targetBlockId}?${params.toString()}`);
   };
 
   const handleReleaseReservation = async (r: Reservation) => {
@@ -744,28 +763,42 @@ export default function ReservationsPage() {
                     </button>
 
                     {r.status === 'active' && new Date(r.validUntil) > new Date() && (
-                      session.role === 'super_admin' ? (
-                        <button
-                          onClick={() => handleConfirmBooking(r)}
-                          disabled={actingResId === r.id}
-                          className="px-3 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
-                          title="Move this reservation to official Booked status"
-                        >
-                          {actingResId === r.id ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <CheckCircle2 className="w-3.5 h-3.5 text-purple-200" />
-                          )}
-                          <span>Move to Booked</span>
-                        </button>
+                      session?.role === 'super_admin' ? (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenRequestBooking(r)}
+                            disabled={actingResId === r.id}
+                            className="px-3 py-2 bg-[#C5A059] hover:bg-[#B58F47] active:bg-[#A37E36] text-[#0F2D1F] font-bold text-xs rounded-xl shadow-xs hover:shadow-md transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-[#C5A059]/50 focus:ring-offset-1"
+                            title="Open quick booking / booking request modal for this reserved plot"
+                          >
+                            <Send className="w-3.5 h-3.5 text-[#0F2D1F]" />
+                            <span>Request Booking</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleConfirmBooking(r)}
+                            disabled={actingResId === r.id}
+                            className="px-3 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                            title="Move this reservation to full registration on Customers page"
+                          >
+                            {actingResId === r.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="w-3.5 h-3.5 text-purple-200" />
+                            )}
+                            <span>Full Registration</span>
+                          </button>
+                        </div>
                       ) : (
                         <button
+                          type="button"
                           onClick={() => handleOpenRequestBooking(r)}
                           disabled={actingResId === r.id}
-                          className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                          className="px-3 py-2 bg-[#C5A059] hover:bg-[#B58F47] active:bg-[#A37E36] text-[#0F2D1F] font-bold text-xs rounded-xl shadow-xs hover:shadow-md transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-[#C5A059]/50 focus:ring-offset-1"
                           title="Request booking approval from administrator for this reserved plot"
                         >
-                          <Send className="w-3.5 h-3.5 text-emerald-100" />
+                          <Send className="w-3.5 h-3.5 text-[#0F2D1F]" />
                           <span>Request Booking</span>
                         </button>
                       )
@@ -881,20 +914,21 @@ export default function ReservationsPage() {
         </div>
       )}
 
-      {requestBookingModalRes && session && (
+      {requestBookingModalRes && (session || getActiveAdminSession()) && (
         <QuickBookingModal
           isOpen={Boolean(requestBookingModalRes)}
           onClose={() => setRequestBookingModalRes(null)}
           plot={{
-            id: requestBookingModalRes.plotId,
-            plotNumber: requestBookingModalRes.plotNumber,
+            id: requestBookingModalRes.plotId || (requestBookingModalRes as any).plot_id || requestBookingModalRes.plot?.id || '',
+            plotNumber: requestBookingModalRes.plotNumber || requestBookingModalRes.plot?.plotNumber || '',
             size: requestBookingModalRes.plot?.size || (requestBookingModalRes as any).plotSize || '1 Kanal',
-            price: Number(requestBookingModalRes.plot?.price) || (requestBookingModalRes as any).plotPrice || 0,
+            price: Number(requestBookingModalRes.plot?.price) || (requestBookingModalRes as any).plotPrice || (requestBookingModalRes as any).price || 0,
             blockId: typeof requestBookingModalRes.blockId === 'string' ? requestBookingModalRes.blockId : undefined,
-            sectorName: getBlockDisplayName(requestBookingModalRes.blockId as string),
+            sectorName: getBlockDisplayName(typeof requestBookingModalRes.blockId === 'string' ? requestBookingModalRes.blockId : ''),
           }}
-          session={session}
+          session={session || getActiveAdminSession()!}
           reservationId={requestBookingModalRes.id}
+          reservedPrice={Number(requestBookingModalRes.plot?.price) || (requestBookingModalRes as any).plotPrice || (requestBookingModalRes as any).price || 0}
           initialData={{
             customerName: requestBookingModalRes.customerName,
             customerPhone: requestBookingModalRes.customerPhone,
@@ -903,8 +937,11 @@ export default function ReservationsPage() {
           onSuccess={(result) => {
             alert(`Booking request for Plot ${requestBookingModalRes.plotNumber} submitted successfully! It has been routed to the administrator for review and approval.`);
             setRequestBookingModalRes(null);
-            clearCachePrefix(`/reservations:${session.adminId || session.username || 'admin'}`);
-            loadData(session, pageRef.current, searchRef.current, blockRef.current, tabRef.current, true);
+            const curSession = session || getActiveAdminSession();
+            if (curSession) {
+              clearCachePrefix(`/reservations:${curSession.adminId || curSession.username || 'admin'}`);
+              loadData(curSession, pageRef.current, searchRef.current, blockRef.current, tabRef.current, true);
+            }
           }}
         />
       )}

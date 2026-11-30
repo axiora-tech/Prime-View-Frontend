@@ -6,14 +6,6 @@ import { AdminSession } from '@/lib/mock/types';
 import { formatCnic } from '@/lib/utils/cnic';
 import { formatPhone } from '@/lib/utils/phone';
 import { toSafeErrorMessage, NETWORK_ERROR_MESSAGE } from '@/lib/safeError';
-
-function toPlainNumber(val: any): number {
-  if (typeof val === 'number') return isNaN(val) ? 0 : val;
-  if (!val) return 0;
-  const cleaned = String(val).replace(/[^0-9.-]/g, '');
-  const parsed = Number(cleaned);
-  return isNaN(parsed) ? 0 : parsed;
-}
 import {
   CustomerCandidate,
   CustomerMatchResponse,
@@ -23,6 +15,14 @@ import {
 import { createBookingRequest } from '@/lib/dal/booking-requests';
 import { uploadReceiptFileToStorage } from '@/lib/dal/receipts';
 import { CandidateMatchingCard } from './CandidateMatchingCard';
+
+function toPlainNumber(val: any): number {
+  if (typeof val === 'number') return isNaN(val) ? 0 : val;
+  if (!val) return 0;
+  const cleaned = String(val).replace(/[^0-9.-]/g, '');
+  const parsed = Number(cleaned);
+  return isNaN(parsed) ? 0 : parsed;
+}
 
 export interface QuickBookingModalProps {
   isOpen: boolean;
@@ -38,6 +38,7 @@ export interface QuickBookingModalProps {
   session: AdminSession;
   lockToken?: string;
   reservationId?: string;
+  reservedPrice?: number;
   initialData?: {
     customerName?: string;
     customerPhone?: string;
@@ -62,6 +63,7 @@ export function QuickBookingModal({
   session,
   lockToken,
   reservationId,
+  reservedPrice,
   initialData,
   onSuccess,
 }: QuickBookingModalProps) {
@@ -81,9 +83,12 @@ export function QuickBookingModal({
   const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'Bank' | 'Cheque'>('Cash');
   const [initialPaymentType, setInitialPaymentType] = useState<'Full Payment' | 'Halfyear Payment' | 'Down Payment'>('Down Payment');
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [receiptPreviewUrl, setReceiptPreviewUrl] = useState<string | null>(null);
   const [receiptStorageKey, setReceiptStorageKey] = useState<string | null>(null);
   const [receiptUploading, setReceiptUploading] = useState<boolean>(false);
   const [receiptUploadError, setReceiptUploadError] = useState<string | null>(null);
+
+  const [priceDifferenceAcknowledged, setPriceDifferenceAcknowledged] = useState<boolean>(false);
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState<string | null>(null);
@@ -101,9 +106,16 @@ export function QuickBookingModal({
   const [suggestionDismissed, setSuggestionDismissed] = useState(false);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Reset form when modal opens with new plot
+  const numReservedPrice = typeof reservedPrice === 'number' && reservedPrice > 0 ? reservedPrice : 0;
+
+  const prevIsOpenRef = useRef(false);
+  const currentPlotIdRef = useRef<string | null>(null);
+
+  // Reset form ONLY when modal opens fresh or when target plot changes
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && (!prevIsOpenRef.current || currentPlotIdRef.current !== plot.id)) {
+      prevIsOpenRef.current = true;
+      currentPlotIdRef.current = plot.id;
       setFormData({
         customerName: initialData?.customerName || '',
         city: initialData?.city || '',
@@ -116,6 +128,10 @@ export function QuickBookingModal({
       setPaymentMethod('Cash');
       setInitialPaymentType('Down Payment');
       setReceiptFile(null);
+      if (receiptPreviewUrl) {
+        URL.revokeObjectURL(receiptPreviewUrl);
+      }
+      setReceiptPreviewUrl(null);
       setReceiptStorageKey(null);
       setReceiptUploading(false);
       setReceiptUploadError(null);
@@ -127,8 +143,24 @@ export function QuickBookingModal({
       setMatchData(null);
       setMatchedCandidate(null);
       setSuggestionDismissed(false);
+      setPriceDifferenceAcknowledged(false);
+    } else if (!isOpen) {
+      prevIsOpenRef.current = false;
+      currentPlotIdRef.current = null;
+      if (receiptPreviewUrl) {
+        URL.revokeObjectURL(receiptPreviewUrl);
+        setReceiptPreviewUrl(null);
+      }
     }
-  }, [isOpen, plot.id, plot.price, initialData]);
+  }, [isOpen, plot.id]);
+
+  useEffect(() => {
+    return () => {
+      if (receiptPreviewUrl) {
+        URL.revokeObjectURL(receiptPreviewUrl);
+      }
+    };
+  }, [receiptPreviewUrl]);
 
   // Debounced identity candidate matching
   useEffect(() => {
@@ -217,6 +249,10 @@ export function QuickBookingModal({
       errs.price = 'Plot price must end in 0 (standard currency round).';
     }
 
+    if (reservedPrice && plot.price > 0 && reservedPrice !== plot.price && !priceDifferenceAcknowledged) {
+      errs.priceDifference = 'Please acknowledge and confirm the updated plot price before submitting.';
+    }
+
     setFieldErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -263,6 +299,11 @@ export function QuickBookingModal({
 
     if (!validate()) return;
     if (!session) return;
+
+    if (reservedPrice && plot.price > 0 && reservedPrice !== plot.price && !priceDifferenceAcknowledged) {
+      setGeneralError('Please check the confirmation box acknowledging the updated plot price before submitting.');
+      return;
+    }
 
     const priceNum = toPlainNumber(formData.price);
 
@@ -339,7 +380,7 @@ export function QuickBookingModal({
                   blockId: plot.blockId,
                 });
                 channel.close();
-              } catch {}
+              } catch { }
             }
           }
           const msg = toSafeErrorMessage(res.message || res.error || 'Failed to complete quick booking.');
@@ -486,6 +527,64 @@ export function QuickBookingModal({
             </div>
           </div>
 
+          {/* Price Confirmation & Recheck Banner */}
+          {Boolean(numReservedPrice > 0) && (
+            numReservedPrice !== plot.price ? (
+              <div className="p-3.5 bg-amber-50 border-2 border-amber-300 rounded-2xl text-xs space-y-2">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                  <div className="flex-1 space-y-1">
+                    <h5 className="font-bold text-amber-950 text-xs">Plot Catalog Price Update Notice</h5>
+                    <p className="text-[11px] text-amber-900/90 leading-relaxed">
+                      The catalog price for Plot <strong>{plot.plotNumber}</strong> has changed since this reservation was recorded:
+                    </p>
+                    <div className="grid grid-cols-2 gap-2 bg-white/90 p-2.5 rounded-xl border border-amber-200/80 font-mono text-[11px] mt-1.5 shadow-2xs">
+                      <div>
+                        <span className="text-slate-400 block text-[10px] uppercase font-bold">Original Reserved Price</span>
+                        <span className="font-bold text-slate-800">PKR {numReservedPrice.toLocaleString()}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px] uppercase font-bold">Latest Master Price</span>
+                        <span className={`font-bold ${plot.price > numReservedPrice ? 'text-rose-700' : 'text-emerald-700'}`}>
+                          PKR {plot.price.toLocaleString()} ({plot.price > numReservedPrice ? `+PKR ${(plot.price - numReservedPrice).toLocaleString()}` : `-PKR ${(numReservedPrice - plot.price).toLocaleString()}`})
+                        </span>
+                      </div>
+                    </div>
+                    <label className="flex items-center gap-2 pt-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={priceDifferenceAcknowledged}
+                        onChange={(e) => {
+                          setPriceDifferenceAcknowledged(e.target.checked);
+                          if (fieldErrors.priceDifference) {
+                            setFieldErrors((prev) => ({ ...prev, priceDifference: '' }));
+                          }
+                        }}
+                        className="w-4 h-4 text-emerald-600 rounded border-amber-400 focus:ring-emerald-500 cursor-pointer"
+                      />
+                      <span className="text-amber-950 font-bold text-[11px]">
+                        I acknowledge and confirm the updated price of PKR {plot.price.toLocaleString()} for this booking request
+                      </span>
+                    </label>
+                    {fieldErrors.priceDifference && (
+                      <p className="text-[11px] text-rose-600 font-medium flex items-center gap-1 pt-1">
+                        <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                        <span>{fieldErrors.priceDifference}</span>
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="px-3 py-2 bg-emerald-50/70 border border-emerald-200 rounded-xl text-emerald-900 text-xs flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>
+                  Reserved Price: <strong className="font-mono">PKR {numReservedPrice.toLocaleString()}</strong> (matches current master catalog price)
+                </span>
+              </div>
+            )
+          )}
+
           {/* Form */}
           <form onSubmit={handleSubmit} noValidate className="space-y-3.5 text-xs">
             {/* Customer Full Name */}
@@ -503,11 +602,10 @@ export function QuickBookingModal({
                   if (fieldErrors.customerName) setFieldErrors((prev) => ({ ...prev, customerName: '' }));
                 }}
                 placeholder="e.g. Muhammad Hamza Tariq"
-                className={`w-full px-3 py-2 border rounded-xl text-slate-900 transition-all ${
-                  fieldErrors.customerName
-                    ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
-                    : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
-                }`}
+                className={`w-full px-3 py-2 border rounded-xl text-slate-900 transition-all ${fieldErrors.customerName
+                  ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
+                  : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
+                  }`}
               />
               {fieldErrors.customerName && (
                 <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
@@ -532,11 +630,10 @@ export function QuickBookingModal({
                   if (fieldErrors.city) setFieldErrors((prev) => ({ ...prev, city: '' }));
                 }}
                 placeholder="e.g. Abbottabad, Islamabad, Rawalpindi"
-                className={`w-full px-3 py-2 border rounded-xl text-slate-900 transition-all ${
-                  fieldErrors.city
-                    ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
-                    : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
-                }`}
+                className={`w-full px-3 py-2 border rounded-xl text-slate-900 transition-all ${fieldErrors.city
+                  ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
+                  : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
+                  }`}
               />
               {fieldErrors.city && (
                 <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
@@ -561,11 +658,10 @@ export function QuickBookingModal({
                   if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: '' }));
                 }}
                 placeholder="0300-1234567"
-                className={`w-full px-3 py-2 border rounded-xl text-slate-900 font-mono transition-all ${
-                  fieldErrors.phone
-                    ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
-                    : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
-                }`}
+                className={`w-full px-3 py-2 border rounded-xl text-slate-900 font-mono transition-all ${fieldErrors.phone
+                  ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
+                  : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
+                  }`}
               />
               {fieldErrors.phone && (
                 <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
@@ -591,11 +687,10 @@ export function QuickBookingModal({
                   if (fieldErrors.cnic) setFieldErrors((prev) => ({ ...prev, cnic: '' }));
                 }}
                 placeholder="12345-1234567-1"
-                className={`w-full px-3 py-2 border rounded-xl text-slate-900 font-mono transition-all ${
-                  fieldErrors.cnic
-                    ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
-                    : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
-                }`}
+                className={`w-full px-3 py-2 border rounded-xl text-slate-900 font-mono transition-all ${fieldErrors.cnic
+                  ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
+                  : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
+                  }`}
               />
               {fieldErrors.cnic && (
                 <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
@@ -643,11 +738,10 @@ export function QuickBookingModal({
                   if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: '' }));
                 }}
                 placeholder="customer@example.com"
-                className={`w-full px-3 py-2 border rounded-xl text-slate-900 transition-all ${
-                  fieldErrors.email
-                    ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
-                    : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
-                }`}
+                className={`w-full px-3 py-2 border rounded-xl text-slate-900 transition-all ${fieldErrors.email
+                  ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
+                  : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
+                  }`}
               />
               {fieldErrors.email && (
                 <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
@@ -717,22 +811,37 @@ export function QuickBookingModal({
               </label>
 
               {receiptStorageKey ? (
-                <div className="flex items-center justify-between px-3 py-1.5 bg-emerald-50 border border-emerald-300 rounded-xl text-emerald-900 min-h-[38px]">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span className="truncate font-medium text-xs font-mono">{receiptFile?.name || 'receipt_file.jpg'}</span>
+                <div className="flex items-center justify-between px-3 py-2 bg-emerald-50 border border-emerald-300 rounded-xl text-emerald-900 min-h-[44px]">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {receiptPreviewUrl ? (
+                      <img
+                        src={receiptPreviewUrl}
+                        alt="Receipt thumbnail"
+                        className="w-9 h-9 rounded-lg object-cover border border-emerald-400 shadow-2xs shrink-0"
+                      />
+                    ) : (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <span className="truncate font-medium text-xs font-mono block">{receiptFile?.name || 'receipt_file.jpg'}</span>
+                      <span className="text-[10px] text-emerald-700 font-semibold">Uploaded & attached</span>
+                    </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => {
+                      if (receiptPreviewUrl) {
+                        URL.revokeObjectURL(receiptPreviewUrl);
+                        setReceiptPreviewUrl(null);
+                      }
                       setReceiptFile(null);
                       setReceiptStorageKey(null);
                       setReceiptUploadError(null);
                     }}
-                    className="p-1 text-slate-400 hover:text-rose-600 transition cursor-pointer"
+                    className="p-1.5 text-slate-400 hover:text-rose-600 transition cursor-pointer rounded-lg hover:bg-rose-50"
                     title="Remove receipt"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               ) : (
@@ -761,7 +870,17 @@ export function QuickBookingModal({
                       className="hidden"
                       onChange={(e) => {
                         const file = e.target.files?.[0];
-                        if (file) handleReceiptFileUpload(file);
+                        if (file) {
+                          if (receiptPreviewUrl) {
+                            URL.revokeObjectURL(receiptPreviewUrl);
+                          }
+                          if (file.type.startsWith('image/')) {
+                            setReceiptPreviewUrl(URL.createObjectURL(file));
+                          } else {
+                            setReceiptPreviewUrl(null);
+                          }
+                          handleReceiptFileUpload(file);
+                        }
                         e.target.value = '';
                       }}
                     />
@@ -802,11 +921,10 @@ export function QuickBookingModal({
                   if (fieldErrors.price) setFieldErrors((prev) => ({ ...prev, price: '' }));
                 }}
                 placeholder="Enter plot price"
-                className={`w-full px-3 py-2 border rounded-xl text-slate-900 font-mono font-bold transition-all ${
-                  fieldErrors.price
-                    ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
-                    : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
-                }`}
+                className={`w-full px-3 py-2 border rounded-xl text-slate-900 font-mono font-bold transition-all ${fieldErrors.price
+                  ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
+                  : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
+                  }`}
               />
               {fieldErrors.price && (
                 <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
@@ -828,12 +946,12 @@ export function QuickBookingModal({
               </button>
               <button
                 type="submit"
-                disabled={submitting}
-                className={`px-5 py-2 rounded-xl text-white text-xs font-bold transition shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
-                  isSuperAdmin
-                    ? 'bg-emerald-600 hover:bg-emerald-700'
-                    : 'bg-indigo-600 hover:bg-indigo-700'
-                }`}
+                disabled={submitting || (Boolean(reservedPrice && plot.price > 0 && reservedPrice !== plot.price) && !priceDifferenceAcknowledged)}
+                title={Boolean(reservedPrice && plot.price > 0 && reservedPrice !== plot.price) && !priceDifferenceAcknowledged ? 'Please confirm the updated plot price first' : undefined}
+                className={`px-5 py-2 rounded-xl text-white text-xs font-bold transition shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isSuperAdmin
+                  ? 'bg-emerald-600 hover:bg-emerald-700'
+                  : 'bg-indigo-600 hover:bg-indigo-700'
+                  }`}
               >
                 {submitting ? (
                   <>
@@ -908,11 +1026,10 @@ export function QuickBookingModal({
                       ? 'Explain why this price is reduced (e.g. promotional discount, committee concession)...'
                       : 'Explain why this price is adjusted...'
                   }
-                  className={`w-full px-3 py-2 border rounded-xl text-xs text-slate-900 transition-all ${
-                    priceReasonError
-                      ? 'border-rose-400 bg-rose-50/20 ring-1 ring-rose-400/20'
-                      : 'border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-amber-500'
-                  }`}
+                  className={`w-full px-3 py-2 border rounded-xl text-xs text-slate-900 transition-all ${priceReasonError
+                    ? 'border-rose-400 bg-rose-50/20 ring-1 ring-rose-400/20'
+                    : 'border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-amber-500'
+                    }`}
                 />
                 {priceReasonError && (
                   <p className="text-[11px] text-rose-600 font-medium flex items-center gap-1">
@@ -954,3 +1071,5 @@ export function QuickBookingModal({
     </div>
   );
 }
+
+export default QuickBookingModal;

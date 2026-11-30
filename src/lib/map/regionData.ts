@@ -22,6 +22,7 @@ export const REGION_NAME_BY_BLOCK_ID: Record<string, string> = {
 };
 
 export function getBlockDisplayName(blockId: string): string {
+  if (!blockId || typeof blockId !== 'string') return 'General Sector';
   return REGION_NAME_BY_BLOCK_ID[blockId] || `${blockId.charAt(0).toUpperCase() + blockId.slice(1)} Block`;
 }
 

@@ -1,4 +1,6 @@
 import { AdminSession, AdminUser } from '../mock/types';
+import { API_BASE_URL } from '../api';
+import { toSafeErrorMessage } from '../safeError';
 export type { AdminSession, AdminUser };
 
 const SESSION_STORAGE_KEY = 'prime_view_admin_session';
@@ -19,9 +21,6 @@ export interface AdminLoginResult {
   lockedUntil?: number;
   session?: AdminSession;
 }
-
-import { API_BASE_URL } from '../api';
-import { toSafeErrorMessage } from '../safeError';
 
 /**
  * Administrative login by username + password via real NestJS backend.

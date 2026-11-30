@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { Plot } from '@/lib/mock/types';
 import { PLOT_STATUS_STYLES, SPECIAL_PLOT_STYLES, getPlotStyle } from '@/lib/constants/plotStatusStyles';
+import { getBlockMapConfig, loadBlockMapConfig } from '@/lib/map/blockRegistry';
+import { TracedPlotArea, BlockMapConfig } from '@/lib/map/types';
 
 function formatTimeAgo(dateInput?: string | Date | number | null): string {
   if (!dateInput) return 'recently';
@@ -32,9 +34,6 @@ function formatTimeAgo(dateInput?: string | Date | number | null): string {
   const diffDays = Math.floor(diffHours / 24);
   return `${diffDays}d ago`;
 }
-
-import { getBlockMapConfig, loadBlockMapConfig } from '@/lib/map/blockRegistry';
-import { TracedPlotArea, BlockMapConfig } from '@/lib/map/types';
 
 interface InteractiveBlockMapProps {
   blockId: string;

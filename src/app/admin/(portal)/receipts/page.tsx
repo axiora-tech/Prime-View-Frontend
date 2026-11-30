@@ -39,13 +39,12 @@ import { AdminActionToast } from '@/components/admin/AdminActionToast';
 import { syncQueryToUrl, readUrlParam } from '@/lib/hooks/useInstantTableFilter';
 import { toSafeErrorMessage } from '@/lib/safeError';
 import { RecordManualPaymentModal } from '@/components/admin/RecordManualPaymentModal';
-
-const PAGE_SIZE = 10;
-
 import {
   OfficialA4PaymentSlip,
   buildSlipDataFromSubmission,
 } from '@/components/receipts/OfficialA4PaymentSlip';
+
+const PAGE_SIZE = 10;
 
 export default function AdminReceiptsPage() {
   const router = useRouter();

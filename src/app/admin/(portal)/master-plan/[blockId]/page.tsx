@@ -26,6 +26,7 @@ import {
   ChevronDown,
   Check,
   Loader2,
+  Send,
 } from 'lucide-react';
 import { AdminMasterPlanSkeleton } from '@/components/ui/skeleton';
 import { PlotCategory, Block, Plot, AdminSession, Customer, Booking, Reservation } from '@/lib/mock/types';
@@ -83,6 +84,13 @@ function BlockPlotsContent() {
   const searchParams = useSearchParams();
   const blockId = params.blockId as string;
   const focusPlotId = searchParams?.get('focusPlot');
+  const requestBookingParam = searchParams?.get('requestBooking') === 'true';
+  const reservationIdParam = searchParams?.get('reservationId') || '';
+  const customerNameParam = searchParams?.get('customerName') || '';
+  const customerPhoneParam = searchParams?.get('customerPhone') || '';
+  const customerEmailParam = searchParams?.get('customerEmail') || '';
+  const customerIdParam = searchParams?.get('customerId') || '';
+  const reservedPriceParam = searchParams?.get('reservedPrice') ? Number(searchParams.get('reservedPrice')) : undefined;
 
   const getInit = () => {
     if (typeof window === 'undefined') return null;
@@ -136,12 +144,14 @@ function BlockPlotsContent() {
   const activeSelectedPlotIdRef = useRef<string | null>(null);
   const handledFocusPlotRef = useRef<string | null>(null);
   const dismissedFocusPlotRef = useRef<string | null>(null);
+  const handledRequestBookingRef = useRef<string | null>(null);
 
   // Clear tracking refs if URL param changes/clears
   useEffect(() => {
     if (!focusPlotId) {
       handledFocusPlotRef.current = null;
       dismissedFocusPlotRef.current = null;
+      handledRequestBookingRef.current = null;
     }
   }, [focusPlotId]);
 
@@ -159,8 +169,22 @@ function BlockPlotsContent() {
   const [actionLoading, setActionLoading] = useState<boolean>(false);
 
   // Admin 3-Field Quick Booking Form State (CR 07 §5)
-  const [minimalForm, setMinimalForm] = useState({
+  const [minimalForm, setMinimalForm] = useState<{
+    customerName: string;
+    customerPhone: string;
+    customerEmail: string;
+    cnic: string;
+    city: string;
+    nokCnic: string;
+    lockToken: string;
+    customerId: string;
+    reservationId: string;
+    price: string;
+    reservedPrice?: number;
+  }>({
     customerName: '',
+    customerPhone: '',
+    customerEmail: '',
     cnic: '',
     city: '',
     nokCnic: '',
@@ -168,6 +192,7 @@ function BlockPlotsContent() {
     customerId: '',
     reservationId: '',
     price: '',
+    reservedPrice: undefined,
   });
   const [minimalSelectedMember, setMinimalSelectedMember] = useState<PickerMember | null>(null);
   const [minimalFieldErrors, setMinimalFieldErrors] = useState<{
@@ -941,6 +966,48 @@ function BlockPlotsContent() {
       }
     }
   }, [focusPlotId, plots, hasTraced, viewMode, handleSelectPlot]);
+
+  // Auto-open Quick Booking modal when redirected from Reservations page with requestBooking=true
+  useEffect(() => {
+    if (!focusPlotId || !requestBookingParam || plots.length === 0) return;
+    const reqKey = `${focusPlotId}:${reservationIdParam}`;
+    if (handledRequestBookingRef.current === reqKey) return;
+
+    const target = plots.find((p) => p.id === focusPlotId);
+    if (!target) return;
+
+    handledRequestBookingRef.current = reqKey;
+    handledFocusPlotRef.current = focusPlotId;
+
+    handleSelectPlot(target);
+
+    setMinimalForm({
+      customerName: customerNameParam,
+      customerPhone: customerPhoneParam,
+      customerEmail: customerEmailParam,
+      cnic: '',
+      city: '',
+      nokCnic: '',
+      lockToken: '',
+      customerId: customerIdParam,
+      reservationId: reservationIdParam,
+      price: target.price > 0 ? String(target.price) : (reservedPriceParam ? String(reservedPriceParam) : ''),
+      reservedPrice: reservedPriceParam,
+    });
+    setMinimalSelectedMember(null);
+    setIsMinimalBookModalOpen(true);
+  }, [
+    focusPlotId,
+    requestBookingParam,
+    reservationIdParam,
+    customerNameParam,
+    customerPhoneParam,
+    customerEmailParam,
+    customerIdParam,
+    reservedPriceParam,
+    plots,
+    handleSelectPlot,
+  ]);
 
   // Keyboard shortcut: Escape to close drawer and modals immediately
   useEffect(() => {
@@ -1918,8 +1985,11 @@ function BlockPlotsContent() {
         setActionError('Quick booking is not available while a plot is reserved.');
         return;
       }
+      const recPrice = prefillReservation ? (Number((prefillReservation as any).price || (prefillReservation as any).plotPrice || (prefillReservation as any).plot?.price) || undefined) : undefined;
       setMinimalForm({
         customerName: prefillReservation?.customerName || '',
+        customerPhone: prefillReservation?.customerPhone || '',
+        customerEmail: prefillReservation?.customerEmail || '',
         cnic: '',
         city: '',
         nokCnic: '',
@@ -1927,6 +1997,7 @@ function BlockPlotsContent() {
         customerId: prefillReservation?.customerId || '',
         reservationId: prefillReservation?.id || '',
         price: Number(selectedPlot.price) > 0 ? String(selectedPlot.price) : '',
+        reservedPrice: recPrice,
       });
       setMinimalSelectedMember(null);
       setIsMinimalBookModalOpen(true);
@@ -2839,12 +2910,13 @@ function BlockPlotsContent() {
 
                           <button
                             type="button"
-                            onClick={() => openBook(res)}
+                            onClick={() => openBook(res, true)}
                             disabled={actionLoading}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg transition-all cursor-pointer shadow-xs whitespace-nowrap disabled:opacity-50"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#C5A059] hover:bg-[#B58F47] active:bg-[#A37E36] text-[#0F2D1F] font-bold text-xs rounded-xl transition-all cursor-pointer shadow-xs whitespace-nowrap disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#C5A059]/50"
+                            title="Request booking approval for this reserved plot using Quick Booking"
                           >
-                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-200" />
-                            <span>Confirm Booking</span>
+                            <Send className="w-3.5 h-3.5 text-[#0F2D1F]" />
+                            <span>Request Booking</span>
                           </button>
                         </div>
                       </div>
@@ -3560,8 +3632,11 @@ function BlockPlotsContent() {
           session={session}
           lockToken={minimalForm.lockToken}
           reservationId={minimalForm.reservationId}
+          reservedPrice={minimalForm.reservedPrice}
           initialData={{
             customerName: minimalForm.customerName,
+            customerPhone: minimalForm.customerPhone,
+            customerEmail: minimalForm.customerEmail,
             customerId: minimalForm.customerId,
           }}
           onSuccess={(result) => {
