@@ -289,7 +289,12 @@ export default function SuperAdminBookingRequestsPage() {
 
   const totalPages = Math.ceil(total / pageSize) || 1;
 
-  if (session && session.role !== 'super_admin') {
+  const canApprove =
+    session?.role === 'super_admin' ||
+    Boolean(session?.permissions?.can_approve_booking_requests) ||
+    Boolean(session?.permissions?.can_book && session?.role !== 'sub_admin');
+
+  if (session && !canApprove) {
     return (
       <div className="max-w-2xl mx-auto mt-12 bg-white rounded-2xl border border-rose-200 p-8 shadow-xs text-center">
         <h2 className="text-xl font-bold text-slate-900 mb-2 font-serif">Access Restricted</h2>

@@ -96,14 +96,15 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
   // Box 6: View Inventory Overview
   const canViewInventory = isSessionLoading || isSuper || Boolean(currentSession?.permissions?.can_view_inventory);
 
-  // Booking access includes My Booking Requests
+  // Booking access includes My Booking Requests and approval authority
+  const canApproveBookingRequests = mounted && (isSuper || Boolean(currentSession?.permissions?.can_approve_booking_requests) || Boolean(currentSession?.permissions?.can_book && currentSession?.role !== 'sub_admin'));
   const canViewMyBookingRequests = mounted && (isSuper || Boolean(currentSession?.permissions?.can_reserve || canReserveBookSort));
 
   const refreshCounts = React.useCallback(() => {
     if (!currentSession) return;
 
     // 1. Booking Requests badge
-    if (isSuper) {
+    if (canApproveBookingRequests) {
       getAllBookingRequests(currentSession, { status: 'pending', pageSize: 1 })
         .then((res) => {
           if (res.ok && res.pendingCount !== undefined) {
@@ -238,7 +239,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
       activeColor: 'bg-indigo-50 text-indigo-950 border-indigo-600',
       active: pathname === '/admin/booking-requests',
       badge: pendingRequestsCount,
-      visible: isSuper,
+      visible: canApproveBookingRequests,
     },
     {
       label: 'My Booking Requests',
@@ -248,7 +249,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ session, isOpen, onC
       activeColor: 'bg-indigo-50 text-indigo-950 border-indigo-600',
       active: pathname === '/admin/my-booking-requests',
       badge: pendingRequestsCount,
-      visible: !isSuper && canViewMyBookingRequests,
+      visible: !canApproveBookingRequests && canViewMyBookingRequests,
     },
     {
       label: 'Sales History',

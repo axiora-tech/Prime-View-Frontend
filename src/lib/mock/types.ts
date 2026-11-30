@@ -147,6 +147,16 @@ export interface Plot {
   // P2-03 Derived Display Status
   displayStatus?: PlotStatus;
   displayStatusReason?: string | null;
+  // Price History Comparison (Latest Approved Price Change)
+  lastPriceChange?: {
+    previousPrice: number;
+    newPrice: number;
+    difference: number;
+    reason: string;
+    changedBy: string;
+    timestamp: string;
+    bookingRequestId?: string | null;
+  } | null;
 }
 
 export interface InstallmentPlanConfig {
@@ -226,6 +236,7 @@ export type AdminRole = 'super_admin' | 'sub_admin';
 export interface AdminPermissions {
   can_reserve: boolean;
   can_book: boolean;
+  can_approve_booking_requests?: boolean;
   can_create_customer?: boolean;
   can_edit_content?: boolean;
   can_verify_receipts?: boolean;

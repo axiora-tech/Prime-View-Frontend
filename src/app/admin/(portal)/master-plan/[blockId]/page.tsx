@@ -167,6 +167,12 @@ function BlockPlotsContent() {
   const [disputeSubmitting, setDisputeSubmitting] = useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<boolean>(false);
+  const [submissionSuccessBanner, setSubmissionSuccessBanner] = useState<{
+    plotNumber: string;
+    customerName: string;
+    requestId?: string;
+    price: number;
+  } | null>(null);
 
   // Admin 3-Field Quick Booking Form State (CR 07 §5)
   const [minimalForm, setMinimalForm] = useState<{
@@ -2097,6 +2103,42 @@ function BlockPlotsContent() {
 
       </div>
 
+      {/* Booking Request Submission Success Banner */}
+      {submissionSuccessBanner && (
+        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs animate-in fade-in slide-in-from-top-2">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-emerald-100 border border-emerald-200 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-5 h-5 text-emerald-700" />
+            </div>
+            <div>
+              <p className="font-bold text-sm">
+                Booking Request for Plot {submissionSuccessBanner.plotNumber} Submitted Successfully!
+              </p>
+              <p className="text-xs text-emerald-800">
+                Status: <strong className="font-bold text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded-full border border-amber-300">Pending Approval</strong> • Proposed Price: PKR {submissionSuccessBanner.price.toLocaleString()} • Applicant: {submissionSuccessBanner.customerName}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/admin/my-booking-requests"
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition shadow-xs flex items-center gap-1.5"
+            >
+              <span>My Booking Requests</span>
+              <ArrowLeft className="w-3.5 h-3.5 rotate-180" />
+            </Link>
+            <button
+              type="button"
+              onClick={() => setSubmissionSuccessBanner(null)}
+              className="p-1 rounded-lg text-emerald-700 hover:text-emerald-900 hover:bg-emerald-100 transition cursor-pointer"
+              title="Dismiss"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Filter and Search Bar */}
       <div className="bg-white border border-slate-200/90 rounded-2xl p-3 sm:p-3.5 shadow-xs flex flex-wrap items-center justify-between gap-3">
         {/* Search */}
@@ -2795,6 +2837,61 @@ function BlockPlotsContent() {
                   </div>
                 </div>
               </div>
+
+              {/* Latest Approved Price Adjustment History */}
+              {selectedPlot.lastPriceChange && (
+                <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/90 text-xs space-y-2 shadow-2xs">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-amber-900">
+                    <span className="flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span>Price Adjustment History</span>
+                    </span>
+                    <span className="text-[10px] text-slate-500 font-mono">
+                      {new Date(selectedPlot.lastPriceChange.timestamp).toLocaleDateString('en-GB', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                      })}{' '}
+                      {new Date(selectedPlot.lastPriceChange.timestamp).toLocaleTimeString('en-US', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-[11px] font-mono bg-white/90 p-2.5 rounded-lg border border-amber-100 shadow-2xs">
+                    <div>
+                      <span className="text-[9px] text-slate-400 block font-sans uppercase font-bold tracking-wider">
+                        Previous Price
+                      </span>
+                      <span className="text-slate-600 font-semibold">
+                        PKR {Number(selectedPlot.lastPriceChange.previousPrice).toLocaleString()}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[9px] text-slate-400 block font-sans uppercase font-bold tracking-wider">
+                        Approved Price
+                      </span>
+                      <span className="text-emerald-800 font-bold">
+                        PKR {Number(selectedPlot.lastPriceChange.newPrice).toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                  {selectedPlot.lastPriceChange.reason && (
+                    <div className="text-[11px] text-slate-700 leading-snug pt-0.5 border-t border-amber-200/60">
+                      <span className="font-semibold text-slate-900">Adjustment Reason:</span>{' '}
+                      {selectedPlot.lastPriceChange.reason}
+                    </div>
+                  )}
+                  {selectedPlot.lastPriceChange.changedBy && (
+                    <div className="text-[10px] text-slate-500 flex items-center justify-between pt-0.5">
+                      <span>Approved by: <strong className="text-slate-700 font-medium">{selectedPlot.lastPriceChange.changedBy}</strong></span>
+                      {selectedPlot.lastPriceChange.bookingRequestId && (
+                        <span className="font-mono">Req #{selectedPlot.lastPriceChange.bookingRequestId.slice(-6)}</span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Active Reservations Details (Only when active and hold not expired; hidden on booked and allotted plots) */}
               {(() => {
@@ -3669,6 +3766,12 @@ function BlockPlotsContent() {
                 } catch {}
               }
             } else {
+              setSubmissionSuccessBanner({
+                plotNumber: selectedPlot.plotNumber,
+                customerName: result.customerName,
+                requestId: result.requestId,
+                price: result.price,
+              });
               setPlots((prev) =>
                 prev.map((p) =>
                   p.id === selectedPlot.id

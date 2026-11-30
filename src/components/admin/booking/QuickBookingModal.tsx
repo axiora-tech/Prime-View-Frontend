@@ -98,6 +98,7 @@ export function QuickBookingModal({
   const [priceChangeReason, setPriceChangeReason] = useState<string>('');
   const [showPriceConfirmModal, setShowPriceConfirmModal] = useState<boolean>(false);
   const [priceReasonError, setPriceReasonError] = useState<string | null>(null);
+  const [confirmSubmitting, setConfirmSubmitting] = useState<boolean>(false);
 
   // Candidate matching states
   const [matchData, setMatchData] = useState<CustomerMatchResponse | null>(null);
@@ -249,7 +250,7 @@ export function QuickBookingModal({
       errs.price = 'Plot price must end in 0 (standard currency round).';
     }
 
-    if (reservedPrice && plot.price > 0 && reservedPrice !== plot.price && !priceDifferenceAcknowledged) {
+    if (reservedPrice && plot.price > 0 && reservedPrice !== plot.price && priceNum === plot.price && !priceDifferenceAcknowledged) {
       errs.priceDifference = 'Please acknowledge and confirm the updated plot price before submitting.';
     }
 
@@ -292,20 +293,20 @@ export function QuickBookingModal({
     }
   };
 
-  const handleSubmit = async (e?: React.FormEvent, confirmedReason?: string) => {
+  const handleSubmit = async (e?: React.FormEvent, confirmedReason?: string): Promise<boolean> => {
     if (e) e.preventDefault();
-    if (submitting) return;
+    if (submitting || confirmSubmitting) return false;
     setGeneralError(null);
 
-    if (!validate()) return;
-    if (!session) return;
-
-    if (reservedPrice && plot.price > 0 && reservedPrice !== plot.price && !priceDifferenceAcknowledged) {
-      setGeneralError('Please check the confirmation box acknowledging the updated plot price before submitting.');
-      return;
-    }
-
     const priceNum = toPlainNumber(formData.price);
+
+    if (!validate()) return false;
+    if (!session) return false;
+
+    if (reservedPrice && plot.price > 0 && reservedPrice !== plot.price && priceNum === plot.price && !priceDifferenceAcknowledged) {
+      setGeneralError('Please check the confirmation box acknowledging the updated plot price before submitting.');
+      return false;
+    }
 
     // F-20: Super Admin direct booking must adhere to authoritative master plot price
     if (isSuperAdmin && plot.price > 0 && priceNum !== plot.price) {
@@ -313,13 +314,13 @@ export function QuickBookingModal({
         ...prev,
         price: `Direct booking must use authoritative master plot price (PKR ${plot.price.toLocaleString()}). Use Plot Price Management to adjust master pricing.`,
       }));
-      return;
+      return false;
     }
 
     // F-21: Sub-admin proposing a different price (lower or higher) must acknowledge via double-confirmation modal
     if (!isSuperAdmin && plot.price > 0 && priceNum !== plot.price && !confirmedReason) {
       setShowPriceConfirmModal(true);
-      return;
+      return false;
     }
 
     setSubmitting(true);
@@ -362,6 +363,7 @@ export function QuickBookingModal({
             price: priceNum,
           });
           onClose();
+          return true;
         } else {
           // F-22: Propagate plot status conflict event to synchronize parent Master Plan canvas
           if (
@@ -385,6 +387,7 @@ export function QuickBookingModal({
           }
           const msg = toSafeErrorMessage(res.message || res.error || 'Failed to complete quick booking.');
           handleServerError(msg, res.fieldErrors, res.referenceId);
+          return false;
         }
       } else {
         // Sub-admin Booking Request (Point 2: sub-admin cannot directly book)
@@ -414,13 +417,16 @@ export function QuickBookingModal({
             price: priceNum,
           });
           onClose();
+          return true;
         } else {
           const msg = toSafeErrorMessage(res.message || res.error || 'Failed to submit booking request.');
           handleServerError(msg, res.fieldErrors, res.referenceId);
+          return false;
         }
       }
     } catch {
       setGeneralError(NETWORK_ERROR_MESSAGE);
+      return false;
     } finally {
       setSubmitting(false);
     }
@@ -456,24 +462,23 @@ export function QuickBookingModal({
         mapped[target] = v;
       }
       setFieldErrors((prev) => ({ ...prev, ...mapped }));
-      setGeneralError(finalMsg);
-      return;
+    } else {
+      const lower = finalMsg.toLowerCase();
+      if (lower.includes('price')) {
+        setFieldErrors((prev) => ({ ...prev, price: finalMsg }));
+      } else if (lower.includes('cnic')) {
+        setFieldErrors((prev) => ({ ...prev, cnic: finalMsg }));
+      } else if (lower.includes('phone') || lower.includes('mobile')) {
+        setFieldErrors((prev) => ({ ...prev, phone: finalMsg }));
+      } else if (lower.includes('city')) {
+        setFieldErrors((prev) => ({ ...prev, city: finalMsg }));
+      } else if (lower.includes('reference')) {
+        setFieldErrors((prev) => ({ ...prev, paymentReference: finalMsg }));
+      }
     }
 
-    const lower = finalMsg.toLowerCase();
-    if (lower.includes('price')) {
-      setFieldErrors((prev) => ({ ...prev, price: finalMsg }));
-    } else if (lower.includes('cnic')) {
-      setFieldErrors((prev) => ({ ...prev, cnic: finalMsg }));
-    } else if (lower.includes('phone') || lower.includes('mobile')) {
-      setFieldErrors((prev) => ({ ...prev, phone: finalMsg }));
-    } else if (lower.includes('city')) {
-      setFieldErrors((prev) => ({ ...prev, city: finalMsg }));
-    } else if (lower.includes('reference')) {
-      setFieldErrors((prev) => ({ ...prev, paymentReference: finalMsg }));
-    } else {
-      setGeneralError(finalMsg);
-    }
+    // Always display prominent general error banner at top of form
+    setGeneralError(finalMsg);
   };
 
   return (
@@ -946,8 +951,7 @@ export function QuickBookingModal({
               </button>
               <button
                 type="submit"
-                disabled={submitting || (Boolean(reservedPrice && plot.price > 0 && reservedPrice !== plot.price) && !priceDifferenceAcknowledged)}
-                title={Boolean(reservedPrice && plot.price > 0 && reservedPrice !== plot.price) && !priceDifferenceAcknowledged ? 'Please confirm the updated plot price first' : undefined}
+                disabled={submitting || confirmSubmitting}
                 className={`px-5 py-2 rounded-xl text-white text-xs font-bold transition shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isSuperAdmin
                   ? 'bg-emerald-600 hover:bg-emerald-700'
                   : 'bg-indigo-600 hover:bg-indigo-700'
@@ -991,8 +995,8 @@ export function QuickBookingModal({
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
                 {isReduction
-                  ? 'You are proposing a price lower than the society master price. If approved by the Super Admin, this will atomically create the booking and permanently update the master plot price.'
-                  : 'You are proposing a price different from the society master price. If approved by the Super Admin, this will atomically create the booking and permanently update the master plot price.'}
+                  ? 'You are proposing a price lower than the society master price. If approved by an authorized administrator, this will atomically create the booking and update the master plot price.'
+                  : 'You are proposing a price different from the society master price. If approved by an authorized administrator, this will atomically create the booking and update the master plot price.'}
               </p>
               <div className="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-3 space-y-1.5 text-xs">
                 <div className="flex justify-between text-slate-600">
@@ -1041,27 +1045,49 @@ export function QuickBookingModal({
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
+                  disabled={confirmSubmitting}
                   onClick={() => {
+                    if (confirmSubmitting) return;
                     setShowPriceConfirmModal(false);
                     setPriceReasonError(null);
                   }}
-                  className="px-3.5 py-1.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Go Back
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!priceChangeReason.trim()) {
+                  disabled={confirmSubmitting}
+                  onClick={async () => {
+                    const reason = priceChangeReason.trim();
+                    if (!reason) {
                       setPriceReasonError('Please provide a justification reason for the price adjustment.');
                       return;
                     }
-                    setShowPriceConfirmModal(false);
-                    handleSubmit(undefined, priceChangeReason.trim());
+                    setConfirmSubmitting(true);
+                    setPriceReasonError(null);
+                    try {
+                      const success = await handleSubmit(undefined, reason);
+                      if (success) {
+                        setShowPriceConfirmModal(false);
+                      }
+                    } catch {
+                      // Handled within handleSubmit
+                    } finally {
+                      setConfirmSubmitting(false);
+                      setShowPriceConfirmModal(false);
+                    }
                   }}
-                  className="px-4 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition shadow-sm cursor-pointer"
+                  className="px-4 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
                 >
-                  Confirm & Submit Request
+                  {confirmSubmitting ? (
+                    <>
+                      <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <span>Submitting Request...</span>
+                    </>
+                  ) : (
+                    <span>Confirm & Submit Request</span>
+                  )}
                 </button>
               </div>
             </div>
