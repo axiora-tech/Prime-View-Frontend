@@ -424,11 +424,15 @@ function CustomersDirectoryContent() {
     }
   };
 
-  // Pagination state
+  // Pagination state: single authoritative source of truth
   const [page, setPage] = useState<number>(() => {
     const p = parseInt(searchParams?.get('page') || '1', 10);
     return isNaN(p) || p < 1 ? 1 : p;
   });
+  const pageRef = useRef(page);
+  useEffect(() => {
+    pageRef.current = page;
+  }, [page]);
 
   // Helper to redirect to Customer Booking page to complete registration (CR 07 §5)
   const openCompleteRegistration = (cust: CustomerDirectoryEntry, plotId?: string) => {
@@ -509,6 +513,7 @@ function CustomersDirectoryContent() {
     setStatusFilter(newStatus);
     statusFilterRef.current = newStatus;
     setPage(1);
+    pageRef.current = 1;
 
     // Cancel in-flight request to prevent stale results overwriting new filter
     if (filterAbortRef.current) {
@@ -580,7 +585,7 @@ function CustomersDirectoryContent() {
         });
       }
 
-      if (!res || reqId !== reqIdRef.current || statusParam !== statusFilterRef.current) return;
+      if (!res || reqId !== reqIdRef.current || statusParam !== statusFilterRef.current || pageParam !== pageRef.current) return;
       if (res.error === 'REQUEST_ABORTED' || signalParam?.aborted) return;
       if (!res.ok) {
         const errorMsg = toSafeErrorMessage(res.message || res.error || 'Failed to refresh customer directory.');
@@ -648,8 +653,16 @@ function CustomersDirectoryContent() {
 
   const handlePageChange = (newPage: number) => {
     const targetPage = Math.max(1, newPage);
-    if (targetPage === page) return;
+    if (targetPage === pageRef.current) return;
     setPage(targetPage);
+    pageRef.current = targetPage;
+
+    // Immediately reflect selected page in the browser URL
+    syncQueryToUrl({
+      search,
+      statusFilter,
+      page: targetPage,
+    });
 
     // Cancel in-flight request if any to avoid race conditions
     if (filterAbortRef.current) {
@@ -664,20 +677,26 @@ function CustomersDirectoryContent() {
     }
   };
 
-  // Sync URL query param changes (e.g. browser back/forward buttons or direct navigation)
+  // Handle browser Back/Forward navigation cleanly via popstate without feedback loops
   useEffect(() => {
-    const urlPage = parseInt(searchParams?.get('page') || '1', 10);
-    const validPage = isNaN(urlPage) || urlPage < 1 ? 1 : urlPage;
-    if (validPage !== page) {
-      setPage(validPage);
-      const s = session || getActiveAdminSession();
-      if (s) {
-        if (filterAbortRef.current) filterAbortRef.current.abort();
-        filterAbortRef.current = new AbortController();
-        loadData(s, validPage, search, statusFilterRef.current, false, filterAbortRef.current.signal);
+    const onPopState = () => {
+      const sp = new URLSearchParams(window.location.search);
+      const raw = parseInt(sp.get('page') || '1', 10);
+      const targetPage = isNaN(raw) || raw < 1 ? 1 : raw;
+      if (targetPage !== pageRef.current) {
+        setPage(targetPage);
+        pageRef.current = targetPage;
+        const s = session || getActiveAdminSession();
+        if (s) {
+          if (filterAbortRef.current) filterAbortRef.current.abort();
+          filterAbortRef.current = new AbortController();
+          loadData(s, targetPage, search, statusFilterRef.current, false, filterAbortRef.current.signal);
+        }
       }
-    }
-  }, [searchParams, page, search, loadData, session]);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [session, search, loadData]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -687,6 +706,7 @@ function CustomersDirectoryContent() {
       if (search !== trimmed) {
         setSearch(trimmed);
         setPage(1);
+        pageRef.current = 1;
         const s = session || getActiveAdminSession();
         if (s) {
           if (filterAbortRef.current) filterAbortRef.current.abort();
@@ -965,15 +985,6 @@ function CustomersDirectoryContent() {
 
   // Browser filter removed (filtering is done server-side)
 
-  // Pagination logic: reset to page 1 only when search or status filter actually changes after mount
-  const isFilterMountRef = useRef(true);
-  useEffect(() => {
-    if (isFilterMountRef.current) {
-      isFilterMountRef.current = false;
-      return;
-    }
-    setPage(1);
-  }, [search, statusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(totalRecords / PAGE_SIZE));
   const safePage = Math.max(1, Math.min(page, totalPages));
