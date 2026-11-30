@@ -224,6 +224,7 @@ function BlockPlotsContent() {
   // Super Admin direct price editing
   const [isEditingPrice, setIsEditingPrice] = useState<boolean>(false);
   const [newPriceInput, setNewPriceInput] = useState<string>('');
+  const [newPriceReason, setNewPriceReason] = useState<string>('');
   const [priceSaving, setPriceSaving] = useState<boolean>(false);
   const [releasingReservationId, setReleasingReservationId] = useState<string | null>(null);
   const [releasingFreeze, setReleasingFreeze] = useState<boolean>(false);
@@ -236,15 +237,17 @@ function BlockPlotsContent() {
       return;
     }
     setPriceSaving(true);
-    const res = await updatePlotPrice(session, selectedPlot.id, num);
+    const res = await updatePlotPrice(session, selectedPlot.id, num, newPriceReason);
     setPriceSaving(false);
     if (res.ok && res.plot) {
       setIsEditingPrice(false);
+      setNewPriceReason('');
       setSelectedPlot(res.plot);
       await loadPlots(session);
     } else {
       alert(toSafeErrorMessage(res.message || res.error || 'Failed to update plot price.'));
       setIsEditingPrice(false);
+      setNewPriceReason('');
     }
   };
 
@@ -2768,6 +2771,13 @@ function BlockPlotsContent() {
                           autoFocus
                         />
                       </div>
+                      <input
+                        type="text"
+                        value={newPriceReason}
+                        onChange={(e) => setNewPriceReason(e.target.value)}
+                        placeholder="Reason for change (optional)"
+                        className="w-full px-2 py-1 text-[11px] bg-white border border-slate-300 rounded-md focus:outline-hidden"
+                      />
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
@@ -2786,7 +2796,10 @@ function BlockPlotsContent() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setIsEditingPrice(false)}
+                          onClick={() => {
+                            setIsEditingPrice(false);
+                            setNewPriceReason('');
+                          }}
                           className="px-2 py-0.5 text-slate-500 hover:text-slate-800 text-[10px] font-medium cursor-pointer"
                         >
                           Cancel
@@ -2806,11 +2819,12 @@ function BlockPlotsContent() {
                           ? `PKR ${Number(selectedPlot.price).toLocaleString()}`
                           : 'Price not set'}
                       </span>
-                      {selectedPlot.category !== 'amenity' && selectedPlot.status !== 'allotted' && (session?.role === 'super_admin' || (session?.role === 'sub_admin' && Boolean(session?.permissions?.can_book) && Array.isArray(session?.assignedBlocks) && session.assignedBlocks.includes(selectedPlot.blockId))) && (
+                      {selectedPlot.category !== 'amenity' && selectedPlot.status !== 'allotted' && session?.role === 'super_admin' && (
                         <button
                           type="button"
                           onClick={() => {
                             setNewPriceInput(Number(selectedPlot.price) > 0 ? String(selectedPlot.price) : '');
+                            setNewPriceReason('');
                             setIsEditingPrice(true);
                           }}
                           className="text-[10px] font-semibold text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 px-1.5 py-0.5 rounded border border-emerald-200 transition-colors cursor-pointer shrink-0"

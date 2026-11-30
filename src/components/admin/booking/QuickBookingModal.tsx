@@ -94,12 +94,6 @@ export function QuickBookingModal({
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // F-21: Sub-admin price proposal confirmation states
-  const [priceChangeReason, setPriceChangeReason] = useState<string>('');
-  const [showPriceConfirmModal, setShowPriceConfirmModal] = useState<boolean>(false);
-  const [priceReasonError, setPriceReasonError] = useState<string | null>(null);
-  const [confirmSubmitting, setConfirmSubmitting] = useState<boolean>(false);
-
   // Candidate matching states
   const [matchData, setMatchData] = useState<CustomerMatchResponse | null>(null);
   const [matchingLoading, setMatchingLoading] = useState(false);
@@ -138,9 +132,6 @@ export function QuickBookingModal({
       setReceiptUploadError(null);
       setFieldErrors({});
       setGeneralError(null);
-      setPriceChangeReason('');
-      setShowPriceConfirmModal(false);
-      setPriceReasonError(null);
       setMatchData(null);
       setMatchedCandidate(null);
       setSuggestionDismissed(false);
@@ -243,14 +234,11 @@ export function QuickBookingModal({
       }
     }
 
-    const priceNum = toPlainNumber(formData.price);
-    if (!priceNum || priceNum <= 0) {
-      errs.price = 'Plot price must be greater than 0.';
-    } else if (priceNum % 10 !== 0) {
-      errs.price = 'Plot price must end in 0 (standard currency round).';
+    if (!plot.price || plot.price <= 0) {
+      errs.price = 'This plot does not have an official price set in the Master Plan.';
     }
 
-    if (reservedPrice && plot.price > 0 && reservedPrice !== plot.price && priceNum === plot.price && !priceDifferenceAcknowledged) {
+    if (reservedPrice && plot.price > 0 && reservedPrice !== plot.price && !priceDifferenceAcknowledged) {
       errs.priceDifference = 'Please acknowledge and confirm the updated plot price before submitting.';
     }
 
@@ -293,33 +281,18 @@ export function QuickBookingModal({
     }
   };
 
-  const handleSubmit = async (e?: React.FormEvent, confirmedReason?: string): Promise<boolean> => {
+  const handleSubmit = async (e?: React.FormEvent): Promise<boolean> => {
     if (e) e.preventDefault();
-    if (submitting || confirmSubmitting) return false;
+    if (submitting) return false;
     setGeneralError(null);
 
-    const priceNum = toPlainNumber(formData.price);
+    const priceNum = plot.price;
 
     if (!validate()) return false;
     if (!session) return false;
 
-    if (reservedPrice && plot.price > 0 && reservedPrice !== plot.price && priceNum === plot.price && !priceDifferenceAcknowledged) {
+    if (reservedPrice && plot.price > 0 && reservedPrice !== plot.price && !priceDifferenceAcknowledged) {
       setGeneralError('Please check the confirmation box acknowledging the updated plot price before submitting.');
-      return false;
-    }
-
-    // F-20: Super Admin direct booking must adhere to authoritative master plot price
-    if (isSuperAdmin && plot.price > 0 && priceNum !== plot.price) {
-      setFieldErrors((prev) => ({
-        ...prev,
-        price: `Direct booking must use authoritative master plot price (PKR ${plot.price.toLocaleString()}). Use Plot Price Management to adjust master pricing.`,
-      }));
-      return false;
-    }
-
-    // F-21: Sub-admin proposing a different price (lower or higher) must acknowledge via double-confirmation modal
-    if (!isSuperAdmin && plot.price > 0 && priceNum !== plot.price && !confirmedReason) {
-      setShowPriceConfirmModal(true);
       return false;
     }
 
@@ -403,7 +376,6 @@ export function QuickBookingModal({
           initialPaymentType,
           receiptStorageKey: receiptStorageKey || undefined,
           price: priceNum,
-          priceChangeReason: confirmedReason || (priceChangeReason.trim() ? priceChangeReason.trim() : undefined),
           lockToken,
           reservationId,
           matchedCustomerId: effectiveCustomerId,
@@ -900,37 +872,25 @@ export function QuickBookingModal({
               )}
             </div>
 
-            {/* Plot Price */}
+            {/* Authoritative Official Plot Price (Single Source of Truth) */}
             <div>
               <label className="block text-slate-700 mb-1 font-semibold flex items-center justify-between">
-                <span>Plot Price (PKR) <span className="text-rose-500">*</span></span>
-                {!isSuperAdmin && (
-                  <span className="text-[10px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 font-medium">
-                    Requested Price (Subject to Approval)
-                  </span>
-                )}
+                <span>Official Plot Price (PKR) <span className="text-rose-500">*</span></span>
+                <span className="text-[10px] text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/60 font-semibold inline-flex items-center gap-1">
+                  <Lock className="w-2.5 h-2.5" />
+                  Authoritative Master Price
+                </span>
               </label>
-              <input
-                id="qb_price"
-                type="number"
-                required
-                min={1}
-                step="any"
-                value={formData.price}
-                onWheel={(e) => e.currentTarget.blur()}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault();
-                }}
-                onChange={(e) => {
-                  setFormData((prev) => ({ ...prev, price: e.target.value }));
-                  if (fieldErrors.price) setFieldErrors((prev) => ({ ...prev, price: '' }));
-                }}
-                placeholder="Enter plot price"
-                className={`w-full px-3 py-2 border rounded-xl text-slate-900 font-mono font-bold transition-all ${fieldErrors.price
-                  ? 'bg-rose-50/20 border-rose-400 ring-1 ring-rose-400/20 focus:outline-none focus:border-rose-500'
-                  : 'bg-slate-50 border-slate-200 focus:bg-white focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/10'
-                  }`}
-              />
+              <div className="relative">
+                <input
+                  id="qb_price"
+                  type="text"
+                  readOnly
+                  disabled
+                  value={plot.price > 0 ? `PKR ${plot.price.toLocaleString()}` : 'Price not set'}
+                  className="w-full px-3 py-2 border border-slate-200 bg-slate-100/80 rounded-xl text-slate-900 font-mono font-bold cursor-not-allowed select-none"
+                />
+              </div>
               {fieldErrors.price && (
                 <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
                   <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
@@ -951,7 +911,7 @@ export function QuickBookingModal({
               </button>
               <button
                 type="submit"
-                disabled={submitting || confirmSubmitting}
+                disabled={submitting}
                 className={`px-5 py-2 rounded-xl text-white text-xs font-bold transition shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isSuperAdmin
                   ? 'bg-emerald-600 hover:bg-emerald-700'
                   : 'bg-indigo-600 hover:bg-indigo-700'
@@ -979,121 +939,6 @@ export function QuickBookingModal({
         </div>
       </div>
 
-      {/* F-21: Price Proposal Double-Confirmation Modal (Handles Lower and Higher) */}
-      {showPriceConfirmModal && (() => {
-        const currentPrice = toPlainNumber(formData.price);
-        const isReduction = currentPrice < plot.price;
-        const diff = currentPrice - plot.price;
-        const pct = plot.price > 0 ? ((Math.abs(diff) / plot.price) * 100).toFixed(1) : '0';
-
-        return (
-          <div className="fixed inset-0 z-60 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white border border-amber-300 rounded-3xl w-full max-w-md shadow-2xl p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
-              <div className="flex items-center gap-2 text-amber-800 font-bold text-sm">
-                <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
-                <span>{isReduction ? 'Lower Plot Price Confirmation' : 'Plot Price Adjustment Confirmation'}</span>
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                {isReduction
-                  ? 'You are proposing a price lower than the society master price. If approved by an authorized administrator, this will atomically create the booking and update the master plot price.'
-                  : 'You are proposing a price different from the society master price. If approved by an authorized administrator, this will atomically create the booking and update the master plot price.'}
-              </p>
-              <div className="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-3 space-y-1.5 text-xs">
-                <div className="flex justify-between text-slate-600">
-                  <span>Master Plot Price:</span>
-                  <span className="font-mono font-semibold text-slate-900">PKR {plot.price.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between text-amber-900 font-semibold">
-                  <span>Proposed Price:</span>
-                  <span className="font-mono font-bold text-amber-900">PKR {currentPrice.toLocaleString()}</span>
-                </div>
-                <div className={`flex justify-between font-medium text-[11px] pt-1 border-t border-amber-200/60 ${isReduction ? 'text-rose-700' : 'text-emerald-700'}`}>
-                  <span>Difference:</span>
-                  <span className="font-mono font-bold">
-                    {diff < 0 ? `- PKR ${Math.abs(diff).toLocaleString()}` : `+ PKR ${diff.toLocaleString()}`} ({pct}% {isReduction ? 'reduction' : 'increase'})
-                  </span>
-                </div>
-              </div>
-              <div className="space-y-1">
-                <label className="block text-xs font-semibold text-slate-700">
-                  {isReduction ? 'Reason for Price Reduction' : 'Reason for Price Adjustment'} <span className="text-rose-500">*</span>
-                </label>
-                <textarea
-                  value={priceChangeReason}
-                  onChange={(e) => {
-                    setPriceChangeReason(e.target.value);
-                    if (priceReasonError) setPriceReasonError(null);
-                  }}
-                  rows={2}
-                  placeholder={
-                    isReduction
-                      ? 'Explain why this price is reduced (e.g. promotional discount, committee concession)...'
-                      : 'Explain why this price is adjusted...'
-                  }
-                  className={`w-full px-3 py-2 border rounded-xl text-xs text-slate-900 transition-all ${priceReasonError
-                    ? 'border-rose-400 bg-rose-50/20 ring-1 ring-rose-400/20'
-                    : 'border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-amber-500'
-                    }`}
-                />
-                {priceReasonError && (
-                  <p className="text-[11px] text-rose-600 font-medium flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                    <span>{priceReasonError}</span>
-                  </p>
-                )}
-              </div>
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  disabled={confirmSubmitting}
-                  onClick={() => {
-                    if (confirmSubmitting) return;
-                    setShowPriceConfirmModal(false);
-                    setPriceReasonError(null);
-                  }}
-                  className="px-3.5 py-1.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  Go Back
-                </button>
-                <button
-                  type="button"
-                  disabled={confirmSubmitting}
-                  onClick={async () => {
-                    const reason = priceChangeReason.trim();
-                    if (!reason) {
-                      setPriceReasonError('Please provide a justification reason for the price adjustment.');
-                      return;
-                    }
-                    setConfirmSubmitting(true);
-                    setPriceReasonError(null);
-                    try {
-                      const success = await handleSubmit(undefined, reason);
-                      if (success) {
-                        setShowPriceConfirmModal(false);
-                      }
-                    } catch {
-                      // Handled within handleSubmit
-                    } finally {
-                      setConfirmSubmitting(false);
-                      setShowPriceConfirmModal(false);
-                    }
-                  }}
-                  className="px-4 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
-                >
-                  {confirmSubmitting ? (
-                    <>
-                      <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      <span>Submitting Request...</span>
-                    </>
-                  ) : (
-                    <span>Confirm & Submit Request</span>
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
     </div>
   );
 }

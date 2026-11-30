@@ -760,7 +760,8 @@ export async function togglePlotAdjustment(
 export async function updatePlotPrice(
   session: AdminSession,
   plotId: string,
-  newPrice: number
+  newPrice: number,
+  reason?: string
 ): Promise<{
   ok: boolean;
   plot?: Plot;
@@ -768,9 +769,13 @@ export async function updatePlotPrice(
   message?: string;
 }> {
   try {
+    const payload: { price: number; reason?: string } = { price: newPrice };
+    if (reason && reason.trim()) {
+      payload.reason = reason.trim();
+    }
     const res = await apiPatch<any>(
       `/plots/${plotId}/price`,
-      { price: newPrice },
+      payload,
       session.token
     );
 

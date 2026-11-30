@@ -1541,18 +1541,10 @@ function CustomersPageContent() {
       }
     }
 
-    const canEditPriceA = Boolean(
-      session.role === 'super_admin' ||
-      (session.role === 'sub_admin' &&
-        (session.permissions?.can_book || (session.permissions?.can_create_customer && session.permissions?.can_view_customers)) &&
-        Array.isArray(session.assignedBlocks) &&
-        session.assignedBlocks.includes(plot?.blockId || ''))
-    );
+    const canEditPriceA = false;
 
     const serverAuthoritativePrice = plot ? toPlainNumber(plot.price) : 0;
-    const finalPriceA = (canEditPriceA && totalPaymentA > 0)
-      ? toPlainNumber(totalPaymentA)
-      : serverAuthoritativePrice;
+    const finalPriceA = serverAuthoritativePrice;
 
     if (!finalPriceA || isNaN(finalPriceA) || finalPriceA <= 0) {
       errors.price = 'Total Payment (Plot Price) must be a valid positive amount greater than zero.';
@@ -1904,7 +1896,7 @@ function CustomersPageContent() {
     const targetPlot = selectedPlotA || lockedPlot || initialPlot;
     if (!mergeCandidateModal || !completeTargetCustomer || !session || !targetPlot) return;
 
-    const finalPrice = toPlainNumber(totalPaymentA) || toPlainNumber(targetPlot.price) || 0;
+    const finalPrice = toPlainNumber(targetPlot.price) || 0;
     if (pathAForm.paymentType === 'installment' && isInvalidA) {
       setFeedback({ type: 'error', message: 'Please correct the installment plan percentages before saving. Down payment cannot be negative and monthly pool must be greater than 0%.' });
       return;
@@ -2128,15 +2120,9 @@ function CustomersPageContent() {
       errors.plot = `Plot ${plot.plotNumber} (${plot.blockId}) is outside your assigned administrative block scope.`;
     }
 
-    const canEditPriceB = Boolean(
-      session.role === 'super_admin' ||
-      (session.role === 'sub_admin' &&
-        (session.permissions?.can_book || (session.permissions?.can_create_customer && session.permissions?.can_view_customers)) &&
-        Array.isArray(session.assignedBlocks) &&
-        session.assignedBlocks.includes(plot?.blockId || ''))
-    );
+    const canEditPriceB = false;
 
-    const finalPriceB = (canEditPriceB && totalPaymentB > 0) ? toPlainNumber(totalPaymentB) : (plot ? toPlainNumber(plot.price) : 0);
+    const finalPriceB = plot ? toPlainNumber(plot.price) : 0;
 
     if (!finalPriceB || isNaN(finalPriceB) || finalPriceB <= 0) {
       errors.price = 'Total Payment (Plot Price) must be a valid positive amount greater than zero.';
@@ -2604,26 +2590,11 @@ function CustomersPageContent() {
 
   const canIssueCredentials = session?.role === 'super_admin' || Boolean(session?.permissions?.can_create_customer);
 
-  const canEditPriceA = Boolean(
-    session?.role === 'super_admin' ||
-    (session?.role === 'sub_admin' &&
-      (session?.permissions?.can_book || (session?.permissions?.can_create_customer && session?.permissions?.can_view_customers)) &&
-      Array.isArray(session?.assignedBlocks) &&
-      selectedPlotA &&
-      session.assignedBlocks.includes(selectedPlotA.blockId))
-  );
-
-  const canEditPriceB = Boolean(
-    session?.role === 'super_admin' ||
-    (session?.role === 'sub_admin' &&
-      (session?.permissions?.can_book || (session?.permissions?.can_create_customer && session?.permissions?.can_view_customers)) &&
-      Array.isArray(session?.assignedBlocks) &&
-      selectedPlotB &&
-      session.assignedBlocks.includes(selectedPlotB.blockId))
-  );
+  const canEditPriceA = false;
+  const canEditPriceB = false;
 
   // Calculations for Path A
-  const effectivePriceA = (canEditPriceA && totalPaymentA > 0) ? totalPaymentA : (selectedPlotA?.price || 0);
+  const effectivePriceA = selectedPlotA?.price ? toPlainNumber(selectedPlotA.price) : 0;
   const planA = (selectedPlotA && pathAForm.paymentType === 'installment' && !isInvalidA)
     ? generateFrontendSchedule({
         plotPriceRupees: effectivePriceA,
@@ -2634,7 +2605,7 @@ function CustomersPageContent() {
     : null;
 
   // Calculations for Path B
-  const effectivePriceB = (canEditPriceB && totalPaymentB > 0) ? totalPaymentB : (selectedPlotB?.price || 0);
+  const effectivePriceB = selectedPlotB?.price ? toPlainNumber(selectedPlotB.price) : 0;
   const planB = (selectedPlotB && pathBPaymentType === 'installment' && !isInvalidB)
     ? generateFrontendSchedule({
         plotPriceRupees: effectivePriceB,
