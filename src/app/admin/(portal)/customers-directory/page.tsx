@@ -32,6 +32,8 @@ import {
   Clock,
   Loader2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Printer
 } from 'lucide-react';
 import { getActiveAdminSession } from '@/lib/dal/adminAuth';
@@ -423,14 +425,10 @@ function CustomersDirectoryContent() {
   };
 
   // Pagination state
-  const [page, setPage] = useState<number>(parseInt(searchParams?.get('page') || '1', 10));
-
-  const handlePageChange = (newPage: number) => {
-    setPage(newPage);
-    const url = new URL(window.location.href);
-    url.searchParams.set('page', newPage.toString());
-    router.push(url.pathname + url.search);
-  };
+  const [page, setPage] = useState<number>(() => {
+    const p = parseInt(searchParams?.get('page') || '1', 10);
+    return isNaN(p) || p < 1 ? 1 : p;
+  });
 
   // Helper to redirect to Customer Booking page to complete registration (CR 07 §5)
   const openCompleteRegistration = (cust: CustomerDirectoryEntry, plotId?: string) => {
@@ -647,6 +645,39 @@ function CustomersDirectoryContent() {
       }
     }
   }, []);
+
+  const handlePageChange = (newPage: number) => {
+    const targetPage = Math.max(1, newPage);
+    if (targetPage === page) return;
+    setPage(targetPage);
+
+    // Cancel in-flight request if any to avoid race conditions
+    if (filterAbortRef.current) {
+      filterAbortRef.current.abort();
+    }
+    filterAbortRef.current = new AbortController();
+    const signal = filterAbortRef.current.signal;
+
+    const s = session || getActiveAdminSession();
+    if (s) {
+      loadData(s, targetPage, search, statusFilterRef.current, false, signal);
+    }
+  };
+
+  // Sync URL query param changes (e.g. browser back/forward buttons or direct navigation)
+  useEffect(() => {
+    const urlPage = parseInt(searchParams?.get('page') || '1', 10);
+    const validPage = isNaN(urlPage) || urlPage < 1 ? 1 : urlPage;
+    if (validPage !== page) {
+      setPage(validPage);
+      const s = session || getActiveAdminSession();
+      if (s) {
+        if (filterAbortRef.current) filterAbortRef.current.abort();
+        filterAbortRef.current = new AbortController();
+        loadData(s, validPage, search, statusFilterRef.current, false, filterAbortRef.current.signal);
+      }
+    }
+  }, [searchParams, page, search, loadData, session]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -934,13 +965,18 @@ function CustomersDirectoryContent() {
 
   // Browser filter removed (filtering is done server-side)
 
-  // Pagination logic
+  // Pagination logic: reset to page 1 only when search or status filter actually changes after mount
+  const isFilterMountRef = useRef(true);
   useEffect(() => {
+    if (isFilterMountRef.current) {
+      isFilterMountRef.current = false;
+      return;
+    }
     setPage(1);
   }, [search, statusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(totalRecords / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
+  const safePage = Math.max(1, Math.min(page, totalPages));
   const pageRows = customers;
   const setPlanRows = React.useMemo(() => {
     if (statusFilter !== 'set_plan') return [];
@@ -1578,6 +1614,35 @@ function CustomersDirectoryContent() {
               </div>
             );
           })
+        )}
+
+        {/* Mobile Pagination Controls */}
+        {totalRecords > PAGE_SIZE && (
+          <div className="flex items-center justify-between bg-white rounded-2xl border border-slate-200 px-4 py-3 shadow-xs">
+            <span className="text-xs font-semibold text-slate-500">
+              Showing <span className="text-slate-900 font-bold">{from}</span>–<span className="text-slate-900 font-bold">{to}</span> of <span className="text-slate-900 font-bold">{totalRecords}</span>
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handlePageChange(safePage - 1)}
+                disabled={safePage <= 1}
+                aria-label="Previous page"
+                className="p-1.5 rounded-lg border border-slate-900 bg-slate-900 text-white disabled:bg-slate-700 disabled:border-slate-700 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-black transition shadow-xs cursor-pointer flex items-center justify-center"
+              >
+                <ChevronLeft className="w-4 h-4 stroke-[2.5]" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handlePageChange(safePage + 1)}
+                disabled={safePage >= totalPages}
+                aria-label="Next page"
+                className="p-1.5 rounded-lg border border-slate-900 bg-slate-900 text-white disabled:bg-slate-700 disabled:border-slate-700 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-black transition shadow-xs cursor-pointer flex items-center justify-center"
+              >
+                <ChevronRight className="w-4 h-4 stroke-[2.5]" />
+              </button>
+            </div>
+          </div>
         )}
       </div>
 
